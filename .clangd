@@ -1,0 +1,19 @@
+# Headers are analyzed on their own when opened, where unused static inline
+# functions are expected
+If:
+  PathMatch: .*\.h
+CompileFlags:
+  Add: [-Wno-unused-function]
+
+---
+# include/<module>.h only gathers the public headers of the module, so none of
+# its includes is used directly
+If:
+  PathMatch: include/[^/]+\.h
+Diagnostics:
+  UnusedIncludes: None
+
+---
+# Report symbols used without including the header that declares them
+Diagnostics:
+  MissingIncludes: Strict

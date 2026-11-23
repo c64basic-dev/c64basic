@@ -1,0 +1,3 @@
+What is compile_flags used for?
+Make msc++ use .c files as .cpp
+clang++: warning: treating 'c' input as 'c++' when in C++ mode, this behavior is deprecated [-Wdeprecated]

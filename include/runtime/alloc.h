@@ -1,0 +1,37 @@
+#ifndef RUNTIME_ALLOC_H
+#define RUNTIME_ALLOC_H
+
+#include "util.h"
+#include <stddef.h>
+
+
+// Type-safe allocation
+#define xmalloc_object(type)     ((type*)xmalloc(sizeof(type)))
+#define xmalloc_array(type, num) ((type*)xmalloc(alloc_mul(num, sizeof(type))))
+#define xcalloc_object(type)     ((type*)xcalloc(1, sizeof(type)))
+#define xcalloc_array(type, num) ((type*)xcalloc((num), sizeof(type)))
+
+
+// Terminate!
+NORETURN void out_of_memory(void);
+
+
+// Helper for eg. xmalloc_array()
+static inline size_t alloc_mul(size_t a, size_t b)
+{
+    size_t n = a * b;
+    if (n < a) {
+        out_of_memory();
+    }
+    return n;
+}
+
+
+// Error handling wrappers
+void* xmalloc(size_t size);
+void* xcalloc(size_t num, size_t size);
+void* xrealloc(void* ptr, size_t size);
+void xfree(void* ptr);
+
+
+#endif // RUNTIME_ALLOC_H

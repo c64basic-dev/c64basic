@@ -1,0 +1,200 @@
+# c64
+
+A modern implementation of classic Microsoft BASIC, with Commodore 64 BASIC as
+the reference.
+
+## Goals
+
+- Run the same programs as Commodore 64 BASIC, with modern types: 64-bit
+  integers, 64-bit `double` and Unicode strings, and without the small limits
+  of the original, such as on string length. Exact emulation is not a goal;
+  details such as rounding in `PRINT` may differ.
+- Support what BASIC programs commonly use beyond the language itself, such as
+  moving the cursor and clearing the screen, which programs do through `PRINT`
+  of control characters and `POKE` to specific addresses. Less common things,
+  such as machine code started with `SYS` and calls through the KERNAL jump
+  table (`$FFD2` and so on), may be supported for fun; that is why the ROM
+  images are in `etc/`.
+- Speed: the aim is to run BASIC programs up to a million times faster than a
+  real Commodore 64. Performance matters in `runtime` and in the code the BASIC
+  compiler generates; there, prefer fast paths for the common case (ASCII,
+  small integers) and keep per-operation overhead low. It does not matter in
+  `bin2c`, `common`, `tools` or `testing`, where clarity wins.
+
+## Language
+
+- Everything in the project is written in English: code, identifiers, comments,
+  file names, documentation, commit messages and test output.
+- Conversation with Martin is primarily in Danish. That never carries over into
+  the files.
+
+## Layout
+
+- `include/` - public headers: one `<module>.h` per module, with any further
+  public headers of the module in `include/<module>/`.
+- `src/<module>/` - sources and private headers of a module. The modules are
+  `bin2c`, `testing`, `common`, `tools`, `runtime` and `parser`.
+- `out/<compiler>/` - build output only: programs in `bin/`, libraries in
+  `lib/`, objects in one directory per module, and generated sources in
+  `src/<module>/`. Never edit or commit anything in it.
+- `etc/` - Martin's notes and reference material.
+- `claude/` - Claude's own work: drafts, alternative implementations and
+  experiments. Not part of the build, though parts of it may come under version
+  control.
+- `Makefile` - the single source of truth for how things are built. Built-in
+  rules and variables are switched off, so make never falls back on `cc` or a
+  rule that is not written in the Makefile.
+- `compile_flags.txt` - flags for clangd. Keep in sync with the clang flags in
+  the Makefile.
+- `.clangd` - clangd adjustments on top of `compile_flags.txt`: silences
+  `-Wunused-function` in headers, which clangd analyzes on their own, and
+  unused-include warnings in `include/<module>.h`, which only gathers the
+  public headers of the module, and reports symbols used without including
+  the header that declares them.
+- `.vscode/` - VSCodium tasks and debug configurations (clangd + CodeLLDB).
+
+## Build and test
+
+- `make` - build everything (debug build by default).
+- `make test` - build and run all test drivers.
+- `make matrix` - run `test` for every compiler whose programs can run here and
+  `all` for the rest.
+- `make again` - clean and build.
+- `make clean` - remove `out/`.
+
+`COMPILER` selects the toolchain: `clang` (default outside Windows), `clang++`,
+`gcc`, `gcc++`, `tcc`, `msc` (default on Windows) or `msc++`. Outside Windows
+the `msc` family cross-compiles with clang-cl against the Microsoft CRT and
+Windows SDK fetched by xwin into `~/xwin`; those programs are built but not run.
+
+## Portability
+
+Portability is a primary goal, and problems should show up as early as
+possible. The same `.c` files are compiled as C (C99; C17 with `msc`) and as
+C++ (C++11; C++17 with `msc++`), so stay within the common subset and avoid
+compiler extensions. In particular:
+
+- No designated initializers, compound literals or variable-length arrays.
+- No implicit conversion from `void*`; no `++` or `--` on a `bool`.
+- Make narrowing conversions explicit with a cast.
+
+Run `make matrix` before considering a change done.
+
+## Dependencies
+
+The Makefile describes the modules as data, near the top, and derives the rest
+with functions and a few generic rules:
+
+- `LIBRARIES` lists the library modules, `MODULES` all modules.
+- `USES.<module>` lists the modules a module uses directly, nearest first. What
+  they use in turn follows from their own `USES`, so a module lists only its
+  direct dependencies. Link order and header dependencies are derived from it.
+- `PROGRAMS.<module>` lists the sources of the module that have a `main()`. A
+  new program must be added there. In `tools`, every source is a program.
+- Every other source of a library module, except `*.test.c`, goes into its
+  library. Sources are found by wildcard.
+- An object depends on all headers of its module (public and private), on the
+  public headers of the modules it uses, directly or not, and, for tests and the
+  test driver, on `<testing.h>`.
+- A program in a module is linked with the libraries of the module and of the
+  modules it uses, in link order. A test driver is also linked with the tests
+  of its module and the `testing` library.
+- Special cases are written as ordinary rules in the section of their module.
+  Programs with rules of their own are listed in `SPECIAL`. A module can add
+  objects, headers and compile flags with `OBJECTS.<module>`,
+  `HEADERS.<module>` and `CFLAGS.<module>`.
+- The generic rules use `.SECONDEXPANSION`, so a literal `$` in prerequisites
+  written after it must be doubled.
+- `.DELETE_ON_ERROR` removes a target whose recipe failed, so a half-written
+  file is never taken as up to date.
+
+The modules:
+
+- `bin2c` and `testing` depend on no other module.
+- Each of `testing`, `common`, `runtime` and `parser` is built into a library
+  in `out/<compiler>/lib/`.
+- `common` uses `runtime`, so programs that link `common` also link the
+  `runtime` library after it.
+- `parser` uses `common`, and so also `runtime`. Besides its test driver, the
+  module holds the program `parseln`.
+- `tools` holds small programs, one per `.c` file, that use `common`.
+- The `runtime` library must stay usable on its own, without any other module.
+  Only its test driver uses `testing`; `runtime` does not use `common`.
+- Test code (`*.test.c`) is linked into test drivers only, never into a
+  library.
+- `bin2c` is a single program built from all sources in its module (`SPECIAL`).
+- `test_rtlink` is linked from the objects of the `runtime` library and nothing
+  else, so the build fails if the runtime depends on another module
+  (`SPECIAL`).
+- Building `runtime` needs `bin2c` to run first: it turns the ROM images in
+  `etc/` into `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are
+  compiled into the library. That is a build-time dependency only.
+- The `bin2c` that runs during the build comes from `HOST`: the selected
+  compiler, or `clang` when the `msc` family is cross-compiled. It is then
+  built in `out/clang/` on demand.
+
+## Testing
+
+- Each library module `foo` has a test driver `src/foo/test_foo.c` with its own
+  `main()`.
+- The tests for `src/foo/bar.c` are in `src/foo/bar.test.c`, and are declared
+  in `src/foo/test_foo.h`.
+- The driver is linked from its own object, all `*.test.c` objects of the
+  module, and the libraries it needs.
+- Every program in a `PROGRAMS` list named `test_*` is a test: `make test`
+  builds and runs them all, and `make test_foo` builds and runs one.
+- The test framework is the `testing` module, declared in `<testing.h>`. Its
+  public names use the `testing_` prefix (see Code style).
+- A driver calls `init_testing(ego, argc, argv)`, registers its tests with
+  `testing_add(name, fn)` and named groups with `testing_add_list(name, list)`,
+  and returns the result of `testing_go()` from `main()`. A list is a
+  comma-separated list of test names without spaces; running a group runs the
+  tests it lists.
+- Each test runs at most once per run, however many times it is named
+  directly or through groups.
+- Checks use `TEST(expr)`, which stays enabled in release builds. The first
+  failing check prints `file:line: bug: expr` and terminates the driver; the
+  `test` task in `.vscode/tasks.json` reports it in VSCodium.
+- A driver runs all its tests in the order they were added, or only the tests
+  named on the command line. `-v` prints each test as it starts, and `--` ends
+  the options. An unknown option or test name is an error. Arguments are
+  processed in a single pass on purpose, so an option only applies to the
+  tests named after it. A driver that ran no test function fails.
+
+## Code style
+
+Follow the existing code. In short:
+
+- 4 spaces for indentation in C; tabs in the Makefile.
+- Opening brace on its own line for functions, on the same line for control
+  statements. Always use braces.
+- `snake_case` for functions, variables and types (no `_t` suffix).
+- Function-like macros are meant to look like functions, so they are named
+  like functions: `unused(var)`, `elements(arr)`. `UPPER_CASE` is for
+  object-like macros and constants (`MAX_TESTS`). `TEST()` is the one
+  exception.
+- Module prefixes are not mandatory. Use one on a public function, macro, type
+  or variable only where a name conflict is likely; otherwise prefer the plain
+  name. The testing module uses `testing_` because test drivers name their own
+  functions `test_*`.
+- File-local functions and variables are `static`.
+- The `*` belongs to the type: `const char* name`.
+- `//` comments. One short comment line above every function, type and group of
+  declarations.
+- Two blank lines between top-level items.
+- Headers use the `.h` extension and include guards of the form `NAME_H`, closed
+  with `#endif // NAME_H`.
+- Every file includes what it uses itself, and nothing more: the public
+  headers first, then standard headers, each group in alphabetical order, and
+  last any private header of the module, such as `"test_runtime.h"`. A file
+  does not rely on a header to bring in another one.
+- Inside a library module, sources include the specific headers they need,
+  such as `<runtime/chars.h>`, never the gathering header `<runtime.h>`. The
+  build defines `<MODULE>_LIBRARY` for the objects of every library, such as
+  `RUNTIME_LIBRARY`, and a gathering header such as `<runtime.h>` stops with
+  `#error` when it is set. `<common.h>` and `<parser.h>` do the same.
+- Programs (files with `main()`) include the gathering header, so its use from
+  outside the module is tested. Its includes are marked
+  `// IWYU pragma: begin_exports` / `end_exports`, so clangd counts symbols
+  reached through it as included.
+- Functions without parameters are declared `(void)`.

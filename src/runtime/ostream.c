@@ -1,0 +1,137 @@
+#include <runtime/chars.h>
+#include <runtime/error.h>
+#include <runtime/ostream.h>
+#include <runtime/util.h>
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+
+
+// Implements standard output as generic output device
+static void putc_on_stdout(void* user, char ch)
+{
+    unused(user);
+    putchar((unsigned char)ch);
+}
+
+
+// Implements standard error as generic output device
+static void putc_on_stderr(void* user, char ch)
+{
+    unused(user);
+    fputc((unsigned char)ch, stderr);
+}
+
+
+// Standard devices
+ostream std_output = { putc_on_stdout, NULL };
+ostream std_error  = { putc_on_stderr, NULL };
+
+
+// Single character
+void oputc(ostream* out, char ch)
+{
+    out->put(out->user, ch);
+}
+
+
+// Null-terminated string
+void oputz(ostream* out, const char* str)
+{
+    while (*str) {
+        out->put(out->user, *str++);
+    }
+}
+
+
+// Sequence of characters, not null-terminated
+void oputr(ostream* out, char_range range)
+{
+    const char* str = range.str;
+    const char* end = str + range.len;
+    while (str < end) {
+        out->put(out->user, *str++);
+    }
+}
+
+
+// Signed integer
+void oputi(ostream* out, int64_t num)
+{
+    digit_buffer buf;
+    oputz(out, int_to_dec(&buf, num));
+}
+
+
+// Unsigned integer
+void oputu(ostream* out, uint64_t num)
+{
+    digit_buffer buf;
+    oputz(out, uint_to_dec(&buf, num));
+}
+
+
+// Line numbers are special
+void oputl(ostream* out, line_number line)
+{
+    if (line == NO_LINE_NUMBER) {
+        oputz(out, "(no line number)");
+    } else {
+        oputu(out, line);
+    }
+}
+
+
+// Formatted output - NOT same format string as printf()
+void oprint(ostream* out, const char* format, ...)
+{
+    va_list va;
+    va_start(va, format);
+    oprint_va(out, format, va);
+    va_end(va);
+}
+
+
+// Formatted output - NOT same format string as printf()
+void oprint_va(ostream* out, const char* format, va_list va)
+{
+    while (*format) {
+        char ch = *format++;
+        if (ch != '$') {
+            out->put(out->user, ch);
+        } else {
+            ch = *format++;
+            switch (ch) {
+                case 'C':
+                    ch = (char)va_arg(va, int);
+                    oputc(out, ch);
+                    break;
+                case 'Z':
+                    oputz(out, va_arg(va, const char*));
+                    break;
+                case 'R':
+                    oputr(out, va_arg(va, char_range));
+                    break;
+                case 'I':
+                    oputi(out, va_arg(va, int));
+                    break;
+                case 'U':
+                    oputu(out, va_arg(va, unsigned));
+                    break;
+                case 'L':
+                    oputl(out, va_arg(va, line_number));
+                    break;
+                case 'N':
+                    oputu(out, va_arg(va, size_t));
+                    break;
+                case '$':
+                    oputc(out, ch);
+                    break;
+                default:
+                    panic("Internal error. Bad format passed to oprint_va()");
+                    break;
+            }
+        }
+    }
+}

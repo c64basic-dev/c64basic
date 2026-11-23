@@ -1,0 +1,33 @@
+#ifndef RUNTIME_UTIL_H
+#define RUNTIME_UTIL_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+
+// Marks function that it does not return (if the compiler supports it)
+#ifdef __cplusplus
+    #define NORETURN [[noreturn]]
+#elif __STDC_VERSION__ >= 201112L
+    #define NORETURN _Noreturn
+#else
+    #define NORETURN
+#endif
+
+
+// Avoid warning. Use like this: unused(argv)
+#define unused(var) (void)(var)
+
+
+// Get number of elements in fixed size array
+#define elements(arr) (sizeof((arr)) / sizeof((arr)[0]))
+
+
+// Test if 'n' is a non-zero power of two
+static inline bool is_power_of_two(size_t n)
+{
+    return !(n == 0) && !(n & (n - 1));
+}
+
+
+#endif // RUNTIME_UTIL_H

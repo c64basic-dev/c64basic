@@ -1,0 +1,19 @@
+#ifndef TEST_RUNTIME_H
+#define TEST_RUNTIME_H
+
+
+// Tests of the runtime, one per source file
+void test_alloc(void);
+void test_char(void);
+void test_chars(void);
+void test_cmdline(void);
+void test_error(void);
+void test_fsys(void);
+void test_init(void);
+void test_ostream(void);
+void test_unicode(void);
+void test_utf8(void);
+void test_util(void);
+
+
+#endif // TEST_RUNTIME_H

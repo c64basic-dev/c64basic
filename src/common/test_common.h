@@ -1,0 +1,17 @@
+#ifndef TEST_COMMON_H
+#define TEST_COMMON_H
+
+#include <common/cbuffer.h>
+
+
+// Create pathname of a temporary file used while testing
+void make_temp_path(char_buffer* path, const char* test_name);
+
+
+// Tests of the common library, one per source file
+void test_cbuffer(void);
+void test_cmdline(void);
+void test_io(void);
+
+
+#endif // TEST_COMMON_H

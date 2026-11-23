@@ -1,0 +1,68 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug test_common",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/out/clang/bin/test_common",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build"
+        },
+        {
+            "name": "Debug test_runtime",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/out/clang/bin/test_runtime",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build"
+        },
+        {
+            "name": "Debug test_common",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/out/clang/bin/test_common",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build"
+        },
+        {
+            "name": "Debug test_parser",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/out/clang/bin/test_parser",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build"
+        },
+        {
+            "name": "Debug parseln",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/out/clang/bin/parseln",
+            "args": ["-l", "10 20 run 10: print 4"],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build"
+        },
+        {
+            "name": "Debug bin2c",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/out/clang/bin/bin2c",
+            "args": ["dummy=etc/clang-cl.txt"],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build"
+        },
+        {
+            "name": "Debug program for active file",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/out/clang/bin/${fileBasenameNoExtension}",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build"
+        }
+    ]
+}

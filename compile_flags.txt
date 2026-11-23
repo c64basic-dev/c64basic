@@ -1,0 +1,9 @@
+-xc
+-std=c99
+-pedantic
+-DDEBUG
+-Iinclude
+-Iout/clang/src/runtime
+-Wall
+-Wextra
+-Wno-empty-translation-unit

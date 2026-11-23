@@ -1,0 +1,11 @@
+# Build output
+/out/
+
+# Microsoft CRT and Windows SDK fetched by xwin
+/.xwin-cache/
+
+# Archive made by "make zip"
+/c64basic.zip
+
+# Backup copies
+*.bak
