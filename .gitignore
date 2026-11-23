@@ -9,3 +9,7 @@
 
 # Backup copies
 *.bak
+
+# Temporary files
+*.tmp
+/tmp/

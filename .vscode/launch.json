@@ -2,15 +2,6 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Debug test_common",
-            "type": "lldb",
-            "request": "launch",
-            "program": "${workspaceFolder}/out/clang/bin/test_common",
-            "args": [],
-            "cwd": "${workspaceFolder}",
-            "preLaunchTask": "build"
-        },
-        {
             "name": "Debug test_runtime",
             "type": "lldb",
             "request": "launch",

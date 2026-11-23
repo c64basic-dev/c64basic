@@ -295,7 +295,7 @@ MATRIX.BUILD := $(if $(IF_WINDOWS),,msc msc++)
 #	Primary targets
 # -----------------------------------------------------------------------------
 
-.PHONY: all again clean C++ test matrix zip nothing $(TESTS)
+.PHONY: all again clean C++ test matrix zip umount nothing $(TESTS)
 
 all: $(MODULES)
 
@@ -320,5 +320,8 @@ matrix:
 zip:
 	$(if ${ZIP.OLD},rm $(ZIP.OLD))
 	zip -q -r -o $(ZIP) $(sort $(ZIPPED))
+
+umount:
+	umount /run/media/martin/git
 
 nothing:
