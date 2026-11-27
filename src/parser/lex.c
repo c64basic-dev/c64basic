@@ -26,7 +26,7 @@ static inline bool is_eol(char ch)
 
 
 // Position of the end of the line
-static inline const char* skip_to_eol(const char* pos)
+const char* skip_to_eol(const char* pos)
 {
     while (!is_eol(*pos)) {
         ++pos;
@@ -314,7 +314,7 @@ static void get_line_number(void)
 
 static void handle_digit(void)
 {
-    if (parser.lex.use_linget) {
+    if (parser.lex.use_linget) {    // TODO: Handle IF...THEN <line>
         get_line_number();
     } else {
         get_number();

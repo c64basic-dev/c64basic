@@ -61,8 +61,13 @@ void test_ostream(void)
 
     formatted_clear();
 
-    oprint(&out, "$I $U $N $$.", -17, 42, (size_t)1234);
-    TEST(formatted_equals("-17 42 1234 $."));
+    oprint(&out, "$I $N $$.", (integer)-17, (size_t)1234);
+    TEST(formatted_equals("-17 1234 $."));
+
+    formatted_clear();
+    oputf(&out, 1.5);
+    oprint(&out, " $F $F", (floating)-0.25, (floating)1e10);
+    TEST(formatted_equals("1.5 -.25 1E+10"));
 
     formatted_clear();
     oprint(&out, "$L", (line_number)47);

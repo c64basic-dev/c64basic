@@ -1,8 +1,9 @@
 #include <runtime/chars.h>
 #include <testing.h>
-#include "test_runtime.h"
+#include <float.h>
 #include <stdint.h>
 #include <string.h>
+#include "test_runtime.h"
 
 
 static void test_z(void)
@@ -93,6 +94,60 @@ static void test_uint_to_dec(uint64_t num, const char* dec)
 }
 
 
+static void test_float_to_dec(double num, const char* dec)
+{
+    digit_buffer buf;
+    const char* str = float_to_dec(&buf, num);
+    TEST(strlen(str) < sizeof(buf.data));
+    TEST(equals_zz(str, dec));
+}
+
+
+static void test_float(void)
+{
+    // Zero, small integers and simple fractions
+    test_float_to_dec(0.0, "0");
+    test_float_to_dec(-0.0, "0");
+    test_float_to_dec(1.0, "1");
+    test_float_to_dec(-1.0, "-1");
+    test_float_to_dec(100.0, "100");
+    test_float_to_dec(-12.5, "-12.5");
+    test_float_to_dec(0.5, ".5");
+    test_float_to_dec(-0.5, "-.5");
+
+    // Rounding to FLOAT_DIGITS hides the noise of binary fractions
+    test_float_to_dec(0.1 + 0.2, ".3");
+    test_float_to_dec(1.0 / 3.0, ".333333333");
+    test_float_to_dec(2.0 / 3.0, ".666666667");
+    test_float_to_dec(3.14159265358979, "3.14159265");
+
+    // Fixed form from .01 up to what fits in FLOAT_DIGITS digits
+    test_float_to_dec(0.01, ".01");
+    test_float_to_dec(0.0123456789, ".0123456789");
+    test_float_to_dec(123456789.0, "123456789");
+    test_float_to_dec(123456789.4, "123456789");
+
+    // Exponent form outside that
+    test_float_to_dec(0.001, "1E-03");
+    test_float_to_dec(-0.0099, "-9.9E-03");
+    test_float_to_dec(1e9, "1E+09");
+    test_float_to_dec(999999999.6, "1E+09");
+    test_float_to_dec(1234567890.0, "1.23456789E+09");
+    test_float_to_dec(1.5e-10, "1.5E-10");
+    test_float_to_dec(1e100, "1E+100");
+    test_float_to_dec(DBL_MAX, "1.79769313E+308");
+    test_float_to_dec(-DBL_MAX, "-1.79769313E+308");
+    test_float_to_dec(5e-324, "4.94065646E-324");
+
+    // Not numbers, computed at run time to avoid errors from constant folding
+    double zero = 0.0;
+    double huge = DBL_MAX;
+    test_float_to_dec(huge * 2.0, "INF");
+    test_float_to_dec(-huge * 2.0, "-INF");
+    test_float_to_dec(zero / zero, "NAN");
+}
+
+
 static void test_numeric(void)
 {
     test_hex();
@@ -106,6 +161,8 @@ static void test_numeric(void)
     test_uint_to_dec(0, "0");
     test_uint_to_dec(42, "42");
     test_uint_to_dec(UINT64_MAX, "18446744073709551615");
+
+    test_float();
 }
 
 

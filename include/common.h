@@ -15,6 +15,7 @@
 #include "common/init.h"
 #include "common/io.h"
 #include "common/system.h"
+#include "common/ustring.h"
 // IWYU pragma: end_exports
 
 

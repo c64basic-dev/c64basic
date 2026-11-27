@@ -15,6 +15,14 @@ the reference.
   such as machine code started with `SYS` and calls through the KERNAL jump
   table (`$FFD2` and so on), may be supported for fun; that is why the ROM
   images are in `etc/`.
+- Errors: a program stops where it would stop on a Commodore 64 (division by
+  zero, overflow, illegal quantity and so on); infinity and NaN never reach the
+  program. The messages need not resemble the C64's, which were limited by the
+  ROM; make them as informative as possible: what went wrong and where (line
+  and position, or the expression), the values involved, and variable names as
+  the program wrote them. Problems that can be found before the program runs,
+  such as `GOTO` to a line that does not exist, are reported as warnings
+  before it starts.
 - Speed: the aim is to run BASIC programs up to a million times faster than a
   real Commodore 64. Performance matters in `runtime` and in the code the BASIC
   compiler generates; there, prefer fast paths for the common case (ASCII,
@@ -181,6 +189,9 @@ Follow the existing code. In short:
 - The `*` belongs to the type: `const char* name`.
 - `//` comments. One short comment line above every function, type and group of
   declarations.
+- Markers in comments, so they can be found with grep: `TODO:` for something
+  to come back to, and `PERF:` for a known chance to make the code faster,
+  saying what costs and what could be done instead.
 - Two blank lines between top-level items.
 - Headers use the `.h` extension and include guards of the form `NAME_H`, closed
   with `#endif // NAME_H`.

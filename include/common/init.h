@@ -2,11 +2,13 @@
 #define COMMON_INIT_H
 
 #include <stdbool.h>
+#include <common/alloc.h>
 
 
 // Global data ...
 typedef struct {
-    bool interactive;
+    bool        interactive;
+    mem_region  permanent;
 } common_globals;
 
 

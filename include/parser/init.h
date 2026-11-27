@@ -1,7 +1,9 @@
 #ifndef PARSER_INIT_H
 #define PARSER_INIT_H
 
+#include "common/alloc.h"
 #include "token.h"
+#include "parse.h"
 #include <common/cbuffer.h>
 #include <runtime/chars.h>
 #include <stdbool.h>
@@ -23,9 +25,16 @@ typedef struct {
 } lex_data;
 
 
+// Globals used by parse.c
+typedef struct {
+    ast_line*   line;
+} parse_data;
+
+
 // Global data ...
 typedef struct {
-    lex_data lex;
+    lex_data    lex;
+    parse_data  parse;
 } parser_globals;
 
 

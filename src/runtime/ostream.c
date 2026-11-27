@@ -56,7 +56,7 @@ void oputr(ostream* out, char_range range)
 }
 
 
-// Signed integer
+// Output signed integer
 void oputi(ostream* out, int64_t num)
 {
     digit_buffer buf;
@@ -64,11 +64,19 @@ void oputi(ostream* out, int64_t num)
 }
 
 
-// Unsigned integer
+// Output unsigned integer
 void oputu(ostream* out, uint64_t num)
 {
     digit_buffer buf;
     oputz(out, uint_to_dec(&buf, num));
+}
+
+
+// Output floating point number as BASIC prints it
+void oputf(ostream* out, floating num)
+{
+    digit_buffer buf;
+    oputz(out, float_to_dec(&buf, num));
 }
 
 
@@ -114,13 +122,13 @@ void oprint_va(ostream* out, const char* format, va_list va)
                     oputr(out, va_arg(va, char_range));
                     break;
                 case 'I':
-                    oputi(out, va_arg(va, int));
-                    break;
-                case 'U':
-                    oputu(out, va_arg(va, unsigned));
+                    oputi(out, va_arg(va, integer));
                     break;
                 case 'L':
                     oputl(out, va_arg(va, line_number));
+                    break;
+                case 'F':
+                    oputf(out, va_arg(va, floating));
                     break;
                 case 'N':
                     oputu(out, va_arg(va, size_t));

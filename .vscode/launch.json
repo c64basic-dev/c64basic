@@ -33,7 +33,7 @@
             "type": "lldb",
             "request": "launch",
             "program": "${workspaceFolder}/out/clang/bin/parseln",
-            "args": ["-l", "10 20 run 10: print 4"],
+            "args": ["run 10:END"],
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "build"
         },

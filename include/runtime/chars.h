@@ -14,6 +14,11 @@ typedef struct {
 } char_range;
 
 
+// Significant digits when converting floating point to decimal. 9 gives the
+// same layout as the Commodore 64 and hides most rounding noise of 'double'
+#define FLOAT_DIGITS 9
+
+
 // Buffer with number converted to decimal or hex
 typedef struct {
     char data[sizeof(intmax_t)*3+1];
@@ -77,12 +82,24 @@ bool iequals_zz(const char* str1, const char* str2);
 bool iequals_rz(char_range str1, const char* str2);
 
 
+// Result of dec_to_uint() and friends
+typedef enum {
+    dec_ok,
+    dec_missing,
+    dec_not_number,
+    dec_too_big,
+} dec_to_result;
+
+
 // Numeric conversions
 const char* uint8_to_hex(digit_buffer* buf, uint8_t num);
 const char* uint16_to_hex(digit_buffer* buf, uint16_t num);
 const char* uint32_to_hex(digit_buffer* buf, uint32_t num);
 const char* int_to_dec(digit_buffer* buf, int64_t num);
 const char* uint_to_dec(digit_buffer* buf, uint64_t num);
+const char* float_to_dec(digit_buffer* buf, double num);
+
+dec_to_result dec_to_uint64(uint64_t* value, char_range range);
 
 
 #endif // RUNTIME_CHARS_H

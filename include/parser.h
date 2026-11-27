@@ -9,9 +9,12 @@
 
 
 // IWYU pragma: begin_exports
+#include "parser/ast.h"
+#include "parser/error.h"
 #include "parser/init.h"
 #include "parser/lex.h"
 #include "parser/token.h"
+#include "parser/parse.h"
 // IWYU pragma: end_exports
 
 

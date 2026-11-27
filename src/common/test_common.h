@@ -13,6 +13,7 @@ void test_alloc(void);
 void test_cbuffer(void);
 void test_cmdline(void);
 void test_io(void);
+void test_ustring(void);
 
 
 #endif // TEST_COMMON_H
