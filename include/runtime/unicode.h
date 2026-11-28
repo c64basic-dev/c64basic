@@ -1,16 +1,9 @@
 #ifndef RUNTIME_UNICODE_H
 #define RUNTIME_UNICODE_H
 
+#include "types.h"
 #include <stdbool.h>
 #include <stdint.h>
-
-
-// Unicode code point
-typedef uint32_t codepoint;
-
-
-// Largest code point
-#define MAX_CODEPOINT ((codepoint)0x10FFFFu)
 
 
 // U+FFFD, replaces input that cannot be decoded

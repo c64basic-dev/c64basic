@@ -10,6 +10,7 @@
 
 // IWYU pragma: begin_exports
 #include "runtime/alloc.h"
+#include "runtime/bstring.h"
 #include "runtime/char.h"
 #include "runtime/chars.h"
 #include "runtime/cmdline.h"
@@ -17,6 +18,10 @@
 #include "runtime/fsys.h"
 #include "runtime/init.h"
 #include "runtime/ostream.h"
+#include "runtime/pool.h"
+#include "runtime/region.h"
+#include "runtime/stats.h"
+#include "runtime/types.h"
 #include "runtime/unicode.h"
 #include "runtime/utf8.h"
 #include "runtime/util.h"

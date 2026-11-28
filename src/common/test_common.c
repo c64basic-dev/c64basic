@@ -24,7 +24,6 @@ int main(int argc, char* argv[])
     init_testing("test_common", argc, argv);
     init_runtime(argc, argv);
     init_common();
-    testing_add("alloc", test_alloc);
     testing_add("cbuffer", test_cbuffer);
     testing_add("cmdline", test_cmdline);
     testing_add("io", test_io);

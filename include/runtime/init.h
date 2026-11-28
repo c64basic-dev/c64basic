@@ -5,6 +5,9 @@
 #include <stddef.h>
 
 #include "chars.h"
+#include "pool.h"
+#include "region.h"
+#include "stats.h"
 
 
 // Control structure for command line handling
@@ -20,6 +23,11 @@ typedef struct {
 // Global data ...
 typedef struct {
     runtime_cmdline cmdline;
+    mem_region      permanent;  // never released
+    mem_pool        pool;       // free lists, fed from 'permanent'
+    struct {
+        timers begin;
+    } stats;
 } runtime_globals;
 
 

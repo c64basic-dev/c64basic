@@ -1,7 +1,6 @@
 #ifndef PARSER_INIT_H
 #define PARSER_INIT_H
 
-#include "common/alloc.h"
 #include "token.h"
 #include "parse.h"
 #include <common/cbuffer.h>

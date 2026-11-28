@@ -1,5 +1,4 @@
 #include <runtime.h>
-#include <common/alloc.h>
 #include <parser/init.h>
 #include <parser/lex.h>
 #include <parser/parse.h>
@@ -43,13 +42,13 @@ void parse_error(const char* format, ...)
 }
 
 
-void error_syntax(void)
+void parse_error_syntax(void)
 {
     parse_error("Syntax error");
 }
 
 
-void error_lineno(void)
+void parse_error_lineno(void)
 {
     parse_error("Bad line number");
 }

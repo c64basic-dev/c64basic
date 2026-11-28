@@ -1,6 +1,32 @@
+// nanosleep() is POSIX, not C99, so ask for it before any header
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+    #define _POSIX_C_SOURCE 200112L
+#endif
+
 #include <runtime.h>
 #include <testing.h>
+#include <time.h>
 #include "test_runtime.h"
+
+#ifdef _WIN32
+    #include <windows.h>
+#endif
+
+
+// Wait at least 'ms' milliseconds without using the processor
+void test_sleep_ms(unsigned ms)
+{
+#ifdef _WIN32
+    Sleep(ms);
+#else
+    struct timespec left;
+    left.tv_sec  = (time_t)(ms / 1000);
+    left.tv_nsec = (long)(ms % 1000) * 1000000L;
+    while (nanosleep(&left, &left) != 0) {
+        // Interrupted by a signal: sleep the rest
+    }
+#endif
+}
 
 
 int main(int argc, char* argv[])
@@ -16,6 +42,10 @@ int main(int argc, char* argv[])
     testing_add("cmdline", test_cmdline);
     testing_add("error", test_error);
     testing_add("ostream", test_ostream);
+    testing_add("bstring", test_bstring);
+    testing_add("pool", test_pool);
+    testing_add("region", test_region);
+    testing_add("stats", test_stats);
     testing_add("unicode", test_unicode);
     testing_add("utf8", test_utf8);
     return testing_go();

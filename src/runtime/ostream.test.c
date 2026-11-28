@@ -1,3 +1,4 @@
+#include <runtime/bstring.h>
 #include <runtime/char.h>
 #include <runtime/chars.h>
 #include <runtime/ostream.h>
@@ -68,6 +69,13 @@ void test_ostream(void)
     oputf(&out, 1.5);
     oprint(&out, " $F $F", (floating)-0.25, (floating)1e10);
     TEST(formatted_equals("1.5 -.25 1E+10"));
+
+    formatted_clear();
+    bstring str = bstr_from_ascii(range_z("foo"));
+    oputb(&out, str);
+    oprint(&out, "[$B][$B]", str, (bstring)NULL);
+    TEST(formatted_equals("foo[foo][]"));
+    bstr_release(str);
 
     formatted_clear();
     oprint(&out, "$L", (line_number)47);

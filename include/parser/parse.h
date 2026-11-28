@@ -2,7 +2,6 @@
 #define PARSER_PARSE_H
 
 
-#include "common/alloc.h"
 #include "runtime/ostream.h"
 #include "parser/ast.h"
 #include "parser/parse.h"

@@ -1,3 +1,4 @@
+#include <runtime/bstring.h>
 #include <runtime/chars.h>
 #include <runtime/error.h>
 #include <runtime/ostream.h>
@@ -91,6 +92,13 @@ void oputl(ostream* out, line_number line)
 }
 
 
+// BASIC string
+void oputb(ostream* out, bstring str)
+{
+    oputr(out, bstr_getr(str));
+}
+
+
 // Formatted output - NOT same format string as printf()
 void oprint(ostream* out, const char* format, ...)
 {
@@ -111,6 +119,9 @@ void oprint_va(ostream* out, const char* format, va_list va)
         } else {
             ch = *format++;
             switch (ch) {
+                case 'B':
+                    oputb(out, va_arg(va, bstring));
+                    break;
                 case 'C':
                     ch = (char)va_arg(va, int);
                     oputc(out, ch);

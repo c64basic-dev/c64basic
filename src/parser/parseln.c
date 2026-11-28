@@ -13,13 +13,13 @@ static void println_lex(const char* text)
     do {
         lex_next();
         const char* name = token_name(parser.lex.tag);
-        printf("%-20s '%.*s'", name, (int)parser.lex.text.len, parser.lex.text.str);
+        printf("%-20s '%.*s' ", name, (int)parser.lex.text.len, parser.lex.text.str);
         switch (parser.lex.tag) {
             case t_identifier:
             case t_line_number:
             case t_literal_int:
             case t_literal_float:
-                printf("  (no_spaces='%s')", cbuf_getz(&parser.lex.no_spaces));
+                printf(" no_spaces=%s ", cbuf_getz(&parser.lex.no_spaces));
                 break;
             default:
                 break;
@@ -51,17 +51,62 @@ static void print_lineno(ast_expr* expr)
 }
 
 
+static void print_varref(ast_expr* expr)
+{
+    printf("used_name=%s normalized_name=%s type=%s",
+        expr->u.varref.used_name->text.str,
+        expr->u.varref.normalized->text.str,
+        v_name(expr->u.varref.type)
+    );
+}
+
+
+static void print_number(ast_expr* expr)
+{
+    digit_buffer buf;
+    printf("floating=%s ", float_to_dec(&buf, expr->u.number.value));
+    if (expr->u.number.int_val.got_int) {
+        if (expr->u.number.int_val.got_value) {
+            printf("integer=%lld ", (long long)expr->u.number.int_val.value);
+        } else {
+            printf("integer=? ");
+        }
+        printf("range=[");
+        if (expr->u.number.int_val.min_value != INT64_MIN) {
+            printf("%lld", (long long)expr->u.number.int_val.min_value);
+        } else {
+            printf("unlimited");
+        }
+        printf("..");
+        if (expr->u.number.int_val.max_value != INT64_MAX) {
+            printf("%lld", (long long)expr->u.number.int_val.max_value);
+        } else {
+            printf("unlimited");
+        }
+        printf("] ");
+    }
+}
+
+
+static void print_string(ast_expr* expr)
+{
+    if (expr->u.string.got_value) {
+        printf("value=\"%.*s\"", (int)expr->u.string.value.len, expr->u.string.value.str);
+    }
+}
+
+
 static void print_expr(ast_expr* expr)
 {
     ++level;
     indent();
-    printf("%s: ", expr_name(expr->tag));
+    printf("%s: %s: ", e_name(expr->tag), r_name(expr->result));
     switch (expr->tag) {
-        case e_line_number:
-            print_lineno(expr);
-            break;
-        default:
-            break;
+        case e_lineno: print_lineno(expr); break;
+        case e_varref: print_varref(expr); break;
+        case e_number: print_number(expr); break;
+        case e_string: print_string(expr); break;
+        default      : break;
     }
     printf("\n");
     --level;
@@ -77,7 +122,7 @@ static void println_parse(const char* text)
         printf("LINE not present\n");
     }
     for (ast_statement* stmt = line->statements.first; stmt; stmt = stmt->next) {
-        printf("Statement %s\n", statement_name(stmt->tag));
+        printf("Statement %s\n", s_name(stmt->tag));
         for (size_t i = 0; i < stmt->param.count; ++i) {
             print_expr(stmt->param.elements[i]);
         }

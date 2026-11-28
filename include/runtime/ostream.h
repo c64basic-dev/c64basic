@@ -4,16 +4,7 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include "chars.h"
-
-
-// Magic undefined line number 
-#define NO_LINE_NUMBER ((line_number)UINT64_MAX)
-
-
-// Types in BASIC programs - TODO: move somewhere else
-typedef uint64_t  line_number;    // $L specifier in oprint_va()
-typedef int64_t   integer;        // $I specifier in oprint_va()
-typedef double    floating;       // $F specifier in oprint_va()
+#include "types.h"
 
 
 // Basic output operation
@@ -40,12 +31,15 @@ void oputi(ostream* out, int64_t num);
 void oputu(ostream* out, uint64_t num);
 void oputf(ostream* out, floating num);
 void oputl(ostream* out, line_number line);
+void oputb(ostream* out, bstring str);
 
 
 // Formatted output
 //
 // Specifier  Type         Output
 // =========  ===========  ================================
+// TODO: $A at_location
+//     $B     bstring      BASIC string
 //     $C     char         Single character (passed as int)
 //     $Z     const char*  NUL-terminated string
 //     $R     char_range   Sequence of characters

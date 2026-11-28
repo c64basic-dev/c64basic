@@ -1,8 +1,5 @@
-#include <common/alloc.h>
-#include <common/init.h>
 #include <common/ustring.h>
-#include <runtime/alloc.h>
-#include <runtime/chars.h>
+#include <runtime.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -16,7 +13,7 @@
 // Hash table of all unique strings: open addressing with linear probing.
 // 'capacity' is a power of two and the table is kept at most 3/4 full.
 // The table itself is allocated with xcalloc(), since it is replaced when it
-// grows; the strings are allocated from common.permanent
+// grows; the strings are allocated from runtime.permanent
 static struct {
     ustring* slots;
     size_t   capacity;
@@ -86,7 +83,7 @@ static ustring create(char_range str, size_t hash)
     if (size < str.len) {
         out_of_memory();
     }
-    uniq_string* s = (uniq_string*)region_alloc(&common.permanent, size);
+    uniq_string* s = (uniq_string*)region_alloc(&runtime.permanent, size);
     char* text = (char*)(s + 1);
     if (str.len) {
         memcpy(text, str.str, str.len);

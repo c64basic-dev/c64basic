@@ -1,6 +1,5 @@
 #include "parser/ast.h"
 #include <runtime.h>
-#include <common/alloc.h>
 #include <parser/init.h>
 #include <parser/lex.h>
 #include <parser/parse.h>
@@ -24,28 +23,59 @@ static void free_line(ast_line* line)
 }
 
 
-const char* statement_name(statement_tag tag)
+const char* s_name(statement_tag tag)
 {
     switch (tag) {
-        case s_fatal  : return "fatal";
-        case s_CLR    : return "CLR";
-        case s_CONT   : return "CONT";
-        case s_END    : return "END";
-        case s_LIST   : return "LIST";
-        case s_RESTORE: return "RESTORE";
-        case s_RETURN : return "RETURN";
-        case s_RUN    : return "RUN";
-        case s_STOP   : return "STOP";
-        default       : return "(undefined)";
+        case s_undefined: return "(undefined)";
+        case s_fatal    : return "fatal";
+        case s_CLR      : return "CLR";
+        case s_CONT     : return "CONT";
+        case s_END      : return "END";
+        case s_LET      : return "LET";
+        case s_LIST     : return "LIST";
+        case s_RESTORE  : return "RESTORE";
+        case s_RETURN   : return "RETURN";
+        case s_RUN      : return "RUN";
+        case s_STOP     : return "STOP";
+        default         : return "(bad)";
     }
 }
 
 
-const char* expr_name(expr_tag tag)
+const char* e_name(expr_tag tag)
 {
     switch (tag) {
-        case e_line_number: return "line_number";
-        default           : return "(undefined)";
+        case e_undefined: return "(undefined)";
+        case e_lineno   : return "lineno";
+        case e_varref   : return "varref";
+        case e_number   : return "number";
+        default         : return "(bad)";
+    }
+}
+
+
+const char* r_name(result_type type)
+{
+    switch (type) {
+        case r_undefined: return "(undefined)";
+        case r_lineno   : return "lineno";
+        case r_string   : return "string";
+        case r_number   : return "number";
+        default         : return "(bad)";
+    }
+}
+
+
+const char* v_name(varref_type type)
+{
+    switch (type) {
+        case v_float        : return "float";
+        case v_integer      : return "integer";
+        case v_string       : return "string";
+        case v_float_array  : return "float_array";
+        case v_integer_array: return "integer_array";
+        case v_string_array : return "string_array";
+        default             : return "(undefined)";
     }
 }
 
@@ -69,7 +99,6 @@ void ast_add_statement(ast_statement* stmt)
             list->last->next = stmt;
         } else {
             list->first = stmt;
-            list->last  = stmt;
         }
         list->last = stmt;
         ++list->count;
@@ -84,7 +113,6 @@ void ast_add_expr(ast_expr_array* array, ast_expr* expr)
     if (count == cap) {
         if (cap == 0) {
             cap = 4;
-            array->cap = cap;
             array->elements = region_array(&parser.parse.line->region, ast_expr*, cap);
         } else {
             cap *= 2;
@@ -106,19 +134,18 @@ ast_statement* ast_new_statement(statement_tag tag)
 }
 
 
-ast_expr* ast_new_expr(expr_tag tag)
+ast_expr* ast_new_expr(expr_tag tag, result_type result)
 {
     ast_expr* expr  = region_object(&parser.parse.line->region, ast_expr);
     expr->tag = tag;
+    expr->result = result;
     return expr;
 }
 
 
 ast_expr* ast_new_lineno(line_number lineno)
 {
-    ast_expr* expr  = ast_new_expr(e_line_number);
+    ast_expr* expr  = ast_new_expr(e_lineno, r_lineno);
     expr->u.lineno = lineno;
     return expr;
 }
-
-

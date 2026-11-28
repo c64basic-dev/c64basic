@@ -9,7 +9,6 @@
 
 
 // IWYU pragma: begin_exports
-#include "common/alloc.h"
 #include "common/cbuffer.h"
 #include "common/cmdline.h"
 #include "common/init.h"
