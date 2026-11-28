@@ -1,8 +1,8 @@
-#ifndef COMMON_ALLOC_H
-#define COMMON_ALLOC_H
+#ifndef RUNTIME_REGION_H
+#define RUNTIME_REGION_H
 
-#include <runtime/alloc.h> // IWYU pragma: keep (alloc_mul() is used by region_array())
-#include <runtime/chars.h>
+#include "alloc.h" // IWYU pragma: keep (alloc_mul() is used by region_array())
+#include "chars.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -101,4 +101,4 @@ static inline void* region_alloc(mem_region* reg, size_t size)
 }
 
 
-#endif // COMMON_ALLOC_H
+#endif // RUNTIME_REGION_H

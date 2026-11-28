@@ -1,11 +1,11 @@
-#include <common/alloc.h>
 #include <runtime/chars.h>
+#include <runtime/region.h>
 #include <testing.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#include "test_common.h"
+#include "test_runtime.h"
 
 
 // Test if 'ptr' is aligned for any type the region is meant for
@@ -353,7 +353,7 @@ static void test_copy(void)
 }
 
 
-void test_alloc(void)
+void test_region(void)
 {
     test_empty();
     test_small();

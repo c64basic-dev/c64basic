@@ -1,0 +1,498 @@
+#include <runtime/alloc.h>
+#include <runtime/bstring.h>
+#include <runtime/chars.h>
+#include <runtime/init.h>
+#include <runtime/pool.h>
+#include <runtime/types.h>
+#include <runtime/unicode.h>
+#include <runtime/utf8.h>
+#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+
+// Reference count of strings that are never released
+#define IMMORTAL SIZE_MAX
+
+
+// The representation; the UTF-8 follows right after it, then a NUL. The
+// cursor caches the byte offset of a code point index, so MID$ stepping
+// through a string that is not ASCII need not scan from the start each time
+struct bstring_rep_struct {
+    size_t refs;        // IMMORTAL for constants and single characters
+    size_t units;       // code units (bytes)
+    size_t points;      // code points; equal to 'units' means ASCII
+    size_t cap;         // size of the whole block, for pool_free()
+    size_t cur_unit;    // cursor: byte offset ...
+    size_t cur_point;   // ... of this code point index
+};
+
+
+// A string of one ASCII character, laid out like an allocated one
+typedef struct {
+    bstring_rep rep;
+    char        data[2];
+} single_char;
+
+
+// All strings of one ASCII character, so CHR$, MID$(A$,I,1) and the like
+// need no allocation
+static single_char singles[128];
+
+
+// Live allocated strings
+static size_t live;
+
+
+// Start of the UTF-8 of 'rep'
+static inline char* data_of(bstring rep)
+{
+    return (char*)(rep + 1);
+}
+
+
+// Allocate string with room for 'room' code units, which must be at least
+// 'units', and set it up for 'units' code units and 'points' code points.
+// The caller fills in the data; the NUL is put in here
+static bstring new_rep(size_t units, size_t points, size_t room)
+{
+    assert(room >= units);
+    size_t size = sizeof(bstring_rep) + room + 1;
+    if (size < room) {
+        out_of_memory();
+    }
+    bstring rep    = (bstring)pool_alloc(&runtime.pool, size);
+    rep->refs      = 1;
+    rep->units     = units;
+    rep->points    = points;
+    rep->cap       = pool_capacity(size);
+    rep->cur_unit  = 0;
+    rep->cur_point = 0;
+    data_of(rep)[units] = '\0';
+    ++live;
+    return rep;
+}
+
+
+// Bytes available for UTF-8 in 'rep', not counting the NUL
+static inline size_t room_of(bstring rep)
+{
+    return rep->cap - sizeof(bstring_rep) - 1;
+}
+
+
+// Make string from 'units' bytes of UTF-8 at 'str' holding 'points' code
+// points, known to be valid
+static bstring make(const char* str, size_t units, size_t points)
+{
+    if (units == 0) {
+        return NULL;
+    }
+    if (units == 1 && (unsigned char)*str < 0x80u) {
+        return &singles[(unsigned char)*str].rep;
+    }
+    bstring rep = new_rep(units, points, units);
+    memcpy(data_of(rep), str, units);
+    return rep;
+}
+
+
+// Count code points in 'utf8', or return SIZE_MAX if it is not valid
+static size_t count_valid(char_range utf8)
+{
+    const char* pos    = utf8.str;
+    size_t      left   = utf8.len;
+    size_t      points = 0;
+    while (left) {
+        codepoint code;
+        size_t    used = utf8_decode(&code, pos, left);
+        if (used == 0) {
+            return SIZE_MAX;
+        }
+        pos  += used;
+        left -= used;
+        ++points;
+    }
+    return points;
+}
+
+
+// Byte offset of code point 'index' in 'rep', which must be at most
+// rep->points. Scans from the nearest of the start, the cursor and the end,
+// and leaves the cursor at the result
+static size_t offset_of(bstring rep, size_t index)
+{
+    assert(index <= rep->points);
+    if (rep->units == rep->points) {
+        return index;
+    }
+
+    const char* data  = data_of(rep);
+    size_t      unit  = 0;
+    size_t      point = 0;
+    if (index >= rep->cur_point) {
+        unit  = rep->cur_unit;
+        point = rep->cur_point;
+    }
+    if (rep->points - index < index - point) {
+        // Closer to the end: go backwards
+        unit  = rep->units;
+        point = rep->points;
+        while (point > index) {
+            codepoint code;
+            unit -= utf8_decode_reverse(&code, data + unit, unit);
+            --point;
+        }
+    } else {
+        while (point < index) {
+            codepoint code;
+            unit += utf8_decode(&code, data + unit, rep->units - unit);
+            ++point;
+        }
+    }
+    rep->cur_unit  = unit;
+    rep->cur_point = point;
+    return unit;
+}
+
+
+// Substring of 'count' code points from 'start', both within 'rep'
+static bstring sub(bstring rep, size_t start, size_t count)
+{
+    if (count == 0) {
+        return NULL;
+    }
+    if (start == 0 && count == rep->points) {
+        return bstr_retain(rep);
+    }
+    size_t begin = offset_of(rep, start);
+    size_t end   = offset_of(rep, start + count);
+    return make(data_of(rep) + begin, end - begin, count);
+}
+
+
+// Set up the single character strings
+void bstr_init(void)
+{
+    for (size_t i = 0; i < 128; ++i) {
+        single_char* s   = &singles[i];
+        s->rep.refs      = IMMORTAL;
+        s->rep.units     = 1;
+        s->rep.points    = 1;
+        s->rep.cap       = 0;
+        s->rep.cur_unit  = 0;
+        s->rep.cur_point = 0;
+        s->data[0]       = (char)i;
+        s->data[1]       = '\0';
+        assert(data_of(&s->rep) == s->data);
+    }
+}
+
+
+// Get another reference to 'str', returns 'str'
+bstring bstr_retain(bstring str)
+{
+    if (str && str->refs != IMMORTAL) {
+        ++str->refs;
+    }
+    return str;
+}
+
+
+// Give back a reference to 'str'
+void bstr_release(bstring str)
+{
+    if (str && str->refs != IMMORTAL && --str->refs == 0) {
+        --live;
+        pool_free(&runtime.pool, str->cap, str);
+    }
+}
+
+
+// Store 'str' in '*var', taking over the reference, and release the old value
+void bstr_set(bstring* var, bstring str)
+{
+    bstring old = *var;
+    *var = str;
+    bstr_release(old);
+}
+
+
+// Number of code points, LEN()
+size_t bstr_len(bstring str)
+{
+    return str ? str->points : 0;
+}
+
+
+// Number of code units (bytes)
+size_t bstr_units(bstring str)
+{
+    return str ? str->units : 0;
+}
+
+
+// Test if all characters are ASCII
+bool bstr_is_ascii(bstring str)
+{
+    return !str || str->units == str->points;
+}
+
+
+// Get the UTF-8, valid as long as 'str' is
+char_range bstr_getr(bstring str)
+{
+    if (!str) {
+        return range_n("", 0);
+    }
+    return range_n(data_of(str), str->units);
+}
+
+
+// Get the UTF-8, always followed by a NUL, valid as long as 'str' is
+const char* bstr_getz(bstring str)
+{
+    return str ? data_of(str) : "";
+}
+
+
+// Make string from UTF-8 - returns false and sets '*out' to NULL if invalid
+bool bstr_from_utf8(bstring* out, char_range utf8)
+{
+    size_t points = count_valid(utf8);
+    if (points == SIZE_MAX) {
+        *out = NULL;
+        return false;
+    }
+    *out = make(utf8.str, utf8.len, points);
+    return true;
+}
+
+
+// Make string from bytes that may not be valid UTF-8, replacing bad
+// sequences with REPLACEMENT_CHARACTER
+bstring bstr_from_utf8_lenient(char_range bytes)
+{
+    // First pass: the size of the result
+    size_t units  = 0;
+    size_t points = 0;
+    bool   bad    = false;
+    for (size_t pos = 0; pos < bytes.len; ) {
+        codepoint code;
+        size_t    used = utf8_decode(&code, bytes.str + pos, bytes.len - pos);
+        if (used == 0) {
+            used = utf8_decode_lenient(&code, bytes.str + pos, bytes.len - pos);
+            bad  = true;
+        }
+        units += utf8_size(code);
+        pos   += used;
+        ++points;
+    }
+    if (!bad) {
+        return make(bytes.str, bytes.len, points);
+    }
+
+    // Second pass: decode and encode again
+    bstring rep  = new_rep(units, points, units);
+    char*   dest = data_of(rep);
+    for (size_t pos = 0; pos < bytes.len; ) {
+        codepoint code;
+        pos  += utf8_decode_lenient(&code, bytes.str + pos, bytes.len - pos);
+        dest += utf8_encode(dest, code);
+    }
+    assert(dest == data_of(rep) + units);
+    return rep;
+}
+
+
+// Make string from ASCII, which the caller knows it is
+bstring bstr_from_ascii(char_range ascii)
+{
+#ifndef NDEBUG
+    for (size_t i = 0; i < ascii.len; ++i) {
+        assert((unsigned char)ascii.str[i] < 0x80u);
+    }
+#endif
+    return make(ascii.str, ascii.len, ascii.len);
+}
+
+
+// Make string of one character, CHR$; 'code' must be valid
+bstring bstr_from_codepoint(codepoint code)
+{
+    assert(codepoint_valid(code));
+    if (code < 0x80u) {
+        return &singles[code].rep;
+    }
+    char   buf[UTF8_MAX_UNITS];
+    size_t units = utf8_encode(buf, code);
+    return make(buf, units, 1);
+}
+
+
+// Make decimal string of 'num', without the leading space of STR$
+bstring bstr_from_integer(integer num)
+{
+    digit_buffer buf;
+    return bstr_from_ascii(range_z(int_to_dec(&buf, num)));
+}
+
+
+// Make decimal string of 'num' as BASIC prints it, without the leading space
+// of STR$
+bstring bstr_from_floating(floating num)
+{
+    digit_buffer buf;
+    return bstr_from_ascii(range_z(float_to_dec(&buf, num)));
+}
+
+
+// Make string that is never released, eg. for literals in a program. 'utf8'
+// must be valid
+bstring bstr_constant(char_range utf8)
+{
+    size_t points = count_valid(utf8);
+    assert(points != SIZE_MAX);
+    bstring rep = make(utf8.str, utf8.len, points);
+    if (rep && rep->refs != IMMORTAL) {
+        rep->refs = IMMORTAL;
+        --live;
+    }
+    return rep;
+}
+
+
+// Make 'a' followed by 'b'
+bstring bstr_concat(bstring a, bstring b)
+{
+    if (!a) {
+        return bstr_retain(b);
+    }
+    if (!b) {
+        return bstr_retain(a);
+    }
+    size_t  units = a->units + b->units;
+    if (units < a->units) {
+        out_of_memory();
+    }
+    bstring rep = new_rep(units, a->points + b->points, units);
+    memcpy(data_of(rep), data_of(a), a->units);
+    memcpy(data_of(rep) + a->units, data_of(b), b->units);
+    return rep;
+}
+
+
+// Append 'add' to '*var': in place when no one else has the string and there
+// is room, otherwise in a new string with room to grow, so appending in a
+// loop takes amortized linear time
+void bstr_append(bstring* var, bstring add)
+{
+    bstring str = *var;
+    if (!add) {
+        return;
+    }
+    if (!str) {
+        *var = bstr_retain(add);
+        return;
+    }
+    size_t units = str->units + add->units;
+    if (units < str->units) {
+        out_of_memory();
+    }
+    if (str->refs == 1 && units <= room_of(str)) {
+        memcpy(data_of(str) + str->units, data_of(add), add->units);
+        str->units  = units;
+        str->points += add->points;
+        data_of(str)[units] = '\0';
+        return;
+    }
+    size_t  room = units < SIZE_MAX / 2 ? units * 2 : units;
+    bstring rep  = new_rep(units, str->points + add->points, room);
+    memcpy(data_of(rep), data_of(str), str->units);
+    memcpy(data_of(rep) + str->units, data_of(add), add->units);
+    *var = rep;
+    bstr_release(str);
+}
+
+
+// First 'count' characters, LEFT$
+bstring bstr_left(bstring str, size_t count)
+{
+    size_t len = bstr_len(str);
+    return sub(str, 0, count < len ? count : len);
+}
+
+
+// Last 'count' characters, RIGHT$
+bstring bstr_right(bstring str, size_t count)
+{
+    size_t len = bstr_len(str);
+    if (count > len) {
+        count = len;
+    }
+    return sub(str, len - count, count);
+}
+
+
+// Up to 'count' characters from 'start', MID$
+bstring bstr_mid(bstring str, size_t start, size_t count)
+{
+    size_t len = bstr_len(str);
+    if (start >= len) {
+        return NULL;
+    }
+    if (count > len - start) {
+        count = len - start;
+    }
+    return sub(str, start, count);
+}
+
+
+// Code point at 'index', which must be less than bstr_len(); ASC for index 0
+codepoint bstr_at(bstring str, size_t index)
+{
+    assert(index < bstr_len(str));
+    if (str->units == str->points) {
+        return (unsigned char)data_of(str)[index];
+    }
+    size_t    unit = offset_of(str, index);
+    codepoint code;
+    utf8_decode(&code, data_of(str) + unit, str->units - unit);
+    return code;
+}
+
+
+// Compare: negative, zero or positive as 'a' is less than, equal to or
+// greater than 'b'
+int bstr_compare(bstring a, bstring b)
+{
+    size_t a_units = bstr_units(a);
+    size_t b_units = bstr_units(b);
+    size_t common  = a_units < b_units ? a_units : b_units;
+    int    diff    = common ? memcmp(bstr_getz(a), bstr_getz(b), common) : 0;
+    if (diff) {
+        return diff;
+    }
+    return (a_units > b_units) - (a_units < b_units);
+}
+
+
+// Test if equal
+bool bstr_equal(bstring a, bstring b)
+{
+    if (a == b) {
+        return true;
+    }
+    size_t units = bstr_units(a);
+    return units == bstr_units(b)
+        && memcmp(bstr_getz(a), bstr_getz(b), units) == 0;
+}
+
+
+// Number of strings allocated and not yet released
+size_t bstr_live(void)
+{
+    return live;
+}
