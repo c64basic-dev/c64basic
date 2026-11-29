@@ -14,6 +14,7 @@ void test_char(void);
 void test_chars(void);
 void test_cmdline(void);
 void test_io(void);
+void test_symtab(void);
 void test_ustring(void);
 
 
