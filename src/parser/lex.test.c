@@ -1,9 +1,8 @@
-#include <common/cbuffer.h>
+#include <common.h>
 #include <parser/init.h>
 #include <parser/lex.h>
 #include <parser/token.h>
-#include <runtime/chars.h>
-#include <runtime/util.h>
+#include <runtime.h>
 #include <testing.h>
 #include <stdbool.h>
 #include <stddef.h>

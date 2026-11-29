@@ -1,8 +1,5 @@
 #include <common/cmdline.h>
-#include <runtime/chars.h>
-#include <runtime/cmdline.h>
-#include <runtime/init.h>
-#include <runtime/util.h>
+#include <runtime.h>
 #include <testing.h>
 #include <stddef.h>
 #include <string.h>

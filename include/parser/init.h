@@ -1,10 +1,15 @@
 #ifndef PARSER_INIT_H
 #define PARSER_INIT_H
 
-#include "token.h"
+// Outside the parser module, <parser.h> is included instead of this header
+#if !defined(PARSER_MODULE) && !defined(PARSER_H)
+    #error "Outside the parser module, include <parser.h>, not <parser/...>"
+#endif
+
 #include "parse.h"
-#include <common/cbuffer.h>
-#include <runtime/chars.h>
+#include "token.h"
+#include <common.h>
+#include <runtime.h>
 #include <stdbool.h>
 
 

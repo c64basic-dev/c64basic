@@ -1,8 +1,9 @@
-#include <runtime.h>
 #include <parser/init.h>
 #include <parser/lex.h>
 #include <parser/parse.h>
+#include <runtime.h>
 #include <assert.h>
+#include <stdarg.h>
 
 
 static void indent(ostream* out)

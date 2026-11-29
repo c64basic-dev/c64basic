@@ -204,6 +204,16 @@ Follow the existing code. In short:
   build defines `<MODULE>_LIBRARY` for the objects of every library, such as
   `RUNTIME_LIBRARY`, and a gathering header such as `<runtime.h>` stops with
   `#error` when it is set. `<common.h>` and `<parser.h>` do the same.
+- Code in another module is a user of the library, and includes only its
+  gathering header, such as `<runtime.h>` in `common` or `parser`, never its
+  specific headers: a user must not depend on how the library is divided.
+  This holds for sources, tests and public headers alike. Every header in
+  `include/<module>/` stops with `#error` unless `<MODULE>_MODULE` is defined,
+  which the build does for all files of the module, or it is included from
+  `<module>.h`. `.clangd` defines `<MODULE>_MODULE` the same way for Codium.
+- A header in `include/<module>/` includes another header of the same module
+  relatively, such as `#include "token.h"`; a source file uses the full form,
+  such as `<parser/token.h>`.
 - Programs (files with `main()`) include the gathering header, so its use from
   outside the module is tested. Its includes are marked
   `// IWYU pragma: begin_exports` / `end_exports`, so clangd counts symbols

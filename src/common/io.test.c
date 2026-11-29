@@ -1,6 +1,6 @@
 #include <common/cbuffer.h>
 #include <common/io.h>
-#include <runtime/fsys.h> // IWYU pragma: keep (FSYS_MICROSOFT is only tested by #ifdef)
+#include <runtime.h> // IWYU pragma: keep (FSYS_MICROSOFT is only tested by #ifdef)
 #include <testing.h>
 #include <stdbool.h>
 #include <stddef.h>

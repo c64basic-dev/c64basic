@@ -1,6 +1,11 @@
 #ifndef COMMON_SYSTEM_H
 #define COMMON_SYSTEM_H
 
+// Outside the common module, <common.h> is included instead of this header
+#if !defined(COMMON_MODULE) && !defined(COMMON_H)
+    #error "Outside the common module, include <common.h>, not <common/...>"
+#endif
+
 // NOTE:
 // These #include's will probably disappear. Because Codium and clangd needs
 // to see eg. #include <stdlib.h> directly in the source files where <stdlib.h>

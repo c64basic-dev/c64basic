@@ -1,6 +1,11 @@
 #ifndef COMMON_IO_H
 #define COMMON_IO_H
 
+// Outside the common module, <common.h> is included instead of this header
+#if !defined(COMMON_MODULE) && !defined(COMMON_H)
+    #error "Outside the common module, include <common.h>, not <common/...>"
+#endif
+
 #include <stdio.h>
 
 

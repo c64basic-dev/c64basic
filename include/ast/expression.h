@@ -1,0 +1,20 @@
+#ifndef AST_EXPRESSION_H
+#define AST_EXPRESSION_H
+
+#include "types.h"
+
+// Outside the ast module, <ast.h> is included instead of this header
+#if !defined(AST_MODULE) && !defined(AST_H)
+    #error "Outside the ast module, include <ast.h>, not <ast/...>"
+#endif
+
+
+void ast_add_expr(ast_expr_array* array, ast_expr* expr);
+
+
+// Create new nodes
+ast_expr* ast_new_expr(expr_tag tag, result_type result);
+ast_expr* ast_new_lineno(line_number lineno);
+
+
+#endif // AST_EXPRESSION_H

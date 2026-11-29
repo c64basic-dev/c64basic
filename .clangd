@@ -17,3 +17,29 @@ Diagnostics:
 # Report symbols used without including the header that declares them
 Diagnostics:
   MissingIncludes: Strict
+
+---
+# A module's own files may include its specific headers in include/<module>/;
+# the build defines <MODULE>_MODULE for them, and so must clangd
+If:
+  PathMatch: (include|src)/runtime/.*
+CompileFlags:
+  Add: [-DRUNTIME_MODULE]
+
+---
+If:
+  PathMatch: (include|src)/common/.*
+CompileFlags:
+  Add: [-DCOMMON_MODULE]
+
+---
+If:
+  PathMatch: (include|src)/ast/.*
+CompileFlags:
+  Add: [-DAST_MODULE]
+
+---
+If:
+  PathMatch: (include|src)/parser/.*
+CompileFlags:
+  Add: [-DPARSER_MODULE]

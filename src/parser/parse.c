@@ -1,12 +1,15 @@
-#include <runtime.h>
-#include "parser/ast.h"
-#include "parser/token.h"
 #include <common.h>
+#include <parser/ast.h>
 #include <parser/error.h>
 #include <parser/init.h>
 #include <parser/lex.h>
 #include <parser/parse.h>
+#include <parser/token.h>
+#include <runtime.h>
 #include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 
 
 // Get normalized name           TODO: move to COMMON
@@ -340,7 +343,7 @@ static void parse_all_statements(void)
                 parse_error_syntax();
                 return;
         }
-        ast_add_statement(stmt);
+        ast_add_statement(&parser.parse.line->statements, stmt);
     }
 }
 

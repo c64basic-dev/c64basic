@@ -1,6 +1,11 @@
 #ifndef RUNTIME_OSTREAM_H
 #define RUNTIME_OSTREAM_H
 
+// Outside the runtime module, <runtime.h> is included instead of this header
+#if !defined(RUNTIME_MODULE) && !defined(RUNTIME_H)
+    #error "Outside the runtime module, include <runtime.h>, not <runtime/...>"
+#endif
+
 #include <stdarg.h>
 #include <stdint.h>
 #include "chars.h"
@@ -24,14 +29,15 @@ extern ostream std_error;
 
 
 // Output single values
-void oputc(ostream* out, char ch);
-void oputz(ostream* out, const char* str);
-void oputr(ostream* out, char_range range);
-void oputi(ostream* out, int64_t num);
-void oputu(ostream* out, uint64_t num);
-void oputf(ostream* out, floating num);
-void oputl(ostream* out, line_number line);
+void oputa(ostream* out, location loc);
 void oputb(ostream* out, bstring str);
+void oputc(ostream* out, char ch);
+void oputf(ostream* out, floating num);
+void oputi(ostream* out, int64_t num);
+void oputl(ostream* out, line_number line);
+void oputr(ostream* out, char_range range);
+void oputu(ostream* out, uint64_t num);
+void oputz(ostream* out, const char* str);
 
 
 // Formatted output

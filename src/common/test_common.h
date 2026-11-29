@@ -10,6 +10,8 @@ void make_temp_path(char_buffer* path, const char* test_name);
 
 // Tests of the common library, one per source file
 void test_cbuffer(void);
+void test_char(void);
+void test_chars(void);
 void test_cmdline(void);
 void test_io(void);
 void test_ustring(void);

@@ -29,6 +29,15 @@
             "preLaunchTask": "build"
         },
         {
+            "name": "Debug test_ast",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/out/clang/bin/test_ast",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build"
+        },
+        {
             "name": "Debug parseln",
             "type": "lldb",
             "request": "launch",

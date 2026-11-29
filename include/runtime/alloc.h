@@ -1,6 +1,11 @@
 #ifndef RUNTIME_ALLOC_H
 #define RUNTIME_ALLOC_H
 
+// Outside the runtime module, <runtime.h> is included instead of this header
+#if !defined(RUNTIME_MODULE) && !defined(RUNTIME_H)
+    #error "Outside the runtime module, include <runtime.h>, not <runtime/...>"
+#endif
+
 #include "util.h"
 #include <stddef.h>
 

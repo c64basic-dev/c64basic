@@ -1,8 +1,8 @@
 #include <common/ustring.h>
-#include <runtime/chars.h>
+#include <runtime.h>
 #include <testing.h>
-#include <stdio.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 #include "test_common.h"
 

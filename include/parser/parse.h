@@ -1,10 +1,14 @@
 #ifndef PARSER_PARSE_H
 #define PARSER_PARSE_H
 
+// Outside the parser module, <parser.h> is included instead of this header
+#if !defined(PARSER_MODULE) && !defined(PARSER_H)
+    #error "Outside the parser module, include <parser.h>, not <parser/...>"
+#endif
 
-#include "runtime/ostream.h"
-#include "parser/ast.h"
-#include "parser/parse.h"
+
+#include "ast.h"
+#include <runtime.h>
 #include <stddef.h>
 
 

@@ -98,19 +98,21 @@ endif
 # that have a main(). A program named test_<module> is the test driver of the
 # module: it is also linked with the tests and the testing library.
 
-LIBRARIES := testing runtime common parser
+LIBRARIES := testing runtime common ast parser
 MODULES   := $(LIBRARIES) bin2c tools
 
 USES.testing     :=
 USES.runtime     :=
 USES.common      := runtime
-USES.parser      := common
+USES.ast         := common
+USES.parser      := ast common
 USES.bin2c       :=
 USES.tools       := common
 
 PROGRAMS.testing :=
 PROGRAMS.runtime := test_runtime test_rtlink
 PROGRAMS.common  := test_common
+PROGRAMS.ast     := test_ast
 PROGRAMS.parser  := test_parser parseln
 PROGRAMS.bin2c   := bin2c
 PROGRAMS.tools   := $(notdir $(basename $(wildcard src/tools/*.c)))
@@ -171,11 +173,14 @@ program.inputs = $(OUT)/$2/$1$O \
                  $(call libraries,$2) \
                  $(if $(filter test_$2,$1),$(call library.a,testing))
 
-# Extra compile flags for the object being built: the module's own flags, and
-# <MODULE>_LIBRARY when it goes into a library, which stops the gathering
-# header <module>.h with #error
+# Extra compile flags for the object being built: the module's own flags,
+# <MODULE>_MODULE, which lets the module's own sources include its specific
+# headers in include/<module>/ (elsewhere they stop with #error unless
+# included from <module>.h), and <MODULE>_LIBRARY when it goes into a
+# library, which stops the gathering header <module>.h with #error
 MODULE.NAME  = $(call module.of.object,$@)
-MODULE.FLAGS = $(CFLAGS.$(MODULE.NAME)) $(if $(filter $@,$(call library.o,$(MODULE.NAME))),$(if \
+MODULE.FLAGS = $(CFLAGS.$(MODULE.NAME)) -D$(call upper,$(MODULE.NAME))_MODULE \
+               $(if $(filter $@,$(call library.o,$(MODULE.NAME))),$(if \
                $(call library.a,$(MODULE.NAME)),-D$(call upper,$(MODULE.NAME))_LIBRARY))
 
 

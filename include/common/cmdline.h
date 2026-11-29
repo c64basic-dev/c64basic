@@ -1,7 +1,12 @@
 #ifndef COMMON_CMDLINE_H
 #define COMMON_CMDLINE_H
 
-#include <common/cbuffer.h>
+// Outside the common module, <common.h> is included instead of this header
+#if !defined(COMMON_MODULE) && !defined(COMMON_H)
+    #error "Outside the common module, include <common.h>, not <common/...>"
+#endif
+
+#include "cbuffer.h"
 #include <stdbool.h>
 
 

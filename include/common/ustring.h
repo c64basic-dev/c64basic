@@ -1,7 +1,12 @@
 #ifndef COMMON_USTRING_H
 #define COMMON_USTRING_H
 
-#include <runtime/chars.h>
+// Outside the common module, <common.h> is included instead of this header
+#if !defined(COMMON_MODULE) && !defined(COMMON_H)
+    #error "Outside the common module, include <common.h>, not <common/...>"
+#endif
+
+#include <runtime.h>
 #include <stddef.h>
 
 

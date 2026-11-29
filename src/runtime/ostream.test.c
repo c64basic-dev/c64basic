@@ -85,4 +85,16 @@ void test_ostream(void)
     TEST(formatted.len > 0);
     TEST(formatted.str[0] != '\n');
     TEST(!is_digit(formatted.str[0]));
+
+    location at;
+    at.file = "bar.bas";
+    at.line = 42;
+    formatted_clear();
+    oprint(&out, "$A", at);
+    TEST(formatted_equals("bar.bas:42"));
+    at.file = NULL;
+    at.line = 17;
+    formatted_clear();
+    oprint(&out, "$A", at);
+    TEST(formatted_equals("LINE 17"));
 }

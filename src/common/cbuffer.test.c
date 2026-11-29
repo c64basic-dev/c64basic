@@ -1,6 +1,6 @@
 #include <common/cbuffer.h>
 #include <common/io.h>
-#include <runtime/chars.h>
+#include <runtime.h>
 #include <testing.h>
 #include <stdbool.h>
 #include <stddef.h>

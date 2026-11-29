@@ -1,8 +1,6 @@
 #include <common/cbuffer.h>
 #include <common/io.h>
-#include <runtime/alloc.h>
-#include <runtime/chars.h>
-#include <runtime/util.h>
+#include <runtime.h>
 #include <assert.h>
 #include <stddef.h>
 #include <string.h>

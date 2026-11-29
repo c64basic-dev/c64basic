@@ -1,10 +1,8 @@
-#include <common/cbuffer.h>
+#include <common.h>
 #include <parser/init.h>
 #include <parser/lex.h>
 #include <parser/token.h>
-#include <runtime/char.h>
-#include <runtime/unicode.h>
-#include <runtime/utf8.h>
+#include <runtime.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -15,23 +13,6 @@
 static inline bool is_hspace(char ch)
 {
     return ch == ' ' || ch == '\t';
-}
-
-
-// Does it end the line?
-static inline bool is_eol(char ch)
-{
-    return ch == '\0' || ch == '\r' || ch == '\n';
-}
-
-
-// Position of the end of the line
-const char* skip_to_eol(const char* pos)
-{
-    while (!is_eol(*pos)) {
-        ++pos;
-    }
-    return pos;
 }
 
 

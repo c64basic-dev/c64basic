@@ -1,8 +1,10 @@
-#include "parser/ast.h"
+#include <ast.h>
 #include <common.h>
 #include <parser.h>
 #include <runtime.h>
+#include <assert.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 

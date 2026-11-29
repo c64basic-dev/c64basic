@@ -1,6 +1,11 @@
 #ifndef RUNTIME_TYPES_H
 #define RUNTIME_TYPES_H
 
+// Outside the runtime module, <runtime.h> is included instead of this header
+#if !defined(RUNTIME_MODULE) && !defined(RUNTIME_H)
+    #error "Outside the runtime module, include <runtime.h>, not <runtime/...>"
+#endif
+
 #include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -33,7 +38,7 @@ typedef bstring_rep* bstring;       // $B specifier in oprint_va()
 typedef struct {
     const char* file;
     line_number line;
-} at_location;
+} location;
 
 
 #endif // RUNTIME_TYPES_H

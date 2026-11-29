@@ -81,7 +81,7 @@ void oputf(ostream* out, floating num)
 }
 
 
-// Line numbers are special
+// Line numbers are special to handle the 'line_number' type
 void oputl(ostream* out, line_number line)
 {
     if (line == NO_LINE_NUMBER) {
@@ -89,6 +89,19 @@ void oputl(ostream* out, line_number line)
     } else {
         oputu(out, line);
     }
+}
+
+
+// Line numbers are special to handle the 'line_number' type
+void oputa(ostream* out, location at)
+{
+    if (at.file) {
+        oputz(out, at.file);
+        oputz(out, ":");
+    } else {
+        oputz(out, "LINE ");
+    }
+    oputl(out, at.line);
 }
 
 
@@ -119,6 +132,9 @@ void oprint_va(ostream* out, const char* format, va_list va)
         } else {
             ch = *format++;
             switch (ch) {
+                case 'A':
+                    oputa(out, va_arg(va, location));
+                    break;
                 case 'B':
                     oputb(out, va_arg(va, bstring));
                     break;

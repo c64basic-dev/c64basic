@@ -1,6 +1,5 @@
 #include <parser/token.h>
-#include <runtime/char.h>
-#include <runtime/util.h>
+#include <runtime.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
