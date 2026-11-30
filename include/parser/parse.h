@@ -12,7 +12,8 @@
 #include <stddef.h>
 
 
-ast_line* parse_line(const char* line);
+// Parse a line into a tree allocated from 'region', or self-contained if NULL
+ast_line* parse_line(const char* source, mem_region* region);
 
 
 #endif // PARSER_PARSE_H

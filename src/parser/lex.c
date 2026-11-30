@@ -295,7 +295,7 @@ static void get_line_number(void)
 
 static void handle_digit(void)
 {
-    if (parser.lex.use_linget) {    // TODO: Handle IF...THEN <line>
+    if (parser.lex.use_linget) {
         get_line_number();
     } else {
         get_number();

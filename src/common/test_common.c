@@ -29,6 +29,7 @@ int main(int argc, char* argv[])
     testing_add("cbuffer", test_cbuffer);
     testing_add("cmdline", test_cmdline);
     testing_add("io", test_io);
+    testing_add("message", test_message);
     testing_add("symtab", test_symtab);
     testing_add("ustring", test_ustring);
     return testing_go();

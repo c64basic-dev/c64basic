@@ -13,5 +13,6 @@ int main(int argc, char* argv[])
     init_parser();
     testing_add("init", test_init);
     testing_add("lex", test_lex);
+    testing_add("parse", test_parse);
     return testing_go();
 }

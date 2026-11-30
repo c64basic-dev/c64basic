@@ -54,7 +54,6 @@ const char* token_name(token_tag tag)
         case t_FN            : return "FN";
         case t_FOR           : return "FOR";
         case t_FRE           : return "FRE";
-        case t_GET_hash      : return "GET#";
         case t_GET           : return "GET";
         case t_GOSUB         : return "GOSUB";
         case t_GOTO          : return "GOTO";

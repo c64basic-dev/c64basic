@@ -41,7 +41,7 @@ the reference.
 - `include/` - public headers: one `<module>.h` per module, with any further
   public headers of the module in `include/<module>/`.
 - `src/<module>/` - sources and private headers of a module. The modules are
-  `bin2c`, `testing`, `common`, `tools`, `runtime` and `parser`.
+  `bin2c`, `testing`, `common`, `tools`, `runtime`, `ast` and `parser`.
 - `out/<compiler>/` - build output only: programs in `bin/`, libraries in
   `lib/`, objects in one directory per module, and generated sources in
   `src/<module>/`. Never edit or commit anything in it.
@@ -119,12 +119,13 @@ with functions and a few generic rules:
 The modules:
 
 - `bin2c` and `testing` depend on no other module.
-- Each of `testing`, `common`, `runtime` and `parser` is built into a library
-  in `out/<compiler>/lib/`.
+- Each of `testing`, `common`, `runtime`, `ast` and `parser` is built into a
+  library in `out/<compiler>/lib/`.
 - `common` uses `runtime`, so programs that link `common` also link the
   `runtime` library after it.
-- `parser` uses `common`, and so also `runtime`. Besides its test driver, the
-  module holds the program `parseln`.
+- `ast` holds the syntax tree and uses `common`, and so also `runtime`.
+- `parser` uses `ast` and `common`, and so also `runtime`; `ast` never uses
+  `parser`. Besides its test driver, the module holds the program `parseln`.
 - `tools` holds small programs, one per `.c` file, that use `common`.
 - The `runtime` library must stay usable on its own, without any other module.
   Only its test driver uses `testing`; `runtime` does not use `common`.
@@ -218,4 +219,14 @@ Follow the existing code. In short:
   outside the module is tested. Its includes are marked
   `// IWYU pragma: begin_exports` / `end_exports`, so clangd counts symbols
   reached through it as included.
+- Messages to the user (errors, warnings and information) go through the
+  `msg_` functions in `common`, never directly to `std_error`. A message is
+  built with `msg_begin()`, `msg_print()` and the other `msg_` functions and
+  written by `msg_report()`, or written in one call by `msg_info()`,
+  `msg_warning()`, `msg_error()` and their `_at` variants. An error does not
+  return: it goes on with `longjmp()` to `common.on_error` when
+  `common.interactive` is set, and otherwise ends the program. `runtime`
+  cannot use `common` and reports its own run-time errors. `panic()` and
+  `assert()` are for internal errors only, never for problems in a BASIC
+  program.
 - Functions without parameters are declared `(void)`.

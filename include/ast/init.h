@@ -19,7 +19,6 @@ typedef struct {
 extern ast_globals ast;
 
 
-
 // Initialize module
 void init_ast(void);
 

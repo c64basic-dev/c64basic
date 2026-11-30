@@ -1,5 +1,8 @@
 #include <ast/debug.h>
 #include <ast/types.h>
+#include <common.h>
+#include <runtime.h>
+#include <stddef.h>
 
 
 // Internal name of a statement tag
@@ -8,15 +11,43 @@ const char* s_name(statement_tag tag)
     switch (tag) {
         case s_undefined: return "(undefined)";
         case s_fatal    : return "fatal";
+        case s_nop      : return "nop";
+        case s_CLOSE    : return "CLOSE";
         case s_CLR      : return "CLR";
+        case s_CMD      : return "CMD";
         case s_CONT     : return "CONT";
+        case s_DEF      : return "DEF";
+        case s_DATA     : return "DATA";
+        case s_DIM      : return "DIM";
         case s_END      : return "END";
+        case s_FOR      : return "FOR";
+        case s_GET      : return "GET";
+        case s_GET_hash : return "GET#";
+        case s_GOSUB    : return "GOSUB";
+        case s_GOTO     : return "GOTO";
+        case s_IF       : return "IF";
+        case s_INPUT    : return "INPUT";
+        case s_INPUT_hash: return "INPUT#";
         case s_LET      : return "LET";
         case s_LIST     : return "LIST";
+        case s_LOAD     : return "LOAD";
+        case s_NEW      : return "NEW";
+        case s_NEXT     : return "NEXT";
+        case s_ON_GOSUB : return "ON_GOSUB";
+        case s_ON_GOTO  : return "ON_GOTO";
+        case s_OPEN     : return "OPEN";
+        case s_POKE     : return "POKE";
+        case s_PRINT    : return "PRINT";
+        case s_PRINT_hash: return "PRINT#";
+        case s_READ     : return "READ";
         case s_RESTORE  : return "RESTORE";
         case s_RETURN   : return "RETURN";
         case s_RUN      : return "RUN";
+        case s_SAVE     : return "SAVE";
         case s_STOP     : return "STOP";
+        case s_SYS      : return "SYS";
+        case s_VERIFY   : return "VERIFY";
+        case s_WAIT     : return "WAIT";
         default         : return "(bad)";
     }
 }
@@ -31,6 +62,52 @@ const char* e_name(expr_tag tag)
         case e_varref   : return "varref";
         case e_number   : return "number";
         case e_string   : return "string";
+        case e_unary_plus : return "unary_plus";
+        case e_unary_minus: return "unary_minus";
+        case e_NOT      : return "NOT";
+        case e_power    : return "power";
+        case e_mul      : return "mul";
+        case e_div      : return "div";
+        case e_add      : return "add";
+        case e_concat   : return "concat";
+        case e_sub      : return "sub";
+        case e_eq       : return "eq";
+        case e_ne       : return "ne";
+        case e_lt       : return "lt";
+        case e_le       : return "le";
+        case e_gt       : return "gt";
+        case e_ge       : return "ge";
+        case e_always_true: return "always_true";
+        case e_AND      : return "AND";
+        case e_OR       : return "OR";
+        case e_FN       : return "FN";
+        case e_semicolon: return "semicolon";
+        case e_comma    : return "comma";
+        case e_TAB      : return "TAB";
+        case e_SPC      : return "SPC";
+        case e_ABS       : return "ABS";
+        case e_ASC       : return "ASC";
+        case e_ATN       : return "ATN";
+        case e_CHR_dollar: return "CHR$";
+        case e_COS       : return "COS";
+        case e_EXP       : return "EXP";
+        case e_FRE       : return "FRE";
+        case e_INT       : return "INT";
+        case e_LEFT_dollar: return "LEFT$";
+        case e_LEN       : return "LEN";
+        case e_LOG       : return "LOG";
+        case e_MID_dollar: return "MID$";
+        case e_PEEK      : return "PEEK";
+        case e_POS       : return "POS";
+        case e_RIGHT_dollar: return "RIGHT$";
+        case e_RND       : return "RND";
+        case e_SGN       : return "SGN";
+        case e_SIN       : return "SIN";
+        case e_SQR       : return "SQR";
+        case e_STR_dollar: return "STR$";
+        case e_TAN       : return "TAN";
+        case e_USR       : return "USR";
+        case e_VAL       : return "VAL";
         default         : return "(bad)";
     }
 }
@@ -62,4 +139,164 @@ const char* v_name(varref_type type)
         case v_string_array : return "string_array";
         default             : return "(bad)";
     }
+}
+
+
+static void dump_expr(char_buffer* out, const ast_expr* expr);
+
+
+// Writes the elements of 'array' separated by ", " and enclosed in "(...)",
+// or nothing if it is empty
+static void dump_arguments(char_buffer* out, const ast_expr_array* array)
+{
+    if (array->count == 0) {
+        return;
+    }
+    cbuf_putc(out, '(');
+    for (size_t i = 0; i < array->count; ++i) {
+        if (i > 0) {
+            cbuf_putz(out, ", ");
+        }
+        dump_expr(out, array->elements[i]);
+    }
+    cbuf_putc(out, ')');
+}
+
+
+// Writes a line number as #number, or #max for the highest possible
+static void dump_lineno(char_buffer* out, line_number lineno)
+{
+    cbuf_putc(out, '#');
+    if (lineno == NO_LINE_NUMBER - 1) {
+        cbuf_putz(out, "max");
+    } else {
+        digit_buffer buf;
+        cbuf_putz(out, uint_to_dec(&buf, lineno));
+    }
+}
+
+
+// Writes a variable as used in the source, with the suffix of its type
+static void dump_varref(char_buffer* out, const ast_expr* expr)
+{
+    cbuf_putr(out, expr->u.varref.used_name->text);
+    switch (expr->u.varref.type) {
+        case v_integer:
+        case v_integer_array:
+            cbuf_putc(out, '%');
+            break;
+        case v_string:
+        case v_string_array:
+            cbuf_putc(out, '$');
+            break;
+        default:
+            break;
+    }
+}
+
+
+// Writes a number, as an integer if it has an integer value
+static void dump_number(char_buffer* out, const ast_expr_if_number* number)
+{
+    digit_buffer buf;
+    if (number->int_val.good && number->int_val.got_value) {
+        cbuf_putz(out, int_to_dec(&buf, number->int_val.value));
+    } else {
+        cbuf_putz(out, float_to_dec(&buf, number->value));
+    }
+}
+
+
+// Writes 'expr' in the compact form described at ast_dump_line()
+static void dump_expr(char_buffer* out, const ast_expr* expr)
+{
+    switch (expr->tag) {
+        case e_lineno:
+            dump_lineno(out, expr->u.lineno);
+            return;
+        case e_varref:
+            dump_varref(out, expr);
+            break;
+        case e_number:
+            dump_number(out, &expr->u.number);
+            break;
+        case e_string:
+            cbuf_putc(out, '"');
+            if (expr->u.string.got_value) {
+                cbuf_putr(out, expr->u.string.value);
+            }
+            cbuf_putc(out, '"');
+            break;
+        case e_FN:
+            cbuf_putz(out, "FN ");
+            dump_varref(out, expr);
+            break;
+        default:
+            cbuf_putz(out, e_name(expr->tag));
+            break;
+    }
+    dump_arguments(out, &expr->arguments);
+}
+
+
+// Writes the items of DATA in "(...)": the text in quotes, followed by
+// =number if the item can be read into a numeric variable
+static void dump_data(char_buffer* out, const ast_data_list* list)
+{
+    cbuf_putc(out, '(');
+    for (size_t i = 0; i < list->count; ++i) {
+        const ast_data_item* item = &list->items[i];
+        if (i > 0) {
+            cbuf_putz(out, ", ");
+        }
+        cbuf_putc(out, '"');
+        cbuf_putr(out, item->text);
+        cbuf_putc(out, '"');
+        if (item->is_number) {
+            cbuf_putc(out, '=');
+            dump_number(out, &item->number);
+        }
+    }
+    cbuf_putc(out, ')');
+}
+
+
+// Writes the statements of 'list' separated by ": ". The body of IF follows
+// it in "{...}", and the items of DATA as written by dump_data()
+static void dump_statements(char_buffer* out, const ast_statement_list* list)
+{
+    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
+        if (stmt != list->first) {
+            cbuf_putz(out, ": ");
+        }
+        cbuf_putz(out, s_name(stmt->tag));
+        dump_arguments(out, &stmt->param);
+        if (stmt->tag == s_IF) {
+            cbuf_putz(out, " {");
+            dump_statements(out, &stmt->u.body);
+            cbuf_putc(out, '}');
+        } else if (stmt->tag == s_DATA) {
+            dump_data(out, &stmt->u.data);
+        }
+    }
+}
+
+
+// Writes 'line' in a compact form, mainly for tests: the line number, if any,
+// then the statements separated by ": ". A statement or an expression node is
+// its name followed by its parameters or sub-expressions in "(...)"; variables
+// are written as used, with '%' or '$' and indices; numbers as values; strings
+// in quotes; line numbers as #number; the body of IF in "{...}"; the items
+// of DATA as written by dump_data(). Eg.
+// "10 LET(A, add(B%(1), 2)): IF(lt(A, 3)) {GOTO(#10)}"
+void ast_dump_line(char_buffer* out, const ast_line* line)
+{
+    if (line->lineno != NO_LINE_NUMBER) {
+        digit_buffer buf;
+        cbuf_putz(out, uint_to_dec(&buf, line->lineno));
+        if (line->statements.first) {
+            cbuf_putc(out, ' ');
+        }
+    }
+    dump_statements(out, &line->statements);
 }

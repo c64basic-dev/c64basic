@@ -14,4 +14,8 @@ ast_statement* ast_new_statement(statement_tag tag);
 void ast_add_statement(ast_statement_list* list, ast_statement* stmt);
 
 
+// Appends an item, all zero, to 'list' and returns it
+ast_data_item* ast_add_data_item(ast_data_list* list);
+
+
 #endif // AST_STATEMENT_H

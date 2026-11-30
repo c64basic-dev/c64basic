@@ -4,11 +4,11 @@
 #include <ast/init.h>
 
 
-static char* copy_first_line(const char* str)
+static char* copy_first_line(mem_region* region, const char* str)
 {
     const char* end = skip_to_eol(str);
     size_t len = end - str;
-    return region_copy_n(ast.region, str, len);
+    return region_copy_n(region, str, len);
 }
 
 
@@ -16,7 +16,9 @@ static char* copy_first_line(const char* str)
 void ast_free_line(ast_line* line)
 {
     if (line && line->region == &line->internal) {
-        region_free_all(&line->internal);
+        // The region lives inside its own first block, so free a copy
+        mem_region internal = line->internal;
+        region_free_all(&internal);
     }
 }
 
@@ -26,7 +28,7 @@ ast_line* ast_new_line(mem_region* region, const char* source)
 {
     ast_line* line;
     
-    if (region) {
+    if (region == NULL) {
         mem_region internal;
         region_init(&internal, 1024);
         line = region_object(&internal, ast_line);
@@ -37,7 +39,7 @@ ast_line* ast_new_line(mem_region* region, const char* source)
         line->region = region;
     }
     line->lineno = NO_LINE_NUMBER;
-    line->source = copy_first_line(source);
+    line->source = copy_first_line(line->region, source);
 
     return line;
 }

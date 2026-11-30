@@ -6,12 +6,16 @@
     #error "Outside the common module, include <common.h>, not <common/...>"
 #endif
 
+#include "message.h"
+#include <setjmp.h>
 #include <stdbool.h>
 
 
 // Global data ...
 typedef struct {
-    bool interactive;
+    bool     interactive;
+    jmp_buf  on_error;      // Where an error goes when interactive
+    msg_data msg;
 } common_globals;
 
 

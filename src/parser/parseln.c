@@ -67,7 +67,7 @@ static void print_number(ast_expr* expr)
 {
     digit_buffer buf;
     printf("floating=%s ", float_to_dec(&buf, expr->u.number.value));
-    if (expr->u.number.int_val.got_int) {
+    if (expr->u.number.int_val.good) {
         if (expr->u.number.int_val.got_value) {
             printf("integer=%lld ", (long long)expr->u.number.int_val.value);
         } else {
@@ -102,33 +102,76 @@ static void print_expr(ast_expr* expr)
 {
     ++level;
     indent();
-    printf("%s: %s: ", e_name(expr->tag), r_name(expr->result));
+    printf("%s: type=%s ", e_name(expr->tag), r_name(expr->result));
     switch (expr->tag) {
         case e_lineno: print_lineno(expr); break;
         case e_varref: print_varref(expr); break;
+        case e_FN    : print_varref(expr); break;
         case e_number: print_number(expr); break;
         case e_string: print_string(expr); break;
         default      : break;
     }
     printf("\n");
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        print_expr(expr->arguments.elements[i]);
+    }
     --level;
+}
+
+
+static void print_data(const ast_data_list* list)
+{
+    ++level;
+    for (size_t i = 0; i < list->count; ++i) {
+        const ast_data_item* item = &list->items[i];
+        indent();
+        printf("text='%.*s' codes=%llu",
+            (int)item->text.len, item->text.str, (unsigned long long)item->codes);
+        if (item->is_number) {
+            digit_buffer buf;
+            printf(" number=%s", float_to_dec(&buf, item->number.value));
+            if (item->number.int_val.good) {
+                printf(" integer=%lld", (long long)item->number.int_val.value);
+            }
+        }
+        printf("\n");
+    }
+    --level;
+}
+
+
+static void print_statements(const ast_statement_list* list)
+{
+    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
+        indent();
+        printf("Statement %s\n", s_name(stmt->tag));
+        for (size_t i = 0; i < stmt->param.count; ++i) {
+            print_expr(stmt->param.elements[i]);
+        }
+        if (stmt->tag == s_IF) {
+            ++level;
+            indent();
+            printf("Body\n");
+            ++level;
+            print_statements(&stmt->u.body);
+            level -= 2;
+        } else if (stmt->tag == s_DATA) {
+            print_data(&stmt->u.data);
+        }
+    }
 }
 
 
 static void println_parse(const char* text)
 {
-    ast_line* line = parse_line(text);
+    ast_line* line = parse_line(text, NULL);
     if (line->lineno != NO_LINE_NUMBER) {
         printf("LINE %llu\n", (unsigned long long)line->lineno);
     } else {
         printf("LINE not present\n");
     }
-    for (ast_statement* stmt = line->statements.first; stmt; stmt = stmt->next) {
-        printf("Statement %s\n", s_name(stmt->tag));
-        for (size_t i = 0; i < stmt->param.count; ++i) {
-            print_expr(stmt->param.elements[i]);
-        }
-    }
+    print_statements(&line->statements);
+    ast_free_line(line);
 }
 
 

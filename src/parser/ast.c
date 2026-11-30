@@ -8,9 +8,10 @@
 #include <string.h>
 
 
-void ast_start(const char* source)
+// Start a new line, allocated from 'region', or self-contained if NULL
+void ast_start(const char* source, mem_region* region)
 {
-    ast_line* line = ast_new_line(NULL, source);
+    ast_line* line = ast_new_line(region, source);
     ast_free_line(parser.parse.line);
     parser.parse.line = line;
 }

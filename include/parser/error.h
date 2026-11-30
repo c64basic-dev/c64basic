@@ -6,10 +6,19 @@
     #error "Outside the parser module, include <parser.h>, not <parser/...>"
 #endif
 
+#include <runtime.h>
+#include <stddef.h>
 
-void parse_error(const char* format, ...);
-void parse_error_syntax(void);
-void parse_error_lineno(void);
+
+// Report an error in the line being parsed; they do not return
+NORETURN void parse_error(const char* format, ...);
+NORETURN void parse_error_at(size_t source_pos, const char* format, ...);
+NORETURN void parse_error_syntax(void);
+NORETURN void parse_error_lineno(void);
+
+
+// Report a warning in the line being parsed, and go on
+void parse_warning_at(size_t source_pos, const char* format, ...);
 
 
 #endif // PARSER_ERROR_H

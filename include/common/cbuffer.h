@@ -48,6 +48,10 @@ void cbuf_putn(char_buffer* buf, const char* str, size_t len);
 void cbuf_putr(char_buffer* buf, char_range range);
 
 
+// Make 'out' an output stream appending to 'buf'
+void cbuf_ostream(ostream* out, char_buffer* buf);
+
+
 // I/O
 void cbuf_load_text(char_buffer* buf, const char* path);
 void cbuf_load_bin(char_buffer* buf, const char* path);

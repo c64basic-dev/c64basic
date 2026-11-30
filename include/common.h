@@ -15,6 +15,7 @@
 #include "common/cmdline.h"
 #include "common/init.h"
 #include "common/io.h"
+#include "common/message.h"
 #include "common/symtab.h"
 #include "common/system.h"
 #include "common/ustring.h"

@@ -1,5 +1,7 @@
 #include <ast/expression.h>
 #include <ast/init.h>
+#include <runtime.h>
+#include <string.h>
 
 
 ast_expr* ast_new_expr(expr_tag tag, result_type result)

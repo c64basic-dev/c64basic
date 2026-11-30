@@ -56,7 +56,6 @@ typedef enum {
     t_FN,
     t_FOR,
     t_FRE,
-    t_GET_hash,
     t_GET,
     t_GOSUB,
     t_GOTO,

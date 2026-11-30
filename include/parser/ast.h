@@ -16,7 +16,7 @@
 
 
 // For construction
-void ast_start(const char* source);
+void ast_start(const char* source, mem_region* region);
 
 
 #endif // PARSER_AST_H

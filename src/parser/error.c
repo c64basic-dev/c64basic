@@ -1,54 +1,85 @@
+#include <common.h>
+#include <parser/error.h>
 #include <parser/init.h>
-#include <parser/lex.h>
-#include <parser/parse.h>
 #include <runtime.h>
-#include <assert.h>
 #include <stdarg.h>
+#include <stddef.h>
 
 
-static void indent(ostream* out)
+// NOTE: va_end() is not reached in the callers, as this does not return.
+// See the note on report_va() in common/message.c
+
+
+// Reports an error at 'source_pos' in the line being parsed
+NORETURN static void error_va(size_t source_pos, const char* format, va_list va)
 {
-    const char* pos = parser.parse.line->source;
-    const char* end = parser.lex.text.str;
-    while (pos < end) {
-        if (*pos++ == '\t') {
-            oputc(out, '\t');
-        } else {
-            oputc(out, ' ');
-        }
-    }
-}
-
-
-static void parse_error_begin(ostream* out)
-{
-    oputz(out, parser.parse.line->source);
-    oputc(out, '\n');
-    indent(out);
-    oputc(out, '^');
-    oputc(out, '\n');
-}
-
-
-void parse_error(const char* format, ...)
-{
-    ostream* out = &std_error;
-    parse_error_begin(out);
-    va_list va;
-    va_start(va, format);
-    oprint_va(out, format, va);
-    va_end(va);
-    oputc(out, '\n');
+    const ast_line* line = parser.parse.line;
+    location loc = { NULL, line->lineno };
+    msg_begin(m_error, line->lineno == NO_LINE_NUMBER ? NULL : &loc);
+    msg_source(line->source, source_pos);
+    msg_vprint(format, va);
+    msg_report();
     die();
 }
 
 
+// Reports a warning at 'source_pos' in the line being parsed, and goes on
+static void warning_va(size_t source_pos, const char* format, va_list va)
+{
+    const ast_line* line = parser.parse.line;
+    location loc = { NULL, line->lineno };
+    msg_begin(m_warning, line->lineno == NO_LINE_NUMBER ? NULL : &loc);
+    msg_source(line->source, source_pos);
+    msg_vprint(format, va);
+    msg_report();
+}
+
+
+// Offset of the current token in the line being parsed
+static size_t current_pos(void)
+{
+    return (size_t)(parser.lex.text.str - parser.parse.line->source);
+}
+
+
+// Reports an error at the current token
+void parse_error(const char* format, ...)
+{
+    va_list va;
+    va_start(va, format);
+    error_va(current_pos(), format, va);
+    va_end(va);
+}
+
+
+// Reports an error at 'source_pos' in the line's source
+void parse_error_at(size_t source_pos, const char* format, ...)
+{
+    va_list va;
+    va_start(va, format);
+    error_va(source_pos, format, va);
+    va_end(va);
+}
+
+
+// Reports a warning at 'source_pos' in the line's source
+void parse_warning_at(size_t source_pos, const char* format, ...)
+{
+    va_list va;
+    va_start(va, format);
+    warning_va(source_pos, format, va);
+    va_end(va);
+}
+
+
+// Reports a syntax error at the current token
 void parse_error_syntax(void)
 {
     parse_error("Syntax error");
 }
 
 
+// Reports a bad line number at the current token
 void parse_error_lineno(void)
 {
     parse_error("Bad line number");

@@ -178,6 +178,21 @@ void cbuf_putr(char_buffer* buf, char_range range)
 }
 
 
+// Implements the output stream made by cbuf_ostream()
+static void put_in_buffer(void* user, char ch)
+{
+    cbuf_putc((char_buffer*)user, ch);
+}
+
+
+// Make 'out' an output stream appending to 'buf'
+void cbuf_ostream(ostream* out, char_buffer* buf)
+{
+    out->put  = put_in_buffer;
+    out->user = buf;
+}
+
+
 // Read entire file into memory in text mode
 void cbuf_load_text(char_buffer* buf, const char* path)
 {
