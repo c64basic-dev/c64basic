@@ -9,6 +9,11 @@ ast_expr* ast_new_expr(expr_tag tag, result_type result)
     ast_expr* expr  = region_object(ast.region, ast_expr);
     expr->tag = tag;
     expr->result = result;
+    expr->line = ast.line;
+    if (result == r_string) {
+        expr->u.string.max_units = SIZE_MAX;
+        expr->u.string.max_codes = SIZE_MAX;
+    }
     return expr;
 }
 

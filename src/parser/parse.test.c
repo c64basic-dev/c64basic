@@ -11,6 +11,12 @@
 #include "test_parser.h"
 
 
+// Directory for files written by the tests; given by the build
+#ifndef TEST_DIR
+    #define TEST_DIR "out/test/"
+#endif
+
+
 // Messages are written here while the tests run
 static char_buffer written;
 static ostream written_stream;
@@ -64,7 +70,9 @@ static bool parse_fails(const char* line, const char* expected)
 {
     // The parser does not restore these when it stops with longjmp()
     static mem_region* saved_region;
+    static ast_line* saved_line;
     saved_region = ast.region;
+    saved_line = ast.line;
     cbuf_clear(&written);
     common.interactive = true;
     if (setjmp(common.on_error) == 0) {
@@ -76,6 +84,7 @@ static bool parse_fails(const char* line, const char* expected)
     }
     common.interactive = false;
     ast.region = saved_region;
+    ast.line = saved_line;
     return report(line, expected, cbuf_getz(&written));
 }
 
@@ -836,6 +845,243 @@ static void test_error_position(void)
 
 
 // Tests of parse.c
+// Every statement and expression knows its line, and where in it it begins
+static void test_positions(void)
+{
+    ast_line* line = parse_line("10 PRINT 1: IF X THEN 20: GOTO 30", NULL);
+    const ast_statement* print = line->statements.first;
+    const ast_statement* if_stmt = print->next;
+    const ast_statement* then_goto = if_stmt->u.body.first;
+    const ast_statement* body_goto = then_goto->next;
+    TEST(print->line == line && print->source_pos == 3);
+    TEST(print->param.elements[0]->line == line);
+    TEST(print->param.elements[0]->source_pos == 9);
+    TEST(if_stmt->line == line && if_stmt->source_pos == 12);
+    TEST(if_stmt->param.elements[0]->source_pos == 15);
+    TEST(then_goto->line == line && then_goto->source_pos == 22);
+    TEST(then_goto->param.elements[0]->source_pos == 22);
+    TEST(body_goto->source_pos == 26);
+    TEST(body_goto->param.elements[0]->source_pos == 31);
+    ast_free_line(line);
+    TEST(ast.line == NULL);
+}
+
+
+// Dump the lines of ast.current, one per line
+static const char* dump_program(char_buffer* out)
+{
+    cbuf_clear(out);
+    for (size_t i = 0; i < ast.current->lines.size; ++i) {
+        ast_dump_line(out, ast.current->lines.array[i]);
+        cbuf_putc(out, '\n');
+    }
+    return cbuf_getz(out);
+}
+
+
+// Parse 'text' into a new ast.current, which must fail, and test if exactly
+// 'expect' is written
+static bool parse_lines_fails(const char* text, const char* expect)
+{
+    static mem_region* saved_region;
+    static ast_line* saved_line;
+    saved_region = ast.region;
+    saved_line = ast.line;
+    ast.current = ast_new_program(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
+    cbuf_clear(&written);
+    common.interactive = true;
+    if (setjmp(common.on_error) == 0) {
+        parse_lines(text, NULL);
+        common.interactive = false;
+        ast_free_program(ast.current);
+        return false;
+    }
+    common.interactive = false;
+    ast.region = saved_region;
+    ast.line = saved_line;
+    ast_free_program(ast.current);
+    ast.current = NULL;
+    return report(text, expect, cbuf_getz(&written));
+}
+
+
+// Whole programs: lines may end with "\r\n", "\n" or "\r", empty lines are
+// skipped, and line numbers must increase
+static void test_program(void)
+{
+    char_buffer out;
+    cbuf_init(&out, 0);
+
+    ast.current = ast_new_program(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
+    cbuf_clear(&written);
+    parse_lines("10 GOTO 20\n\n20 PRINT\r\n   \n30 DATA 1,2\r40 END", NULL);
+    TEST(equals_zz(cbuf_getz(&written), ""));
+    TEST(equals_zz(dump_program(&out),
+        "10 GOTO(#20)\n20 PRINT\n30 DATA(\"1\"=1, \"2\"=2)\n40 END\n"));
+    ast_free_program(ast.current);
+    ast.current = NULL;
+
+    TEST(parse_lines_fails("10 END\n10 END",
+        "^\nprog.bas:10: error: Line 10 appears twice\n"));
+    TEST(parse_lines_fails("20 END\n10 END",
+        "^\nprog.bas:10: error: Line 10 comes after line 20; line numbers must increase\n"));
+    TEST(parse_lines_fails("10 END\nPRINT",
+        "^\nerror: Line number missing in prog.bas, after line 10\n"));
+
+    cbuf_free(&out);
+}
+
+
+// Write 'size' bytes of 'data' to the file 'name' in TEST_DIR, and return its
+// path in 'path'. A test that fails leaves the file for inspection
+static const char* write_test_file(char_buffer* path, const char* name,
+                                   const void* data, size_t size)
+{
+    cbuf_clear(path);
+    cbuf_putz(path, TEST_DIR);
+    cbuf_putz(path, name);
+    io_file file;
+    io_open(&file, cbuf_getz(path), io_write_bin);
+    io_write(&file, data, size);
+    io_close(&file);
+    return cbuf_getz(path);
+}
+
+
+// Parse the program 'name' as LOAD would find it in TEST_DIR, analyse it if
+// 'analysis', and test that it dumps as 'expect' with exactly 'messages'
+// written. The program is left in ast.current
+static bool program_is(const char* name, bool analysis, const char* expect,
+                       const char* messages)
+{
+    file_spec spec;
+    TEST(fspec_parse(&spec, range_z(name)) == fspec_ok);
+    cbuf_clear(&written);
+    TEST(parse_program(&spec, range_z(TEST_DIR), NULL) == ast.current);
+    TEST(ast.current != NULL);
+    if (analysis) {
+        resolve_lines();
+        collect_data();
+    }
+    char_buffer out;
+    cbuf_init(&out, 0);
+    ast_dump_program(&out, ast.current, analysis);
+    bool ok = report(name, expect, cbuf_getz(&out))
+           && report(name, messages, cbuf_getz(&written));
+    cbuf_free(&out);
+    return ok;
+}
+
+
+// A program from parse_program(), analysed: line numbers in ON, THEN, GOSUB
+// and RUN are resolved, those of LIST are not; DATA right after THEN is not
+// read, but DATA later in the body of IF is
+static void test_parse_program(void)
+{
+    static const char text[] =
+        "10 ON X GOTO 20,40\n"
+        "20 IF X THEN 10\n"
+        "30 IF X THEN DATA 1\n"
+        "40 IF X THEN PRINT: DATA 2,\"THREE\"\n"
+        "50 GOSUB 99: RUN 30: LIST 10-200\n"
+        "60 DATA 4\n";
+    char_buffer path;
+    cbuf_init(&path, 0);
+    write_test_file(&path, "chain.bas", text, sizeof(text) - 1);
+
+    // A CBM name is found in lower case with .bas
+    TEST(program_is("CHAIN", true,
+        "PROGRAM CHAIN from " TEST_DIR "chain.bas\n"
+        "10 ON_GOTO(X, #20, #40)  [jumped to 1 time]\n"
+        "20 IF(X) {GOTO(#10)}  [jumped to 1 time]\n"
+        "30 IF(X) {nop}  [jumped to 1 time]\n"
+        "40 IF(X) {PRINT: DATA(\"2\"=2, \"THREE\")}  [jumped to 1 time]\n"
+        "50 GOSUB(#99): RUN(#30): LIST(#10, #200)  [missing #99]\n"
+        "60 DATA(\"4\"=4)\n"
+        "DATA \"2\" in 40, \"THREE\" in 40, \"4\" in 60\n",
+        "30 IF X THEN DATA 1\n"
+        "             ^\n"
+        TEST_DIR "chain.bas:30: warning: DATA right after THEN is never read, as on the C64\n"
+        "50 GOSUB 99: RUN 30: LIST 10-200\n"
+        "         ^\n"
+        TEST_DIR "chain.bas:50: warning: Line 99 does not exist\n"));
+    TEST(equals_zz(ast.current->name->text.str, "CHAIN"));
+    TEST(ast.current->lines.size == 6);
+    ast_free_program(ast.current);
+    ast.current = NULL;
+
+    io_remove(cbuf_getz(&path));
+    cbuf_free(&path);
+}
+
+
+// A program saved on a Commodore 64 is decrunched before it is parsed, and
+// one that is not found gives NULL
+static void test_parse_prg(void)
+{
+    // 10 GOTO 10
+    static const unsigned char prg[] = {
+        0x01, 0x08,
+        0x09, 0x08, 10, 0, 0x89, '1', '0', 0,
+        0, 0,
+    };
+    char_buffer path;
+    cbuf_init(&path, 0);
+    write_test_file(&path, "loop.prg", prg, sizeof(prg));
+    TEST(program_is("LOOP", true,
+        "PROGRAM LOOP from " TEST_DIR "loop.prg\n"
+        "10 GOTO(#10)  [jumped to 1 time]\n"
+        "DATA\n",
+        ""));
+    ast_free_program(ast.current);
+    ast.current = NULL;
+    io_remove(cbuf_getz(&path));
+
+    ast_program* current = ast.current;
+    file_spec spec;
+    TEST(fspec_parse(&spec, range_z("NOTHERE")) == fspec_ok);
+    TEST(parse_program(&spec, range_z(TEST_DIR), NULL) == NULL);
+    TEST(ast.current == current);
+    cbuf_free(&path);
+}
+
+
+// An error in a program from parse_program() names the file. As it is
+// caught in interactive mode, the source line itself is not written
+static void test_parse_program_error(void)
+{
+    static const char text[] = "20 END\n10 END\n";
+    static char_buffer path;
+    cbuf_init(&path, 0);
+    write_test_file(&path, "order.bas", text, sizeof(text) - 1);
+
+    static file_spec spec;
+    TEST(fspec_parse(&spec, range_z("ORDER")) == fspec_ok);
+    static mem_region* saved_region;
+    static ast_line* saved_line;
+    saved_region = ast.region;
+    saved_line = ast.line;
+    cbuf_clear(&written);
+    common.interactive = true;
+    if (setjmp(common.on_error) == 0) {
+        parse_program(&spec, range_z(TEST_DIR), NULL);
+        TEST(false);    // Not reached
+    }
+    common.interactive = false;
+    ast.region = saved_region;
+    ast.line = saved_line;
+    TEST(report("ORDER",
+        "^\n"
+        TEST_DIR "order.bas:10: error: Line 10 comes after line 20; line numbers must increase\n",
+        cbuf_getz(&written)));
+    ast_free_program(ast.current);
+    ast.current = NULL;
+
+    io_remove(cbuf_getz(&path));
+    cbuf_free(&path);
+}
+
+
 void test_parse(void)
 {
     ostream* saved = common.msg.out;
@@ -862,6 +1108,11 @@ void test_parse(void)
     test_functions();
     test_types();
     test_error_position();
+    test_positions();
+    test_program();
+    test_parse_program();
+    test_parse_prg();
+    test_parse_program_error();
 
     ast_free_line(kept_line);
     kept_line = NULL;

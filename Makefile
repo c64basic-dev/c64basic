@@ -113,7 +113,7 @@ PROGRAMS.testing :=
 PROGRAMS.runtime := test_runtime test_rtlink
 PROGRAMS.common  := test_common
 PROGRAMS.ast     := test_ast
-PROGRAMS.parser  := test_parser parseln
+PROGRAMS.parser  := test_parser parseln parseprg
 PROGRAMS.bin2c   := bin2c
 PROGRAMS.tools   := $(notdir $(basename $(wildcard src/tools/*.c)))
 
@@ -288,7 +288,14 @@ $(OUT)/bin/test_rtlink$X: $(OUT)/runtime/test_rtlink$O $(call library.o,runtime)
 
 TESTS := $(filter test_%,$(foreach m,$(MODULES),$(PROGRAMS.$m)))
 
+# Tests write their files in $(OUT)/test/, which they get as TEST_DIR
+TEST.DIR   := $(OUT)/test
+TEST.FLAGS := -DTEST_DIR=\"$(TEST.DIR)/\"
+CFLAGS.common = $(TEST.FLAGS)
+CFLAGS.parser = $(TEST.FLAGS)
+
 $(TESTS): %: $(OUT)/bin/%$X
+	@mkdir -p $(TEST.DIR)
 	$<
 
 # Compilers whose programs can run here are tested; the rest are only built

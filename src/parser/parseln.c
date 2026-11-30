@@ -66,26 +66,30 @@ static void print_varref(ast_expr* expr)
 static void print_number(ast_expr* expr)
 {
     digit_buffer buf;
-    printf("floating=%s ", float_to_dec(&buf, expr->u.number.value));
-    if (expr->u.number.int_val.good) {
-        if (expr->u.number.int_val.got_value) {
-            printf("integer=%lld ", (long long)expr->u.number.int_val.value);
-        } else {
-            printf("integer=? ");
+    if (!expr->u.number.got_value) {
+        printf("floating ");
+    } else {
+        printf("floating=%s ", float_to_dec(&buf, expr->u.number.value));
+        if (expr->u.number.int_val.good) {
+            if (expr->u.number.int_val.got_value) {
+                printf("integer=%lld ", (long long)expr->u.number.int_val.value);
+            } else {
+                printf("integer=? ");
+            }
+            printf("range=[");
+            if (expr->u.number.int_val.min_value != INT64_MIN) {
+                printf("%lld", (long long)expr->u.number.int_val.min_value);
+            } else {
+                printf("unlimited");
+            }
+            printf("..");
+            if (expr->u.number.int_val.max_value != INT64_MAX) {
+                printf("%lld", (long long)expr->u.number.int_val.max_value);
+            } else {
+                printf("unlimited");
+            }
+            printf("] ");
         }
-        printf("range=[");
-        if (expr->u.number.int_val.min_value != INT64_MIN) {
-            printf("%lld", (long long)expr->u.number.int_val.min_value);
-        } else {
-            printf("unlimited");
-        }
-        printf("..");
-        if (expr->u.number.int_val.max_value != INT64_MAX) {
-            printf("%lld", (long long)expr->u.number.int_val.max_value);
-        } else {
-            printf("unlimited");
-        }
-        printf("] ");
     }
 }
 
@@ -93,7 +97,17 @@ static void print_number(ast_expr* expr)
 static void print_string(ast_expr* expr)
 {
     if (expr->u.string.got_value) {
-        printf("value=\"%.*s\"", (int)expr->u.string.value.len, expr->u.string.value.str);
+        printf("value=\"%.*s\" ", (int)expr->u.string.value.len, expr->u.string.value.str);
+    }
+    if (expr->u.string.max_codes == SIZE_MAX) {
+        printf("codes=[%llu..] ", (unsigned long long)expr->u.string.min_codes);
+    } else {
+        printf("codes=[%llu..%llu] ", (unsigned long long)expr->u.string.min_codes, (unsigned long long)expr->u.string.max_codes);
+    }
+    if (expr->u.string.max_units == SIZE_MAX) {
+        printf("units=[%llu..] ", (unsigned long long)expr->u.string.min_units);
+    } else {
+        printf("units=[%llu..%llu] ", (unsigned long long)expr->u.string.min_units, (unsigned long long)expr->u.string.max_units);
     }
 }
 
@@ -103,13 +117,18 @@ static void print_expr(ast_expr* expr)
     ++level;
     indent();
     printf("%s: type=%s ", e_name(expr->tag), r_name(expr->result));
-    switch (expr->tag) {
-        case e_lineno: print_lineno(expr); break;
-        case e_varref: print_varref(expr); break;
-        case e_FN    : print_varref(expr); break;
-        case e_number: print_number(expr); break;
-        case e_string: print_string(expr); break;
-        default      : break;
+    switch (expr->result) {
+        case r_lineno: print_lineno(expr); break;
+        // TODO: case r_varref: print_varref(expr); break;
+        // TODO: case r_FN    : print_varref(expr); break;
+        case r_number: print_number(expr); break;
+        case r_string: print_string(expr); break;
+        default:
+            switch (expr->tag) {
+                case e_varref: print_varref(expr); break;
+                case e_FN    : print_varref(expr); break;
+                default      : break;
+            }
     }
     printf("\n");
     for (size_t i = 0; i < expr->arguments.count; ++i) {

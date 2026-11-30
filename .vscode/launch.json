@@ -42,7 +42,7 @@
             "type": "lldb",
             "request": "launch",
             "program": "${workspaceFolder}/out/clang/bin/parseln",
-            "args": ["s=\"abc\""],
+            "args": ["s= 2+3"],
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "build"
         },

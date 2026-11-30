@@ -28,6 +28,11 @@
 #define elements(arr) (sizeof((arr)) / sizeof((arr)[0]))
 
 
+// Sizes used to write eg. 16*K instead of 16384
+#define K (size_t)1024
+#define M (K*K)
+
+
 // Test if 'n' is a non-zero power of two
 static inline bool is_power_of_two(size_t n)
 {

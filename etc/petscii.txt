@@ -1,0 +1,190 @@
+Control codes in strings
+========================
+
+How the control codes of the Commodore 64, such as "clear screen" and the
+colours, are written in program text, and what they become when the program
+runs.
+
+The open points are listed at the end.
+
+
+Writing them
+------------
+
+On a Commodore 64, control codes are typed into strings in quote mode and
+show up as reverse-video characters. A text file cannot hold them that way,
+so they are written as a name in braces:
+
+    10 PRINT "{CLR}{WHT}HELLO{DOWN}{DOWN}WORLD"
+
+"{" and "}" do not exist on the Commodore 64, so this can never be mistaken
+for text in a C64 program.
+
+The names are those used by petcat, the converter that comes with the VICE
+emulator, so listings made with petcat can be used as they are. Names used by
+other tools and in printed listings are accepted too (see Aliases). Case does
+not matter: {clr}, {CLR} and {Clr} are the same.
+
+When a program saved on a Commodore 64 is loaded, its control codes are
+written with the names in the table below, in upper case unless set
+otherwise. A code without a name is written as "{$" and two hex digits, such
+as {$82}.
+
+A name that is not known gives a warning when the program is read, and the
+text is kept unchanged, braces included. For now this includes the {$82}
+form.
+
+The notation is understood in string literals and in DATA, and nowhere else.
+
+
+What they become
+----------------
+
+Each name stands for one character, so LEN("{CLR}") is 1, just as on the
+Commodore 64.
+
+The character is the Unicode control character with the same number as the
+PETSCII code: {CLR} is PETSCII 147 ($93) and becomes U+0093. CHR$(147) gives
+the same character, so PRINT "{CLR}" and PRINT CHR$(147) do the same thing.
+
+When printed, the control characters are carried out (the screen is cleared,
+the colour changes and so on) and never written to the terminal as they are.
+{SWLC}, {SWUC}, {DISH} and {ENSH}, which switch or lock the character set on
+a Commodore 64, are kept in strings but do nothing when printed: strings are
+already Unicode, so there is no character set to switch.
+
+
+Programs saved on a Commodore 64
+--------------------------------
+
+A program saved on a Commodore 64 (a .PRG file starting with the load address
+$0801) is converted to text when it is loaded:
+
+- Keywords are written in upper case, as LIST shows them. That includes
+  bytes from $80 after REM, which LIST also shows as keywords.
+- Characters in strings become Unicode, with control codes written as names
+  in braces. Letters and graphics follow the character set chosen: upper
+  case and graphics (as when a Commodore 64 is switched on), or lower and
+  upper case.
+- Outside strings, letters are always upper case, as that is how BASIC reads
+  them, whatever the character set.
+- Pi becomes the Unicode character π.
+- A byte outside strings that is neither a character nor a keyword is
+  written as {$CC} and so on, and gives an error when the program is read.
+
+
+The names
+---------
+
+    Code   Hex   Name     Meaning
+    ----   ---   ----     -------
+       3   $03   STOP     RUN/STOP
+       5   $05   WHT      Text colour white
+       8   $08   DISH     Disable SHIFT+C= (case switching)
+       9   $09   ENSH     Enable SHIFT+C= (case switching)
+      13   $0D   RETURN   Return
+      14   $0E   SWLC     Switch to lower case
+      17   $11   DOWN     Cursor down
+      18   $12   RVON     Reverse on
+      19   $13   HOME     Cursor to top left
+      20   $14   DEL      Delete
+      27   $1B   ESC      Escape
+      28   $1C   RED      Text colour red
+      29   $1D   RGHT     Cursor right
+      30   $1E   GRN      Text colour green
+      31   $1F   BLU      Text colour blue
+     129   $81   ORNG     Text colour orange
+     133   $85   F1       Function key F1
+     134   $86   F3       Function key F3
+     135   $87   F5       Function key F5
+     136   $88   F7       Function key F7
+     137   $89   F2       Function key F2
+     138   $8A   F4       Function key F4
+     139   $8B   F6       Function key F6
+     140   $8C   F8       Function key F8
+     141   $8D   STRET    SHIFT+RETURN
+     142   $8E   SWUC     Switch to upper case
+     144   $90   BLK      Text colour black
+     145   $91   UP       Cursor up
+     146   $92   RVOF     Reverse off
+     147   $93   CLR      Clear screen and cursor home
+     148   $94   INST     Insert
+     149   $95   BRN      Text colour brown
+     150   $96   LRED     Text colour light red
+     151   $97   GRY1     Text colour dark grey
+     152   $98   GRY2     Text colour grey
+     153   $99   LGRN     Text colour light green
+     154   $9A   LBLU     Text colour light blue
+     155   $9B   GRY3     Text colour light grey
+     156   $9C   PUR      Text colour purple
+     157   $9D   LEFT     Cursor left
+     158   $9E   YEL      Text colour yellow
+     159   $9F   CYN      Text colour cyan
+
+Codes 1-31 without a name above can also be written as CTRL- and the letter,
+as petcat does: {CTRL-A} is 1, {CTRL-B} is 2 and so on. {NULL} is 0.
+
+
+Aliases
+-------
+
+These are accepted when reading, as other tools and printed listings use
+them. They are never written.
+
+    Code   Aliases
+    ----   -------
+       5   {WHITE}
+       8   {ALTDIS}
+       9   {ALTENA}
+      12   {\f}
+      13   {\n}  {\r}
+      14   {LOWER}
+      18   {REVERSE ON}  {RVS ON}  {RVRS ON}
+      20   {DELETE}  {BACKSPACE}
+      29   {RIGHT}  {CRSR RIGHT}  {CURSOR RIGHT}
+      30   {GREEN}
+      31   {BLUE}
+     129   {ORANGE}
+     141   {SHIFT RETURN}  {SHFT RET}
+     142   {UPPER}
+     144   {BLACK}
+     145   {CRSR UP}  {CURSOR UP}
+     146   {REVERSE OFF}  {RVS OFF}  {RVRS OFF}
+     147   {CLEAR}
+     148   {INSERT}
+     149   {BROWN}
+     150   {PINK}  {LT. RED}  {LIGHT RED}
+     151   {DARK GRAY}  {DARK GREY}  {GRAY1}  {GREY1}
+     152   {GRAY}  {GREY}  {GRAY2}  {GREY2}
+     153   {LT. GREEN}  {LIGHT GREEN}
+     154   {LT. BLUE}  {LIGHT BLUE}
+     155   {LIGHT GRAY}  {LIGHT GREY}  {GRAY3}  {GREY3}
+     156   {PURPLE}
+     157   {CRSR LEFT}  {CURSOR LEFT}
+     158   {YELLOW}
+     159   {CYAN}
+
+Cursor down (17) also accepts {CRSR DOWN} and {CURSOR DOWN}. {CT A} to
+{CT Z} are accepted like {CTRL-A} to {CTRL-Z}. {SPACE} is a space, which is
+not a control code but appears in listings.
+
+
+Limitations
+-----------
+
+- The conversion of characters to Unicode follows the PETSCII tables in the
+  Wikipedia article on PETSCII. In the lower and upper case character set,
+  PETSCII 126, 222 and 255 ($7E, $DE and $FF) become U+1FB96 (inverse
+  checker board), which may not match the Commodore 64 exactly. In the upper
+  case and graphics set they are pi.
+
+
+Not settled yet
+---------------
+
+- The numeric form {$82}: it is written when a program is loaded, but not
+  yet understood when reading, where it gives a warning.
+- Repetition, such as {5 DOWN}, which some listings use.
+- Graphics characters written as {CBM-A} or {SHIFT-A}, as petcat does. They
+  become ordinary Unicode characters when a C64 program is loaded, but
+  listings from elsewhere may use the names.

@@ -1,7 +1,9 @@
 #include <common/cbuffer.h>
+#include <common/init.h>
 #include <common/io.h>
 #include <runtime.h> // IWYU pragma: keep (FSYS_MICROSOFT is only tested by #ifdef)
 #include <testing.h>
+#include <setjmp.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -42,6 +44,7 @@ static void test_closed(const char* path)
     TEST(file.mode == io_closed);
     TEST(file.fp == NULL);
     TEST(file.path == path);
+    TEST(io_open(&file, path, io_closed));
     io_close(&file);
     io_close(&file);
     io_close(NULL);
@@ -135,6 +138,70 @@ static void test_reopen(const char* path)
 }
 
 
+// With io_missing_ok, a file that does not exist is not an error. The flag
+// is not kept in the mode of an open file
+static void test_missing_ok(const char* path, const char* missing)
+{
+    io_file file;
+    TEST(!file_exists(missing));
+    TEST(!io_open(&file, missing, io_read_bin | io_missing_ok));
+    TEST(file.mode == io_closed);
+    TEST(file.fp == NULL);
+    TEST(file.path == missing);
+    io_close(&file);
+
+    TEST(io_open(&file, path, io_read_bin | io_missing_ok));
+    TEST(file.mode == io_read_bin);
+    TEST(file.fp != NULL);
+    io_close(&file);
+}
+
+
+// Messages are written here while testing errors
+static char_buffer written;
+
+
+// Errors are reported with msg_error(), and the file is closed before the
+// error goes on at common.on_error
+static void test_errors(const char* path, const char* missing)
+{
+    ostream stream;
+    ostream* saved = common.msg.out;
+    cbuf_init(&written, 0);
+    cbuf_ostream(&stream, &written);
+    common.msg.out = &stream;
+    common.interactive = true;
+
+    // A file that does not exist, without io_missing_ok. 'file' is static,
+    // as a local changed after setjmp() is indeterminate after longjmp()
+    static io_file file;
+    if (setjmp(common.on_error) == 0) {
+        io_open(&file, missing, io_read_bin);
+        TEST(false);    // Not reached
+    }
+    TEST(file.mode == io_closed);
+    TEST(file.fp == NULL);
+    TEST(cbuf_len(&written) > 0);
+    cbuf_clear(&written);
+
+    // Reading past the end with io_read_exact()
+    char got[8];
+    io_open(&file, path, io_read_bin);
+    if (setjmp(common.on_error) == 0) {
+        io_read_exact(&file, got, sizeof(got));
+        TEST(false);    // Not reached
+    }
+    TEST(file.mode == io_closed);
+    TEST(file.fp == NULL);
+    TEST(cbuf_len(&written) > 0);
+    io_close(&file);    // Harmless after an error
+
+    common.interactive = false;
+    common.msg.out = saved;
+    cbuf_free(&written);
+}
+
+
 // Remove the file
 static void test_remove(const char* path)
 {
@@ -149,11 +216,18 @@ void test_io(void)
     char_buffer buf;
     make_temp_path(&buf, "io");
     const char* path = cbuf_getz(&buf);
+    char_buffer missing_buf;
+    make_temp_path(&missing_buf, "io-missing");
+    const char* missing = cbuf_getz(&missing_buf);
+
     test_closed(path);
     test_binary(path);
     test_text(path);
     test_reopen(path);
+    test_missing_ok(path, missing);
+    test_errors(path, missing);
     test_remove(path);
 
+    cbuf_free(&missing_buf);
     cbuf_free(&buf);
 }

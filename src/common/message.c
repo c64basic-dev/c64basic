@@ -1,4 +1,5 @@
 #include <common/cbuffer.h>
+#include <common/chars.h>
 #include <common/init.h>
 #include <common/message.h>
 #include <runtime.h>
@@ -56,7 +57,7 @@ void msg_begin(msg_class cls, const location* loc)
     if (loc) {
         msg->loc = *loc;
     }
-    msg->source = NULL;
+    msg->has_source = false;
     msg->column = 0;
     cbuf_clear(&msg->text);
     cbuf_ostream(&msg->stream, &msg->text);
@@ -81,12 +82,16 @@ void msg_print(const char* format, ...)
 }
 
 
-// Add the source line and where in it the problem is
+// Add the source line and where in it the problem is. The line, up to its
+// end, is copied, so it may be freed before msg_report()
 void msg_source(const char* source, size_t column)
 {
-    assert(common.msg.building);
-    common.msg.source = source;
-    common.msg.column = column;
+    msg_data* msg = &common.msg;
+    assert(msg->building);
+    cbuf_clear(&msg->source);
+    cbuf_putn(&msg->source, source, (size_t)(skip_to_eol(source) - source));
+    msg->has_source = true;
+    msg->column = column;
 }
 
 
@@ -112,12 +117,13 @@ void msg_report(void)
     ++msg->counts[msg->cls];
 
     ostream* out = msg->out;
-    if (msg->source) {
+    if (msg->has_source) {
+        const char* source = cbuf_getz(&msg->source);
         if (!common.interactive) {
-            oputz(out, msg->source);
+            oputz(out, source);
             oputc(out, '\n');
         }
-        indent(out, msg->source, msg->source + msg->column);
+        indent(out, source, source + msg->column);
         oputz(out, "^\n");
     }
     if (msg->has_loc) {

@@ -6,6 +6,8 @@
     #error "Outside the common module, include <common.h>, not <common/...>"
 #endif
 
+#include "char.h"
+
 
 // Find end of the line
 static inline const char* skip_to_eol(const char* str)

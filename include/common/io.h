@@ -6,18 +6,29 @@
     #error "Outside the common module, include <common.h>, not <common/...>"
 #endif
 
+#include <stdbool.h>
 #include <stdio.h>
 
 
-// File modes
-typedef enum {
-    io_closed,
-    io_read_text,
-    io_read_bin,
-    io_write_text,
-    io_write_bin,
-    io_mode_count,
-} io_mode;
+// File mode: a combination of the bits below. It is an unsigned rather than
+// an enum, because combining enum constants with '|' gives an int, which C++
+// does not convert back to an enum
+typedef unsigned io_mode;
+
+
+// Bits of a file mode, and the usual combinations
+enum {
+    io_closed     = 0,
+    io_reading    = 1u << 0,
+    io_writing    = 1u << 1,
+    io_binary     = 1u << 2,
+    io_missing_ok = 1u << 3,    // io_open() returns false if no such file
+
+    io_read_text  = io_reading,
+    io_read_bin   = io_reading | io_binary,
+    io_write_text = io_writing,
+    io_write_bin  = io_writing | io_binary,
+};
 
 
 // Control structure
@@ -28,8 +39,10 @@ typedef struct {
 } io_file;
 
 
-// Error checking wrappers around those in <stdio.h>
-void io_open(io_file* file, const char* path, io_mode mode);
+// Error checking wrappers around those in <stdio.h>. An error is reported
+// with msg_error(), after the file has been closed, so it does not stay open
+// when the error goes on at common.on_error
+bool io_open(io_file* file, const char* path, io_mode mode);
 void io_close(io_file* file);
 void io_reopen(io_file* file, io_mode mode);
 void io_seek_begin(io_file* file);

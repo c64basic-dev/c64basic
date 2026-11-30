@@ -13,5 +13,7 @@ int main(int argc, char* argv[])
     init_ast();
     testing_add("init", test_init);
     testing_add("debug", test_debug);
+    testing_add("program", test_program);
+    testing_add("analysis", test_analysis);
     return testing_go();
 }

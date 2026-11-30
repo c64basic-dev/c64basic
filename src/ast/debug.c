@@ -2,6 +2,7 @@
 #include <ast/types.h>
 #include <common.h>
 #include <runtime.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 
@@ -299,4 +300,107 @@ void ast_dump_line(char_buffer* out, const ast_line* line)
         }
     }
     dump_statements(out, &line->statements);
+}
+
+
+// Writes the line numbers in 'list' that a statement jumps to, and that do
+// not exist, each preceded by " #"
+static void dump_missing(char_buffer* out, const ast_statement_list* list)
+{
+    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
+        if (stmt->tag != s_LIST) {
+            for (size_t i = 0; i < stmt->param.count; ++i) {
+                const ast_expr* expr = stmt->param.elements[i];
+                if (expr->tag == e_lineno && !expr->analysis.target) {
+                    cbuf_putc(out, ' ');
+                    dump_lineno(out, expr->u.lineno);
+                }
+            }
+        }
+        if (stmt->tag == s_IF) {
+            dump_missing(out, &stmt->u.body);
+        }
+    }
+}
+
+
+// Writes the results of the analysis of 'line' in "[...]": how many jumps go
+// to it, and the line numbers it jumps to that do not exist
+static void dump_line_analysis(char_buffer* out, const ast_line* line)
+{
+    char_buffer missing;
+    cbuf_init(&missing, 0);
+    dump_missing(&missing, &line->statements);
+    if (line->analysis.references > 0 || cbuf_len(&missing) > 0) {
+        cbuf_putz(out, "  [");
+        if (line->analysis.references > 0) {
+            digit_buffer buf;
+            cbuf_putz(out, "jumped to ");
+            cbuf_putz(out, uint_to_dec(&buf, line->analysis.references));
+            cbuf_putz(out, line->analysis.references == 1 ? " time" : " times");
+        }
+        if (cbuf_len(&missing) > 0) {
+            if (line->analysis.references > 0) {
+                cbuf_putz(out, ", ");
+            }
+            cbuf_putz(out, "missing");
+            cbuf_putr(out, cbuf_getr(&missing));
+        }
+        cbuf_putc(out, ']');
+    }
+    cbuf_free(&missing);
+}
+
+
+// Writes 'program': a heading with its name and the path it was read from,
+// then its lines as written by ast_dump_line(), each on a line of its own.
+// With 'analysis', each line is followed by what dump_line_analysis()
+// writes, and the program by its DATA items, each with the line it is on
+void ast_dump_program(char_buffer* out, const ast_program* program, bool analysis)
+{
+    cbuf_putz(out, "PROGRAM ");
+    cbuf_putz(out, program->name ? program->name->text.str : "(no name)");
+    if (program->open_path) {
+        cbuf_putz(out, " from ");
+        cbuf_putz(out, program->open_path->text.str);
+    }
+    cbuf_putc(out, '\n');
+    for (size_t i = 0; i < program->lines.size; ++i) {
+        const ast_line* line = program->lines.array[i];
+        ast_dump_line(out, line);
+        if (analysis) {
+            dump_line_analysis(out, line);
+        }
+        cbuf_putc(out, '\n');
+    }
+    if (analysis) {
+        digit_buffer buf;
+        cbuf_putz(out, "DATA");
+        for (size_t i = 0; i < program->analysis.data.count; ++i) {
+            const ast_data_ref* ref = &program->analysis.data.refs[i];
+            cbuf_putz(out, i == 0 ? " \"" : ", \"");
+            cbuf_putr(out, ref->item->text);
+            cbuf_putz(out, "\" in ");
+            cbuf_putz(out, uint_to_dec(&buf, ref->line->lineno));
+        }
+        cbuf_putc(out, '\n');
+    }
+}
+
+
+// Writes 'complex': its primary program first, then the others in order of
+// the path they were read from, each as written by ast_dump_program()
+void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysis)
+{
+    if (complex->primary) {
+        ast_dump_program(out, complex->primary, analysis);
+    }
+    symtab_slot* slots = symtab_enumerate(&complex->programs);
+    for (size_t i = 0; i < symtab_count(&complex->programs); ++i) {
+        const ast_program* program = (const ast_program*)slots[i].value;
+        if (program != complex->primary) {
+            ast_dump_program(out, program, analysis);
+        }
+    }
+    xfree(slots);
 }

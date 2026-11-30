@@ -43,9 +43,11 @@ the reference.
 - `src/<module>/` - sources and private headers of a module. The modules are
   `bin2c`, `testing`, `common`, `tools`, `runtime`, `ast` and `parser`.
 - `out/<compiler>/` - build output only: programs in `bin/`, libraries in
-  `lib/`, objects in one directory per module, and generated sources in
-  `src/<module>/`. Never edit or commit anything in it.
-- `etc/` - Martin's notes and reference material.
+  `lib/`, objects in one directory per module, generated sources in
+  `src/<module>/`, and files written by tests in `test/`. Never edit or
+  commit anything in it.
+- `etc/` - Martin's notes and reference material, and documentation for users
+  of the project (see Documentation).
 - `claude/` - Claude's own work: drafts, alternative implementations and
   experiments. Not part of the build, though parts of it may come under version
   control.
@@ -60,6 +62,20 @@ the reference.
   public headers of the module, and reports symbols used without including
   the header that declares them.
 - `.vscode/` - VSCodium tasks and debug configurations (clangd + CodeLLDB).
+
+## Documentation
+
+How the language and programs behave for the user is documented in plain text
+files in `etc/`, not in this file, which is about working on the project.
+Some of it may later move into a README.
+
+- `etc/filenames.txt` - how `LOAD` understands and finds file names: CBM names
+  and native paths, suffixes, extensions and the search order.
+- `etc/petscii.txt` - how control codes are written in strings (`{CLR}` and
+  so on) and what they become.
+
+When a change affects documented behaviour, update the file in `etc/` with it.
+When a new area of behaviour is settled, give it a file of its own there.
 
 ## Build and test
 
@@ -125,7 +141,9 @@ The modules:
   `runtime` library after it.
 - `ast` holds the syntax tree and uses `common`, and so also `runtime`.
 - `parser` uses `ast` and `common`, and so also `runtime`; `ast` never uses
-  `parser`. Besides its test driver, the module holds the program `parseln`.
+  `parser`. Besides its test driver, the module holds the programs `parseln`,
+  which parses one line given on the command line, and `parseprg`, which
+  loads and parses a whole program (`-a` analyses it too) and dumps it.
 - `tools` holds small programs, one per `.c` file, that use `common`.
 - The `runtime` library must stay usable on its own, without any other module.
   Only its test driver uses `testing`; `runtime` does not use `common`.
@@ -169,6 +187,11 @@ The modules:
   the options. An unknown option or test name is an error. Arguments are
   processed in a single pass on purpose, so an option only applies to the
   tests named after it. A driver that ran no test function fails.
+- A test that needs files writes them to `out/<compiler>/test/`, which it
+  gets as `TEST_DIR` from the build (`make test` creates the directory), and
+  removes them when it succeeds, so a failing test leaves its file for
+  inspection. Test data such as small BASIC programs is embedded in the test
+  as strings rather than kept in separate files.
 
 ## Code style
 

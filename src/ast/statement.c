@@ -11,6 +11,7 @@ ast_statement* ast_new_statement(statement_tag tag)
 {
     ast_statement* stmt = region_object(ast.region, ast_statement);
     stmt->tag = tag;
+    stmt->line = ast.line;
     return stmt;
 }
 

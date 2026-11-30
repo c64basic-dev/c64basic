@@ -13,8 +13,10 @@ void test_cbuffer(void);
 void test_char(void);
 void test_chars(void);
 void test_cmdline(void);
+void test_filename(void);
 void test_io(void);
 void test_message(void);
+void test_petscii(void);
 void test_symtab(void);
 void test_ustring(void);
 

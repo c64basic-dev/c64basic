@@ -50,7 +50,8 @@ typedef struct {
     msg_class        cls;
     bool             has_loc;
     location         loc;
-    const char*      source;        // Source line, NULL if none
+    bool             has_source;
+    char_buffer      source;        // Copy of the source line
     size_t           column;        // Offset in 'source'
     char_buffer      text;
     ostream          stream;        // Writes to 'text'
@@ -61,7 +62,7 @@ typedef struct {
 void msg_begin(msg_class cls, const location* loc);
 void msg_print(const char* format, ...);
 void msg_vprint(const char* format, va_list va);
-void msg_source(const char* source, size_t column);
+void msg_source(const char* source, size_t column);   // Copies the line
 ostream* msg_stream(void);
 void msg_report(void);
 

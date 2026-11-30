@@ -3,6 +3,7 @@
 
 #include "types.h"
 #include <common.h>
+#include <stdbool.h>
 
 // Outside the ast module, <ast.h> is included instead of this header
 #if !defined(AST_MODULE) && !defined(AST_H)
@@ -19,6 +20,13 @@ const char* v_name(varref_type type);
 
 // Writes a line in a compact form, mainly for tests
 void ast_dump_line(char_buffer* out, const ast_line* line);
+
+
+// Writes a program or a program complex, one line per line of the program.
+// With 'analysis', the results of resolve_lines() and collect_data() are
+// written too, which must have been run
+void ast_dump_program(char_buffer* out, const ast_program* program, bool analysis);
+void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysis);
 
 
 #endif // AST_DEBUG_H

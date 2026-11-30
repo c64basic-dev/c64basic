@@ -3,6 +3,7 @@
 
 #include <common.h>
 #include <runtime.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 
@@ -23,6 +24,7 @@ typedef struct ast_program          ast_program;
 typedef struct ast_complex          ast_complex;
 typedef struct ast_data_item        ast_data_item;
 typedef struct ast_data_list        ast_data_list;
+typedef struct ast_data_ref         ast_data_ref;
 
 
 typedef enum {
@@ -163,7 +165,8 @@ struct ast_expr_if_string {
 
 
  struct ast_expr_if_number {
-    double value;
+    bool     got_value;
+    floating value;
     struct {
         bool    good;
         bool    got_value;
@@ -191,6 +194,7 @@ struct ast_expr_array {
 struct ast_expr  {
     expr_tag        tag;
     result_type     result;
+    ast_line*       line;       // The line it comes from, for messages
     size_t          source_pos; // Offset in ast_line.source where it begins
     ast_expr_array  arguments;  // Sub-expressions: operands, arguments or indices
     union {
@@ -199,6 +203,10 @@ struct ast_expr  {
         ast_expr_if_number  number;
         ast_expr_if_varref  varref;
     } u;
+    // 'analysis' is not for parsing, but used by code analysis
+    struct {
+        ast_line*   target;     // e_lineno: the line it refers to, NULL if none
+    } analysis;
 };
 
 
@@ -232,11 +240,17 @@ struct ast_data_list {
 struct ast_statement {
     ast_statement*  next;
     statement_tag   tag;
+    ast_line*       line;       // The line it comes from, for messages
+    size_t          source_pos; // Offset in ast_line.source where it begins
     ast_expr_array  param;
     union {
         ast_statement_list  body;   // s_IF: the rest of the line
         ast_data_list       data;   // s_DATA: the items
     } u;
+    // 'analysis' is not for parsing, but used by code analysis
+    struct {
+        ast_statement* if_when_then;  // TODO: for the compiler's blocks
+    } analysis;
 };
 
 
@@ -246,6 +260,19 @@ struct ast_line {
     const char*         source;
     line_number         lineno;
     ast_statement_list  statements;
+    // 'analysis' is not for parsing, but used by code analysis
+    struct {
+        ast_program*    owner;      // The program it belongs to
+        size_t          index;      // Its place in owner->lines.array
+        size_t          references; // Number of jumps to it
+    } analysis;
+};
+
+
+// An item of DATA in the program, and the line it is on, for messages
+struct ast_data_ref {
+    const ast_data_item*    item;
+    const ast_line*         line;
 };
 
 
@@ -255,14 +282,22 @@ struct ast_program {
     struct {
         size_t      cap;        // Allocated size of 'array'
         size_t      size;       // Number of lines in 'array'
-        ast_line**  array;
+        ast_line**  array;      // Sorted by line number
     } lines;
+    // 'analysis' is not for parsing, but used by code analysis
+    struct {
+        struct {
+            size_t          cap;
+            size_t          count;
+            ast_data_ref*   refs;   // All DATA items in the order READ takes them
+        } data;
+    } analysis;
 };
 
 
 struct ast_complex {
     ast_program*    primary;
-    symtab          programs;
+    symtab          programs;   // Indexed by ast_program.open_path
 };
 
 

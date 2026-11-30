@@ -321,6 +321,7 @@ static ast_expr* parse_varref(void)
 // it has an integer value
 static void set_number(ast_expr_if_number* number, floating value)
 {
+    number->got_value = true;
     number->value = value;
     // The cast is undefined outside the range of 'integer', -2^63 to 2^63
     if (value >= (floating)INTEGER_MIN && value < -(floating)INTEGER_MIN) {
@@ -357,6 +358,7 @@ static ast_expr* parse_literal_int(void)
 
     ast_expr* expr = ast_new_expr(e_number, r_number);
     integer int_value = (integer)value;
+    expr->u.number.got_value = true;
     expr->u.number.value = (floating)int_value;
     expr->u.number.int_val.good = true;
     expr->u.number.int_val.got_value = true;
@@ -721,9 +723,12 @@ static ast_statement* parse_RUN(void)
 {
     ast_statement* stmt = ast_new_statement(s_RUN);
     next();
+    size_t pos = source_pos();
     line_number lineno = parse_optional_lineno();
     if (lineno != NO_LINE_NUMBER) {
-        ast_add_expr(&stmt->param, ast_new_lineno(lineno));
+        ast_expr* expr = ast_new_lineno(lineno);
+        expr->source_pos = pos;
+        ast_add_expr(&stmt->param, expr);
     }
     end_of_statement();
     return stmt;
@@ -1183,11 +1188,16 @@ static ast_statement* parse_READ(void)
 // line 0, with a warning
 static ast_expr* parse_jump_target(void)
 {
+    size_t pos = source_pos();
+    ast_expr* expr;
     if (parser.lex.tag == t_line_number) {
-        return ast_new_lineno(parse_lineno());
+        expr = ast_new_lineno(parse_lineno());
+    } else {
+        parse_warning_at(pos, "No line number, so it goes to line 0, as on the C64");
+        expr = ast_new_lineno(0);
     }
-    parse_warning_at(source_pos(), "No line number, so it goes to line 0, as on the C64");
-    return ast_new_lineno(0);
+    expr->source_pos = pos;
+    return expr;
 }
 
 
@@ -1209,6 +1219,7 @@ static void skip_rest_of_jump(void)
 static ast_statement* parse_jump(statement_tag tag)
 {
     ast_statement* stmt = ast_new_statement(tag);
+    stmt->source_pos = source_pos();
     ast_add_expr(&stmt->param, parse_jump_target());
     skip_rest_of_jump();
     return stmt;
@@ -1302,6 +1313,7 @@ static void parse_all_statements(ast_statement_list* list)
 {
     while (parser.lex.tag != t_eol) {
         ast_statement* stmt = NULL;
+        size_t pos = source_pos();
         bool after_then = parser.parse.after_then;
         parser.parse.after_then = false;
         switch (parser.lex.tag) {
@@ -1422,6 +1434,9 @@ static void parse_all_statements(ast_statement_list* list)
                 parse_error_syntax();
                 return;
         }
+        if (stmt) {
+            stmt->source_pos = pos;
+        }
         ast_add_statement(list, stmt);
     }
 }
@@ -1432,8 +1447,12 @@ static void parse_all_statements(ast_statement_list* list)
 ast_line* parse_line(const char* source, mem_region* region)
 {
     ast_start(source, region);
+    // TODO: ast.region and ast.line are not set back if parsing stops with
+    //       longjmp(). Must be fixed when interactive mode is actually used.
     parser.parse.saved_region = ast.region;
+    parser.parse.saved_line = ast.line;
     ast.region = parser.parse.line->region;
+    ast.line = parser.parse.line;
     parser.parse.after_then = false;
     lex_start(parser.parse.line->source);
     next();
@@ -1448,5 +1467,55 @@ ast_line* parse_line(const char* source, mem_region* region)
     ast_line* line = parser.parse.line;
     parser.parse.line = NULL;
     ast.region = parser.parse.saved_region;
+    ast.line = parser.parse.saved_line;
     return line;
+}
+
+
+// Parse all lines of 'text' into ast.current
+void parse_lines(const char* text, mem_region* region)
+{
+    const char* pos = text;
+    while (*pos) {
+        ast_line* line = parse_line(pos, region);
+        if (line->lineno == NO_LINE_NUMBER && line->statements.count == 0) {
+            ast_free_line(line);
+        } else {
+            ast_program_append(line);
+        }
+        pos = skip_to_eol(pos);
+        if (*pos == '\r') {
+            ++pos;
+            if (*pos == '\n') {
+                ++pos;
+            }
+        } else if (*pos == '\n') {
+            ++pos;
+        }
+    }
+}
+
+
+// Load and parse a program, which becomes ast.current
+// TODO: 'ast_program* program' is leaked in interactive mode. Must be fixed
+//       when interactive mode is actually used.
+ast_program* parse_program(const file_spec* spec, char_range dir, mem_region* region)
+{
+    // TODO: ast_complex.programs is not used yet, so a program that has
+    //       already been parsed is loaded and parsed again.
+
+    // A global buffer is used, so it is not lost when an error goes on at
+    // common.on_error while it is in use
+    char_buffer* text = &parser.parse.text;
+    cbuf_clear(text);
+    const char* path;
+    if (!load_basic(text, spec, dir, &path)) {
+        return NULL;
+    }
+    ast_program* program = ast_new_program(ustr_get_r(spec->name), ustr_get_z(path));
+    ast.current = program;
+    // Only one program is parsed at a time, so it is not set back afterwards
+    parser.parse.file = program->open_path->text.str;
+    parse_lines(cbuf_getz(text), region);
+    return program;
 }

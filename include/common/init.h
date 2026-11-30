@@ -7,15 +7,18 @@
 #endif
 
 #include "message.h"
+#include "petscii.h"
 #include <setjmp.h>
 #include <stdbool.h>
 
 
 // Global data ...
 typedef struct {
-    bool     interactive;
-    jmp_buf  on_error;      // Where an error goes when interactive
-    msg_data msg;
+    bool             interactive;
+    jmp_buf          on_error;  // Where an error goes when interactive
+    msg_data         msg;
+    petscii_settings petscii;
+    char_buffer      basic_file;    // Contents of the file load_basic() reads
 } common_globals;
 
 
