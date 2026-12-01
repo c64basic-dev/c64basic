@@ -1,5 +1,6 @@
 #include <common/cbuffer.h>
 #include <common/filename.h>
+#include <common/init.h>
 #include <common/io.h>
 #include <common/ustring.h>
 #include <runtime.h>
@@ -110,7 +111,7 @@ static fspec_result parse_suffixes(file_spec* spec, char_range rest)
 // suffixes may be in lower case
 fspec_result fspec_parse(file_spec* spec, char_range text)
 {
-    spec->kind    = fname_cbm;
+    spec->kind    = fspec_cbm;
     spec->name    = text;
     spec->replace = false;
     spec->type    = '\0';
@@ -125,7 +126,7 @@ fspec_result fspec_parse(file_spec* spec, char_range text)
     if (prefix == 0) {
         bool drive = has_drive(text);
         if (drive || looks_native(range_n(text.str, before_comma(text)))) {
-            spec->kind = fname_native;
+            spec->kind = fspec_native;
             char_range after = drive ? range_n(text.str + 2, text.len - 2) : text;
             return contains(after, ':') ? fspec_colon : fspec_ok;
         }
@@ -183,36 +184,31 @@ static bool ends_with(char_range name, const char* ext)
 }
 
 
-// Path being tried. Static, so it is not lost when an error goes on at
-// common.on_error while it is in use
-static char_buffer tried;
-
-
 // Try to open 'dir' + 'name' + 'ext', in lower case if 'lower'. On success
 // the path is made permanent
 static bool try_open(io_file* file, char_range dir, char_range name,
                      const char* ext, bool lower)
 {
-    cbuf_clear(&tried);
-    cbuf_putr(&tried, dir);
+    cbuf_clear(&common.fspec.tried);
+    cbuf_putr(&common.fspec.tried, dir);
     for (size_t i = 0; i < name.len; ++i) {
-        cbuf_putc(&tried, lower ? to_lower(name.str[i]) : name.str[i]);
+        cbuf_putc(&common.fspec.tried, lower ? to_lower(name.str[i]) : name.str[i]);
     }
     for (const char* pos = ext; *pos; ++pos) {
-        cbuf_putc(&tried, lower ? to_lower(*pos) : *pos);
+        cbuf_putc(&common.fspec.tried, lower ? to_lower(*pos) : *pos);
     }
-    if (!io_open(file, cbuf_getz(&tried), io_read_bin | io_missing_ok)) {
+    if (!io_open(file, cbuf_getz(&common.fspec.tried), io_read_bin | io_missing_ok)) {
         return false;
     }
-    file->path = ustr_get_r(cbuf_getr(&tried))->text.str;
+    file->path = ustr_get_r(cbuf_getr(&common.fspec.tried))->text.str;
     return true;
 }
 
 
 // Open a program, looking for it as described in etc/filenames.txt
-bool open_program(io_file* file, const file_spec* spec, char_range dir)
+bool fspec_open(io_file* file, const file_spec* spec, char_range dir)
 {
-    if (spec->kind == fname_native) {
+    if (spec->kind == fspec_native) {
         if (is_rooted(spec->name)) {
             dir = range_n("", 0);
         }

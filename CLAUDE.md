@@ -312,7 +312,18 @@ Follow the existing code. In short:
   or variable only where a name conflict is likely; otherwise prefer the plain
   name. The testing module uses `testing_` because test drivers name their own
   functions `test_*`.
-- File-local functions and variables are `static`.
+- File-local functions are `static`.
+- All global state of a library is in its one global struct (`runtime`,
+  `common`, `ast`, `parser`), declared in its `init.h` together with the
+  types of its members, one struct per source file that needs state. No
+  mutable `static` variables in a library, neither at file scope nor in
+  functions: that keeps the state in view, keeps a library usable where the
+  user does not know its insides, and leaves a way open to several instances
+  or threads. `static const` tables are fine. So are tables built once by the
+  module's `init_*()` and only read afterwards, such as the keyword groups in
+  `parser/token.c`, though they are still state that is not in the struct.
+  Test code is not a library: a `static` local that must survive `longjmp()`
+  is fine there, while library code uses `volatile` for that.
 - The `*` belongs to the type: `const char* name`.
 - `//` comments. One short comment line above every function, type and group of
   declarations.
@@ -355,9 +366,15 @@ Follow the existing code. In short:
   built with `msg_begin()`, `msg_print()` and the other `msg_` functions and
   written by `msg_report()`, or written in one call by `msg_info()`,
   `msg_warning()`, `msg_error()` and their `_at` variants. An error does not
-  return: it goes on with `longjmp()` to `common.on_error` when
-  `common.interactive` is set, and otherwise ends the program. `runtime`
-  cannot use `common` and reports its own run-time errors. `panic()` and
+  return: it goes on with `longjmp()` to `*common.on_error` when
+  `common.interactive` is set, and otherwise ends the program. How to catch
+  errors, nest handlers and avoid leaks is described in
+  `include/common/message.h`: in short, save `common.on_error`, point it at a
+  local `jmp_buf`, and put it back after the `if`/`else` around `setjmp()`;
+  whatever is allocated before an error must be reachable from the handler. `runtime`
+  cannot use `common` and reports its own run-time errors. Tests that check
+  messages capture them with `msg_capture()` and `msg_release()` rather than
+  setting `common.msg.out` themselves. `panic()` and
   `assert()` are for internal errors only, never for problems in a BASIC
   program.
 - Functions without parameters are declared `(void)`.

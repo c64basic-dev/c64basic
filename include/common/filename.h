@@ -18,15 +18,15 @@
 
 // Kind of file name
 typedef enum {
-    fname_cbm,
-    fname_native,
-} fname_kind;
+    fspec_cbm,
+    fspec_native,
+} fspec_kind;
 
 
 // A file name split into its parts. 'name' points into the text given to
 // fspec_parse()
 typedef struct {
-    fname_kind kind;
+    fspec_kind kind;
     char_range name;    // CBM name without prefix and suffixes, or native path
     bool       replace; // "@" in the prefix of a CBM name
     char       type;    // 'P', 'S', 'U' or 'L', or '\0' if not given
@@ -57,7 +57,7 @@ const char* fspec_problem(fspec_result result);
 // for the working directory, and otherwise ends with a directory separator.
 // Returns false if no file was found; other errors are reported by io_open().
 // The path of the file found stays valid after the file is closed
-bool open_program(io_file* file, const file_spec* spec, char_range dir);
+bool fspec_open(io_file* file, const file_spec* spec, char_range dir);
 
 
 #endif // COMMON_FILENAME_H

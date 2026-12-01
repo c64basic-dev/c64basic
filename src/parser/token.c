@@ -204,7 +204,9 @@ static const keyword kw_table[] = {
 
 
 // Keywords grouped by first letter, each group in the order of kw_table: the
-// group for 'A' + i is kw_group[kw_start[i]] up to kw_group[kw_start[i + 1]]
+// group for 'A' + i is kw_group[kw_start[i]] up to kw_group[kw_start[i + 1]].
+// Built once by init_keywords() and only read afterwards, so they are not in
+// 'parser' (see Code style in CLAUDE.md)
 static const keyword* kw_group[elements(kw_table)];
 static size_t         kw_start[27];
 

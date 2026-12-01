@@ -23,9 +23,12 @@ ast_line* parse_line(const char* source, mem_region* region);
 void parse_lines(const char* text, mem_region* region);
 
 
-// Load a program as load_basic() finds it, and parse it into a new program,
+// Load a program as program_load() finds it, and parse it into a new program,
 // which becomes ast.current. Lines are allocated as for parse_line().
-// Returns NULL if no file was found
+// Returns NULL if no file was found. ast.current must be NULL when it is
+// called: the caller keeps or frees the program it had. After an error that
+// goes on at common.on_error, the program parsed so far is in ast.current,
+// and the handler frees it with ast_free_program()
 ast_program* parse_program(const file_spec* spec, char_range dir, mem_region* region);
 
 

@@ -1505,11 +1505,13 @@ void parse_lines(const char* text, mem_region* region)
 }
 
 
-// Load and parse a program, which becomes ast.current
-// TODO: 'ast_program* program' is leaked in interactive mode. Must be fixed
-//       when interactive mode is actually used.
+// Load and parse a program, which becomes ast.current. It is put there
+// before any line is parsed, so a handler at common.on_error can free it
 ast_program* parse_program(const file_spec* spec, char_range dir, mem_region* region)
 {
+    // The caller keeps or frees the program it had, as it would be lost here
+    assert(ast.current == NULL);
+
     // TODO: ast_complex.programs is not used yet, so a program that has
     //       already been parsed is loaded and parsed again.
 
@@ -1518,7 +1520,7 @@ ast_program* parse_program(const file_spec* spec, char_range dir, mem_region* re
     char_buffer* text = &parser.parse.text;
     cbuf_clear(text);
     const char* path;
-    if (!load_basic(text, spec, dir, &path)) {
+    if (!program_load(text, spec, dir, &path)) {
         return NULL;
     }
     ast_program* program = ast_new_program(ustr_get_r(spec->name), ustr_get_z(path));

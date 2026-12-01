@@ -22,7 +22,7 @@ static bool is_cbm(const char* text, const char* name, bool replace,
 {
     file_spec spec;
     return parses_as(text, fspec_ok, &spec)
-        && spec.kind == fname_cbm
+        && spec.kind == fspec_cbm
         && equals_rz(spec.name, name)
         && spec.replace == replace
         && spec.type == type
@@ -35,7 +35,7 @@ static bool is_native(const char* text)
 {
     file_spec spec;
     return parses_as(text, fspec_ok, &spec)
-        && spec.kind == fname_native
+        && spec.kind == fspec_native
         && equals_rz(spec.name, text);
 }
 
@@ -179,7 +179,7 @@ static void remove_file(const char* name)
 }
 
 
-// Open 'text' with open_program() and test that it finds the file 'name' in
+// Open 'text' with fspec_open() and test that it finds the file 'name' in
 // the test directory, or nothing if 'name' is NULL. With 'any_case', the case
 // of the name found is not tested
 static bool finds(const char* text, const char* name, bool any_case)
@@ -187,7 +187,7 @@ static bool finds(const char* text, const char* name, bool any_case)
     file_spec spec;
     TEST(fspec_parse(&spec, range_z(text)) == fspec_ok);
     io_file file;
-    bool found = open_program(&file, &spec, test_dir());
+    bool found = fspec_open(&file, &spec, test_dir());
     if (!found || !name) {
         io_close(&file);
         return !found && !name;
@@ -210,7 +210,7 @@ static bool case_ignored(void)
     file_spec spec;
     fspec_parse(&spec, range_z("FNAME_CASE.TMP"));
     io_file file;
-    bool found = open_program(&file, &spec, test_dir());
+    bool found = fspec_open(&file, &spec, test_dir());
     io_close(&file);
     remove_file("fname_case.tmp");
     return found;

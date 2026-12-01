@@ -1,28 +1,21 @@
 #include <common/cbuffer.h>
-#include <common/filename.h>
 #include <common/init.h>
+#include <common/message.h>
 #include <common/petscii.h>
 #include <runtime.h>
 #include <testing.h>
 #include <setjmp.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <string.h>
 #include "test_common.h"
-
-
-// Directory for files written by the tests; given by the build
-#ifndef TEST_DIR
-    #define TEST_DIR "out/test/"
-#endif
 
 
 // Test that 'text' is recognized as the control code 'code', all of it
 static bool parses_as(const char* text, codepoint code)
 {
     codepoint got = 0;
-    size_t len = control_parse(&got, range_z(text));
+    size_t len = petscii_control_parse(&got, range_z(text));
     return len == strlen(text) && got == code;
 }
 
@@ -31,27 +24,27 @@ static bool parses_as(const char* text, codepoint code)
 static bool not_parsed(const char* text)
 {
     codepoint got = 0;
-    return control_parse(&got, range_z(text)) == 0;
+    return petscii_control_parse(&got, range_z(text)) == 0;
 }
 
 
 // Names of control codes, as written
 static void test_names(void)
 {
-    TEST(equals_zz(control_name(147), "CLR"));
-    TEST(equals_zz(control_name(5), "WHT"));
-    TEST(equals_zz(control_name(13), "RETURN"));
-    TEST(equals_zz(control_name(0), "NULL"));
-    TEST(equals_zz(control_name(1), "CTRL-A"));
-    TEST(equals_zz(control_name(12), "CTRL-L"));
-    TEST(equals_zz(control_name(26), "CTRL-Z"));
-    TEST(control_name(0x80) == NULL);
-    TEST(control_name(0x8F) == NULL);
-    TEST(control_name('A') == NULL);
+    TEST(equals_zz(petscii_control_name(147), "CLR"));
+    TEST(equals_zz(petscii_control_name(5), "WHT"));
+    TEST(equals_zz(petscii_control_name(13), "RETURN"));
+    TEST(equals_zz(petscii_control_name(0), "NULL"));
+    TEST(equals_zz(petscii_control_name(1), "CTRL-A"));
+    TEST(equals_zz(petscii_control_name(12), "CTRL-L"));
+    TEST(equals_zz(petscii_control_name(26), "CTRL-Z"));
+    TEST(petscii_control_name(0x80) == NULL);
+    TEST(petscii_control_name(0x8F) == NULL);
+    TEST(petscii_control_name('A') == NULL);
 
     // Every name written is recognized as the same code
     for (unsigned code = 0; code < 256; ++code) {
-        const char* name = control_name((unsigned char)code);
+        const char* name = petscii_control_name((unsigned char)code);
         if (name) {
             char_buffer buf;
             cbuf_init(&buf, 0);
@@ -86,7 +79,7 @@ static void test_parse(void)
 
     // Only the notation is taken, not what follows
     codepoint code = 0;
-    TEST(control_parse(&code, range_z("{DOWN}{DOWN}")) == 6 && code == 17);
+    TEST(petscii_control_parse(&code, range_z("{DOWN}{DOWN}")) == 6 && code == 17);
 
     TEST(not_parsed("{FOO}"));
     TEST(not_parsed("{$82}"));      // Not yet
@@ -162,7 +155,7 @@ static bool decrunches_to(size_t size, const char* expect)
 {
     char_buffer buf;
     cbuf_init(&buf, 0);
-    decrunch(&buf, (const char*)program, size, "test");
+    petscii_decrunch(&buf, (const char*)program, size, "test");
     bool equal = equals_zz(cbuf_getz(&buf), expect);
     cbuf_free(&buf);
     return equal;
@@ -172,9 +165,9 @@ static bool decrunches_to(size_t size, const char* expect)
 // Converting programs to text
 static void test_decrunch(void)
 {
-    TEST(is_crunched((const char*)program, sizeof(program)));
-    TEST(!is_crunched("10 PRINT", 8));
-    TEST(!is_crunched("\x01", 1));
+    TEST(petscii_is_crunched((const char*)program, sizeof(program)));
+    TEST(!petscii_is_crunched("10 PRINT", 8));
+    TEST(!petscii_is_crunched("\x01", 1));
 
     TEST(decrunches_to(sizeof(program), program_text));
 
@@ -203,8 +196,8 @@ static bool decrunch_fails(size_t size)
     static bool failed;
     cbuf_init(&buf, 0);
     failed = false;
-    if (setjmp(common.on_error) == 0) {
-        decrunch(&buf, (const char*)program, size, "test");
+    if (setjmp(*common.on_error) == 0) {
+        petscii_decrunch(&buf, (const char*)program, size, "test");
     } else {
         failed = true;
     }
@@ -213,111 +206,24 @@ static bool decrunch_fails(size_t size)
 }
 
 
-// Path of the test file 'name' in TEST_DIR
-static const char* test_file(char_buffer* buf, const char* name)
-{
-    cbuf_init(buf, 0);
-    cbuf_putz(buf, TEST_DIR);
-    cbuf_putz(buf, name);
-    return cbuf_getz(buf);
-}
-
-
-// Write 'size' bytes to a file at 'path'
-static void write_file(const char* path, const void* data, size_t size)
-{
-    FILE* fp = fopen(path, "wb");
-    TEST(fp != NULL);
-    TEST(fwrite(data, 1, size, fp) == size);
-    fclose(fp);
-}
-
-
-// Load the file at 'path' with load_basic(), and test that it gives 'expect'
-static bool loads_as(const char* path, const char* expect)
-{
-    file_spec spec;
-    TEST(fspec_parse(&spec, range_z(path)) == fspec_ok);
-    TEST(spec.kind == fname_native);
-    char_buffer buf;
-    cbuf_init(&buf, 0);
-    const char* found = NULL;
-    bool ok = load_basic(&buf, &spec, range_n("", 0), &found)
-           && equals_zz(found, path)
-           && equals_zz(cbuf_getz(&buf), expect);
-    cbuf_free(&buf);
-    return ok;
-}
-
-
-// Loading programs
-static void test_load(void)
-{
-    char_buffer prg;
-    char_buffer bas;
-    const char* prg_path = test_file(&prg, "petscii.prg");
-    const char* bas_path = test_file(&bas, "petscii.bas");
-
-    // Saved on a Commodore 64
-    write_file(prg_path, program, sizeof(program));
-    TEST(loads_as(prg_path, program_text));
-
-    // Text, taken as it is
-    write_file(bas_path, "10 PRINT 1\r\n", 12);
-    TEST(loads_as(bas_path, "10 PRINT 1\r\n"));
-    write_file(bas_path, "", 0);
-    TEST(loads_as(bas_path, ""));
-    remove(bas_path);
-
-    // Not found
-    file_spec spec;
-    fspec_parse(&spec, range_z(bas_path));
-    char_buffer buf;
-    cbuf_init(&buf, 0);
-    TEST(!load_basic(&buf, &spec, range_n("", 0), NULL));
-    cbuf_free(&buf);
-
-    remove(prg_path);
-    cbuf_free(&bas);
-    cbuf_free(&prg);
-}
-
-
-// Errors
+// Errors in programs saved on a Commodore 64
 static void test_errors(void)
 {
-    ostream stream;
-    ostream* saved = common.msg.out;
     cbuf_init(&written, 0);
-    cbuf_ostream(&stream, &written);
-    common.msg.out = &stream;
+    msg_capture(&written);
+    jmp_buf here;
+    jmp_buf* outer = common.on_error;
+    common.on_error = &here;
     common.interactive = true;
 
     // Cut off in a line, and in a line number
     TEST(decrunch_fails(10));
     cbuf_clear(&written);
     TEST(decrunch_fails(5));
-    cbuf_clear(&written);
-
-    // A .prg file that was not saved on a Commodore 64
-    static char_buffer path;
-    test_file(&path, "petscii-text.prg");
-    write_file(cbuf_getz(&path), "10 PRINT 1\n", 11);
-    static file_spec spec;
-    fspec_parse(&spec, range_z(cbuf_getz(&path)));
-    static char_buffer buf;
-    cbuf_init(&buf, 0);
-    if (setjmp(common.on_error) == 0) {
-        load_basic(&buf, &spec, range_n("", 0), NULL);
-        TEST(false);    // Not reached
-    }
-    TEST(cbuf_len(&written) > 0);
-    remove(cbuf_getz(&path));
-    cbuf_free(&buf);
-    cbuf_free(&path);
 
     common.interactive = false;
-    common.msg.out = saved;
+    common.on_error = outer;
+    msg_release();
     cbuf_free(&written);
 }
 
@@ -329,6 +235,5 @@ void test_petscii(void)
     test_parse();
     test_unicode();
     test_decrunch();
-    test_load();
     test_errors();
 }

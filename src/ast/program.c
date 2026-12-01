@@ -106,7 +106,7 @@ void ast_program_append(ast_line* line)
     size_t size = program->lines.size;
     line_number last = size > 0 ? program->lines.array[size - 1]->lineno : 0;
     if (line->lineno == NO_LINE_NUMBER) {
-        msg_begin(m_error, NULL);
+        msg_begin(msg_class_error, NULL);
         msg_source(line->source, 0);
         msg_print("Line number missing in $Z", file ? file : "the program");
         if (size > 0) {
@@ -118,7 +118,7 @@ void ast_program_append(ast_line* line)
     }
     if (size > 0 && line->lineno <= last) {
         location loc = { file, line->lineno };
-        msg_begin(m_error, &loc);
+        msg_begin(msg_class_error, &loc);
         msg_source(line->source, 0);
         if (line->lineno == last) {
             msg_print("Line $L appears twice", last);

@@ -15,7 +15,6 @@
 
 // Messages are written here during the tests
 static char_buffer written;
-static ostream written_stream;
 
 
 // The line being built, and where ast.region and ast.line were before
@@ -185,15 +184,13 @@ static void test_collect_data(void)
 // Tests of analysis.c
 void test_analysis(void)
 {
-    ostream* saved = common.msg.out;
     cbuf_init(&written, 0);
-    cbuf_ostream(&written_stream, &written);
-    common.msg.out = &written_stream;
+    msg_capture(&written);
 
     test_resolve_lines();
     test_resolve_again();
     test_collect_data();
 
-    common.msg.out = saved;
+    msg_release();
     cbuf_free(&written);
 }

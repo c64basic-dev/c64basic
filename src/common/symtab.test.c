@@ -126,7 +126,7 @@ static void test_enumerate(void)
     ustring nul_key = ustr_get_n("A\0", 2);
     symtab_insert(&tab, nul_key, &nul_value);
 
-    symtab_slot* all = symtab_enumerate(&tab);
+    symtab_entry* all = symtab_enumerate(&tab);
     TEST(all != NULL);
     TEST(symtab_count(&tab) == COUNT + 1);
     TEST(all[0].key == ustr_get_z("A"));
@@ -161,13 +161,108 @@ static void test_enumerate_many(void)
         snprintf(name, sizeof(name), "E%04d", i);
         symtab_insert(&tab, ustr_get_z(name), &values[i]);
     }
-    symtab_slot* all = symtab_enumerate(&tab);
+    symtab_entry* all = symtab_enumerate(&tab);
     for (int i = 0; i < COUNT; ++i) {
         snprintf(name, sizeof(name), "E%04d", i);
         TEST(all[i].key == ustr_get_z(name));
         TEST(all[i].value == &values[i]);
     }
     xfree(all);
+    symtab_free(&tab);
+}
+
+
+// Find or insert: one call either finds the value or adds the key
+static void test_find_or_insert(void)
+{
+    int a, b;
+    symtab tab;
+    symtab_init(&tab);
+
+    ustring ka = ustr_get_z("FN_A");
+    void** slot = symtab_find_or_insert(&tab, ka);
+    TEST(slot != NULL);
+    TEST(*slot == NULL);
+    TEST(symtab_count(&tab) == 1);
+    *slot = &a;
+    TEST(symtab_find(&tab, ka) == &a);
+
+    // Found the second time, and not added again
+    slot = symtab_find_or_insert(&tab, ka);
+    TEST(*slot == &a);
+    TEST(symtab_count(&tab) == 1);
+
+    // Mixed with symtab_insert(), and through growth of the table
+    ustring kb = ustr_get_z("FN_B");
+    symtab_insert(&tab, kb, &b);
+    TEST(*symtab_find_or_insert(&tab, kb) == &b);
+    char name[32];
+    for (int i = 0; i < 100; ++i) {
+        snprintf(name, sizeof(name), "X%d", i);
+        slot = symtab_find_or_insert(&tab, ustr_get_z(name));
+        TEST(*slot == NULL);
+        *slot = &a;
+    }
+    TEST(symtab_count(&tab) == 102);
+    TEST(*symtab_find_or_insert(&tab, ka) == &a);
+    TEST(*symtab_find_or_insert(&tab, kb) == &b);
+    TEST(symtab_count(&tab) == 102);
+
+    symtab_free(&tab);
+}
+
+
+// Find a new ustring whose hash puts it in slot 'slot' of a table with
+// 'capacity' slots; 'n' makes the names distinct
+static ustring key_for_slot(size_t slot, size_t capacity, int* n)
+{
+    char name[32];
+    for (;;) {
+        snprintf(name, sizeof(name), "W%d", (*n)++);
+        if ((ustr_hash(range_z(name)) & (capacity - 1)) == slot) {
+            return ustr_get_z(name);
+        }
+    }
+}
+
+
+// A chain that starts in the last slot wraps around to the first slots
+static void test_wrap_around(void)
+{
+    int v1, v2, v3;
+    int n = 0;
+    symtab tab;
+    symtab_init(&tab);
+
+    // The first symbol makes the table; it must not take the slots we test
+    ustring first = key_for_slot(7, 16, &n);
+    symtab_insert(&tab, first, &v1);
+    size_t capacity = tab.capacity;
+    TEST(capacity == 16);
+
+    ustring last1 = key_for_slot(capacity - 1, capacity, &n);
+    ustring last2 = key_for_slot(capacity - 1, capacity, &n);
+    ustring zero  = key_for_slot(0, capacity, &n);
+    symtab_insert(&tab, last1, &v1);
+    symtab_insert(&tab, last2, &v2);
+    symtab_insert(&tab, zero, &v3);
+    TEST(tab.capacity == capacity);
+
+    // last2 wrapped around to slot 0, which pushed zero on to slot 1
+    TEST(tab.slots[capacity - 1].key == last1);
+    TEST(tab.slots[0].key == last2);
+    TEST(tab.slots[1].key == zero);
+
+    TEST(symtab_find(&tab, last1) == &v1);
+    TEST(symtab_find(&tab, last2) == &v2);
+    TEST(symtab_find(&tab, zero) == &v3);
+    TEST(*symtab_find_or_insert(&tab, zero) == &v3);
+    TEST(symtab_count(&tab) == 4);
+
+    // A key that hashes to the last slot, but is not there, is not found
+    // after the search has wrapped around
+    TEST(symtab_find(&tab, key_for_slot(capacity - 1, capacity, &n)) == NULL);
+
     symtab_free(&tab);
 }
 
@@ -180,4 +275,6 @@ void test_symtab(void)
     test_many();
     test_enumerate();
     test_enumerate_many();
+    test_find_or_insert();
+    test_wrap_around();
 }

@@ -18,6 +18,7 @@
 #include "common/io.h"
 #include "common/message.h"
 #include "common/petscii.h"
+#include "common/program.h"
 #include "common/symtab.h"
 #include "common/ustring.h"
 // IWYU pragma: end_exports

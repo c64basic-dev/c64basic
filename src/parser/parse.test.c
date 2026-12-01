@@ -19,7 +19,6 @@
 
 // Messages are written here while the tests run
 static char_buffer written;
-static ostream written_stream;
 
 
 // Line kept by parsed_expr() until the next call or the end of the tests
@@ -74,15 +73,20 @@ static bool parse_fails(const char* line, const char* expected)
     saved_region = ast.region;
     saved_line = ast.line;
     cbuf_clear(&written);
+    jmp_buf here;
+    jmp_buf* outer = common.on_error;
+    common.on_error = &here;
     common.interactive = true;
-    if (setjmp(common.on_error) == 0) {
+    if (setjmp(here) == 0) {
         ast_free_line(parse_line(line, NULL));
         common.interactive = false;
+        common.on_error = outer;
         fprintf(stderr, "line:     \"%s\"\n", line);
         fprintf(stderr, "expected: an error\n");
         return false;
     }
     common.interactive = false;
+    common.on_error = outer;
     ast.region = saved_region;
     ast.line = saved_line;
     return report(line, expected, cbuf_getz(&written));
@@ -889,14 +893,19 @@ static bool parse_lines_fails(const char* text, const char* expect)
     saved_line = ast.line;
     ast.current = ast_new_program(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
     cbuf_clear(&written);
+    jmp_buf here;
+    jmp_buf* outer = common.on_error;
+    common.on_error = &here;
     common.interactive = true;
-    if (setjmp(common.on_error) == 0) {
+    if (setjmp(here) == 0) {
         parse_lines(text, NULL);
         common.interactive = false;
+        common.on_error = outer;
         ast_free_program(ast.current);
         return false;
     }
     common.interactive = false;
+    common.on_error = outer;
     ast.region = saved_region;
     ast.line = saved_line;
     ast_free_program(ast.current);
@@ -1062,18 +1071,27 @@ static void test_parse_program_error(void)
     saved_region = ast.region;
     saved_line = ast.line;
     cbuf_clear(&written);
+    jmp_buf here;
+    jmp_buf* outer = common.on_error;
+    common.on_error = &here;
     common.interactive = true;
-    if (setjmp(common.on_error) == 0) {
+    if (setjmp(here) == 0) {
         parse_program(&spec, range_z(TEST_DIR), NULL);
         TEST(false);    // Not reached
     }
     common.interactive = false;
+    common.on_error = outer;
     ast.region = saved_region;
     ast.line = saved_line;
     TEST(report("ORDER",
         "^\n"
         TEST_DIR "order.bas:10: error: Line 10 comes after line 20; line numbers must increase\n",
         cbuf_getz(&written)));
+
+    // The program parsed so far is in ast.current, where the handler frees it
+    TEST(ast.current != NULL);
+    TEST(equals_zz(ast.current->name->text.str, "ORDER"));
+    TEST(ast.current->lines.size == 1);
     ast_free_program(ast.current);
     ast.current = NULL;
 
@@ -1084,10 +1102,8 @@ static void test_parse_program_error(void)
 
 void test_parse(void)
 {
-    ostream* saved = common.msg.out;
     cbuf_init(&written, 0);
-    cbuf_ostream(&written_stream, &written);
-    common.msg.out = &written_stream;
+    msg_capture(&written);
 
     test_lines();
     test_simple_statements();
@@ -1116,6 +1132,6 @@ void test_parse(void)
 
     ast_free_line(kept_line);
     kept_line = NULL;
-    common.msg.out = saved;
+    msg_release();
     cbuf_free(&written);
 }

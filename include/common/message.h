@@ -7,6 +7,7 @@
 #endif
 
 #include "cbuffer.h"
+#include "init.h"
 #include <runtime.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -19,43 +20,35 @@
 // common.interactive is set, the source line is already on the screen, so
 // only '^' is written under it, and after an error it goes on with longjmp()
 // to common.on_error. Otherwise the source line is written too, and an error
-// ends the program
+// ends the program.
+//
+// Catching errors: common.on_error points to the jmp_buf of the innermost
+// handler, or is NULL. A handler saves the one outside it and puts it back
+// on both paths, after the if/else, so it is not forgotten on one of them:
+//
+//     jmp_buf* outer = common.on_error;
+//     jmp_buf here;
+//     common.on_error = &here;
+//     if (setjmp(here) == 0) {
+//         ...     // Code that may report an error
+//     } else {
+//         ...     // An error was reported
+//     }
+//     common.on_error = outer;
+//
+// To pass an error on, put 'outer' back and longjmp() to it. Rules:
+// - No return out of the code that may report an error, as that skips
+//   putting 'outer' back.
+// - A local variable changed after setjmp() and used after an error must be
+//   volatile; its value is indeterminate otherwise.
+// - longjmp() leaves the functions in between without cleaning up. Whatever
+//   they allocate must be reachable from the handler, so it can release or
+//   reuse it: a buffer in the module's globals, or a region the handler
+//   frees.
+//   Anything else is leaked. Files opened with io_open() are closed by the
+//   io functions before an error is reported
 
 
-// Class of a message, least severe first
-typedef enum {
-    m_info,
-    m_warning,
-    m_error,
-} msg_class;
-
-
-// How warnings are reported
-typedef enum {
-    msg_warnings_show,
-    msg_warnings_hide,
-    msg_warnings_as_errors,
-} msg_warning_mode;
-
-
-// Globals used by message.c
-typedef struct {
-    ostream*         out;           // Where messages are written
-    msg_warning_mode warning_mode;
-    size_t           counts[m_error + 1];
-
-    // The message being built
-    bool             building;      // Between msg_begin() and msg_report()
-    bool             hidden;        // Not to be reported
-    msg_class        cls;
-    bool             has_loc;
-    location         loc;
-    bool             has_source;
-    char_buffer      source;        // Copy of the source line
-    size_t           column;        // Offset in 'source'
-    char_buffer      text;
-    ostream          stream;        // Writes to 'text'
-} msg_data;
 
 
 // Building and reporting a message; 'loc' may be NULL
@@ -65,6 +58,12 @@ void msg_vprint(const char* format, va_list va);
 void msg_source(const char* source, size_t column);   // Copies the line
 ostream* msg_stream(void);
 void msg_report(void);
+
+
+// Write messages to the end of 'buf' instead of common.msg.out until
+// msg_release(), mainly for tests. Calls cannot be nested
+void msg_capture(char_buffer* buf);
+void msg_release(void);
 
 
 // Report a whole message in one call, without source line, and without or

@@ -14,7 +14,6 @@
 
 // Messages are written here during the tests
 static char_buffer written;
-static ostream written_stream;
 
 
 // A self-contained line with a line number and 'statements' statements of
@@ -101,13 +100,18 @@ static void test_modify(void)
 static bool append_fails(ast_line* line, const char* expect)
 {
     cbuf_clear(&written);
+    jmp_buf here;
+    jmp_buf* outer = common.on_error;
+    common.on_error = &here;
     common.interactive = true;
-    if (setjmp(common.on_error) == 0) {
+    if (setjmp(here) == 0) {
         ast_program_append(line);
         common.interactive = false;
+        common.on_error = outer;
         return false;
     }
     common.interactive = false;
+    common.on_error = outer;
     return equals_zz(cbuf_getz(&written), expect);
 }
 
@@ -146,14 +150,12 @@ static void test_append(void)
 // Tests of program.c
 void test_program(void)
 {
-    ostream* saved = common.msg.out;
     cbuf_init(&written, 0);
-    cbuf_ostream(&written_stream, &written);
-    common.msg.out = &written_stream;
+    msg_capture(&written);
 
     test_modify();
     test_append();
 
-    common.msg.out = saved;
+    msg_release();
     cbuf_free(&written);
 }

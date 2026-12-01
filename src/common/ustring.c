@@ -1,3 +1,4 @@
+#include <common/init.h>
 #include <common/ustring.h>
 #include <runtime.h>
 #include <stdbool.h>
@@ -8,17 +9,6 @@
 
 // Number of slots in the table when the first string is added
 #define INITIAL_CAPACITY 256
-
-
-// Hash table of all unique strings: open addressing with linear probing.
-// 'capacity' is a power of two and the table is kept at most 3/4 full.
-// The table itself is allocated with xcalloc(), since it is replaced when it
-// grows; the strings are allocated from runtime.permanent
-static struct {
-    ustring* slots;
-    size_t   capacity;
-    size_t   count;
-} pool;
 
 
 // FNV-1a, folded to the width of size_t
@@ -48,25 +38,25 @@ static bool same(ustring s, char_range str, size_t hash)
 // Put 's' in the first free slot of its chain; it must not be there already
 static void insert(ustring s)
 {
-    size_t mask = pool.capacity - 1;
+    size_t mask = common.ustr.capacity - 1;
     size_t i = s->hash & mask;
-    while (pool.slots[i]) {
+    while (common.ustr.slots[i]) {
         i = (i + 1) & mask;
     }
-    pool.slots[i] = s;
+    common.ustr.slots[i] = s;
 }
 
 
 // Make room for one more string
 static void grow_if_full(void)
 {
-    if ((pool.count + 1) * 4 <= pool.capacity * 3) {
+    if ((common.ustr.count + 1) * 4 <= common.ustr.capacity * 3) {
         return;
     }
-    ustring* old_slots    = pool.slots;
-    size_t   old_capacity = pool.capacity;
-    pool.capacity = old_capacity ? alloc_mul(old_capacity, 2) : INITIAL_CAPACITY;
-    pool.slots    = xcalloc_array(ustring, pool.capacity);
+    ustring* old_slots    = common.ustr.slots;
+    size_t   old_capacity = common.ustr.capacity;
+    common.ustr.capacity = old_capacity ? alloc_mul(old_capacity, 2) : INITIAL_CAPACITY;
+    common.ustr.slots    = xcalloc_array(ustring, common.ustr.capacity);
     for (size_t i = 0; i < old_capacity; ++i) {
         if (old_slots[i]) {
             insert(old_slots[i]);
@@ -98,18 +88,18 @@ static ustring create(char_range str, size_t hash)
 ustring ustr_get_r(char_range str)
 {
     size_t hash = ustr_hash(str);
-    if (pool.capacity) {
-        size_t mask = pool.capacity - 1;
-        for (size_t i = hash & mask; pool.slots[i]; i = (i + 1) & mask) {
-            if (same(pool.slots[i], str, hash)) {
-                return pool.slots[i];
+    if (common.ustr.capacity) {
+        size_t mask = common.ustr.capacity - 1;
+        for (size_t i = hash & mask; common.ustr.slots[i]; i = (i + 1) & mask) {
+            if (same(common.ustr.slots[i], str, hash)) {
+                return common.ustr.slots[i];
             }
         }
     }
     grow_if_full();
     ustring s = create(str, hash);
     insert(s);
-    ++pool.count;
+    ++common.ustr.count;
     return s;
 }
 

@@ -1,6 +1,7 @@
 #include <common/cbuffer.h>
 #include <common/init.h>
 #include <common/io.h>
+#include <common/message.h>
 #include <runtime.h> // IWYU pragma: keep (FSYS_MICROSOFT is only tested by #ifdef)
 #include <testing.h>
 #include <setjmp.h>
@@ -165,17 +166,17 @@ static char_buffer written;
 // error goes on at common.on_error
 static void test_errors(const char* path, const char* missing)
 {
-    ostream stream;
-    ostream* saved = common.msg.out;
     cbuf_init(&written, 0);
-    cbuf_ostream(&stream, &written);
-    common.msg.out = &stream;
+    msg_capture(&written);
+    jmp_buf here;
+    jmp_buf* outer = common.on_error;
+    common.on_error = &here;
     common.interactive = true;
 
     // A file that does not exist, without io_missing_ok. 'file' is static,
     // as a local changed after setjmp() is indeterminate after longjmp()
     static io_file file;
-    if (setjmp(common.on_error) == 0) {
+    if (setjmp(here) == 0) {
         io_open(&file, missing, io_read_bin);
         TEST(false);    // Not reached
     }
@@ -187,7 +188,7 @@ static void test_errors(const char* path, const char* missing)
     // Reading past the end with io_read_exact()
     char got[8];
     io_open(&file, path, io_read_bin);
-    if (setjmp(common.on_error) == 0) {
+    if (setjmp(here) == 0) {
         io_read_exact(&file, got, sizeof(got));
         TEST(false);    // Not reached
     }
@@ -197,7 +198,8 @@ static void test_errors(const char* path, const char* missing)
     io_close(&file);    // Harmless after an error
 
     common.interactive = false;
-    common.msg.out = saved;
+    common.on_error = outer;
+    msg_release();
     cbuf_free(&written);
 }
 

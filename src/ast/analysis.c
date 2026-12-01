@@ -52,7 +52,7 @@ static void resolve_lineno(ast_expr* expr)
         ++target->analysis.references;
     } else {
         location loc = { program_file(), expr->line->lineno };
-        msg_begin(m_warning, &loc);
+        msg_begin(msg_class_warning, &loc);
         msg_source(expr->line->source, expr->source_pos);
         msg_print("Line $L does not exist", expr->u.lineno);
         msg_report();

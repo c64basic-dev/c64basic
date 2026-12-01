@@ -1,7 +1,5 @@
 #include <common/cbuffer.h>
-#include <common/filename.h>
 #include <common/init.h>
-#include <common/io.h>
 #include <common/message.h>
 #include <common/petscii.h>
 #include <runtime.h>
@@ -112,7 +110,7 @@ typedef struct {
 } control_entry;
 
 
-// Names from petcat (VICE), as written by decrunch(). CTRL-A and so on are
+// Names from petcat (VICE), as written by petscii_decrunch(). CTRL-A and so on are
 // handled separately
 static const control_entry names[] = {
     {   0, "NULL"   },
@@ -238,8 +236,8 @@ static const char* const ctrl_names[26] = {
 };
 
 
-// Name of a control code as written by decrunch(); NULL if it has none
-const char* control_name(unsigned char code)
+// Name of a control code as written by petscii_decrunch(); NULL if it has none
+const char* petscii_control_name(unsigned char code)
 {
     for (size_t i = 0; i < elements(names); ++i) {
         if (names[i].code == code) {
@@ -266,7 +264,7 @@ static unsigned char ctrl_code(char_range name)
 
 
 // Recognize a control code written in braces at 'text'
-size_t control_parse(codepoint* code, char_range text)
+size_t petscii_control_parse(codepoint* code, char_range text)
 {
     if (text.len < 2 || text.str[0] != '{') {
         return 0;
@@ -339,7 +337,7 @@ static void put_codepoint(char_buffer* buf, codepoint code)
 static void put_control(char_buffer* buf, unsigned char code)
 {
     cbuf_putc(buf, '{');
-    const char* name = control_name(code);
+    const char* name = petscii_control_name(code);
     if (name) {
         for (const char* pos = name; *pos; ++pos) {
             cbuf_putc(buf, common.petscii.lower_names ? to_lower(*pos) : *pos);
@@ -397,7 +395,7 @@ static void put_line(char_buffer* buf, const unsigned char* begin,
 
 
 // Is 'data' a program saved on a Commodore 64, starting at $0801?
-bool is_crunched(const char* data, size_t size)
+bool petscii_is_crunched(const char* data, size_t size)
 {
     return size >= 2
         && (unsigned char)data[0] == (BASIC_START & 0xFF)
@@ -417,7 +415,7 @@ static uint16_t get_word(const unsigned char* pos)
 // the next line, a line number and the text up to a '\0'. The links are not
 // used, as they are recomputed when a program is loaded on a Commodore 64,
 // except that a link of 0 ends the program. A missing end is accepted
-void decrunch(char_buffer* buf, const char* data, size_t size,
+void petscii_decrunch(char_buffer* buf, const char* data, size_t size,
               const char* path)
 {
     const unsigned char* pos = (const unsigned char*)data + 2;
@@ -440,50 +438,4 @@ void decrunch(char_buffer* buf, const char* data, size_t size,
         cbuf_putc(buf, '\n');
         pos = eol + 1;
     }
-}
-
-
-//=============================================================================
-//  Loading
-//=============================================================================
-
-// Read a BASIC program into 'buf'
-bool load_basic(char_buffer* buf, const file_spec* spec, char_range dir,
-                const char** path)
-{
-    io_file file;
-    if (!open_program(&file, spec, dir)) {
-        return false;
-    }
-    if (path) {
-        *path = file.path;
-    }
-
-    // All of it is read before anything is done with it, so the file is
-    // closed if that gives an error
-    io_seek_end(&file);
-    size_t size = io_tell(&file);
-    io_seek_begin(&file);
-    // A global buffer is used, so it is not lost when an error goes on at
-    // common.on_error while it is in use
-    char_buffer* contents = &common.basic_file;
-    cbuf_clear(contents);
-    if (size) {
-        io_read_exact(&file, cbuf_resize(contents, size), size);
-    }
-    io_close(&file);
-
-    const char* data = cbuf_getz(contents);
-    if (is_crunched(data, size)) {
-        decrunch(buf, data, size, file.path);
-    } else {
-        path_parts parts;
-        path_split(&parts, file.path);
-        if (iequals_rz(path_extension(&parts), ".prg")) {
-            msg_error("\"$Z\" is not a BASIC program saved on a Commodore 64",
-                      file.path);
-        }
-        cbuf_putn(buf, data, size);
-    }
-    return true;
 }

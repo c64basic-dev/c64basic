@@ -44,8 +44,8 @@ void* symtab_find(const symtab* tab, ustring key)
 }
 
 
-// Put 'key' in the first free slot of its chain
-static void put(symtab* tab, ustring key, void* value)
+// Put 'key' in the first free slot of its chain, and return that slot
+static symtab_entry* put(symtab* tab, ustring key, void* value)
 {
     size_t mask = tab->capacity - 1;
     size_t i = key->hash & mask;
@@ -55,6 +55,7 @@ static void put(symtab* tab, ustring key, void* value)
     }
     tab->slots[i].key   = key;
     tab->slots[i].value = value;
+    return &tab->slots[i];
 }
 
 
@@ -64,10 +65,10 @@ static void grow_if_full(symtab* tab)
     if ((tab->count + 1) * 4 <= tab->capacity * 3) {
         return;
     }
-    symtab_slot* old_slots    = tab->slots;
+    symtab_entry* old_slots    = tab->slots;
     size_t       old_capacity = tab->capacity;
     tab->capacity = old_capacity ? alloc_mul(old_capacity, 2) : INITIAL_CAPACITY;
-    tab->slots    = xcalloc_array(symtab_slot, tab->capacity);
+    tab->slots    = xcalloc_array(symtab_entry, tab->capacity);
     for (size_t i = 0; i < old_capacity; ++i) {
         if (old_slots[i].key) {
             put(tab, old_slots[i].key, old_slots[i].value);
@@ -88,11 +89,28 @@ void symtab_insert(symtab* tab, ustring key, void* value)
 }
 
 
+void** symtab_find_or_insert(symtab* tab, ustring key)
+{
+    assert(key);
+    if (tab->capacity) {
+        size_t mask = tab->capacity - 1;
+        for (size_t i = key->hash & mask; tab->slots[i].key; i = (i + 1) & mask) {
+            if (tab->slots[i].key == key) {
+                return &tab->slots[i].value;
+            }
+        }
+    }
+    grow_if_full(tab);
+    ++tab->count;
+    return &put(tab, key, NULL)->value;
+}
+
+
 // Order of two slots for qsort(), by the text of their keys
 static int compare_slots(const void* p1, const void* p2)
 {
-    char_range t1 = ((const symtab_slot*)p1)->key->text;
-    char_range t2 = ((const symtab_slot*)p2)->key->text;
+    char_range t1 = ((const symtab_entry*)p1)->key->text;
+    char_range t2 = ((const symtab_entry*)p2)->key->text;
     size_t len = t1.len < t2.len ? t1.len : t2.len;
     int cmp = len ? memcmp(t1.str, t2.str, len) : 0;
     if (cmp == 0 && t1.len != t2.len) {
@@ -102,12 +120,12 @@ static int compare_slots(const void* p1, const void* p2)
 }
 
 
-symtab_slot* symtab_enumerate(const symtab* tab)
+symtab_entry* symtab_enumerate(const symtab* tab)
 {
     if (tab->count == 0) {
         return NULL;
     }
-    symtab_slot* all = xmalloc_array(symtab_slot, tab->count);
+    symtab_entry* all = xmalloc_array(symtab_entry, tab->count);
     size_t n = 0;
     for (size_t i = 0; i < tab->capacity; ++i) {
         if (tab->slots[i].key) {
@@ -115,6 +133,6 @@ symtab_slot* symtab_enumerate(const symtab* tab)
         }
     }
     assert(n == tab->count);
-    qsort(all, n, sizeof(symtab_slot), compare_slots);
+    qsort(all, n, sizeof(symtab_entry), compare_slots);
     return all;
 }

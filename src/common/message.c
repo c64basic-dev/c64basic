@@ -14,9 +14,9 @@
 static const char* class_name(msg_class cls)
 {
     switch (cls) {
-        case m_info   : return "info";
-        case m_warning: return "warning";
-        case m_error  : return "error";
+        case msg_class_info   : return "info";
+        case msg_class_warning: return "warning";
+        case msg_class_error  : return "error";
         default         : return "(bad)";
     }
 }
@@ -43,11 +43,11 @@ void msg_begin(msg_class cls, const location* loc)
     msg_data* msg = &common.msg;
     assert(!msg->building);
     msg->hidden = false;
-    if (cls == m_warning) {
+    if (cls == msg_class_warning) {
         switch (msg->warning_mode) {
             case msg_warnings_show     : break;
             case msg_warnings_hide     : msg->hidden = true; break;
-            case msg_warnings_as_errors: cls = m_error; break;
+            case msg_warnings_as_errors: cls = msg_class_error; break;
             default                    : assert(false); break;
         }
     }
@@ -135,12 +135,36 @@ void msg_report(void)
     oputr(out, cbuf_getr(&msg->text));
     oputc(out, '\n');
 
-    if (msg->cls == m_error) {
+    if (msg->cls == msg_class_error) {
         if (common.interactive) {
-            longjmp(common.on_error, 1);
+            assert(common.on_error != NULL);
+            if (common.on_error) {
+                longjmp(*common.on_error, 1);
+            }
         }
         die();
     }
+}
+
+
+// Write messages to 'buf' instead of the current output
+void msg_capture(char_buffer* buf)
+{
+    msg_data* msg = &common.msg;
+    assert(msg->saved_out == NULL);
+    cbuf_ostream(&msg->capture, buf);
+    msg->saved_out = msg->out;
+    msg->out = &msg->capture;
+}
+
+
+// Write messages to the output used before msg_capture() again
+void msg_release(void)
+{
+    msg_data* msg = &common.msg;
+    assert(msg->saved_out != NULL);
+    msg->out = msg->saved_out;
+    msg->saved_out = NULL;
 }
 
 
@@ -166,7 +190,7 @@ void msg_info(const char* format, ...)
 {
     va_list va;
     va_start(va, format);
-    report_va(m_info, NULL, format, va);
+    report_va(msg_class_info, NULL, format, va);
     va_end(va);
 }
 
@@ -176,7 +200,7 @@ void msg_warning(const char* format, ...)
 {
     va_list va;
     va_start(va, format);
-    report_va(m_warning, NULL, format, va);
+    report_va(msg_class_warning, NULL, format, va);
     va_end(va);
 }
 
@@ -186,7 +210,7 @@ void msg_error(const char* format, ...)
 {
     va_list va;
     va_start(va, format);
-    report_va(m_error, NULL, format, va);
+    report_va(msg_class_error, NULL, format, va);
     va_end(va);
     die();
 }
@@ -197,7 +221,7 @@ void msg_info_at(location loc, const char* format, ...)
 {
     va_list va;
     va_start(va, format);
-    report_va(m_info, &loc, format, va);
+    report_va(msg_class_info, &loc, format, va);
     va_end(va);
 }
 
@@ -207,7 +231,7 @@ void msg_warning_at(location loc, const char* format, ...)
 {
     va_list va;
     va_start(va, format);
-    report_va(m_warning, &loc, format, va);
+    report_va(msg_class_warning, &loc, format, va);
     va_end(va);
 }
 
@@ -217,7 +241,7 @@ void msg_error_at(location loc, const char* format, ...)
 {
     va_list va;
     va_start(va, format);
-    report_va(m_error, &loc, format, va);
+    report_va(msg_class_error, &loc, format, va);
     va_end(va);
     die();
 }

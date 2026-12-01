@@ -396,7 +396,7 @@ void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysi
     if (complex->primary) {
         ast_dump_program(out, complex->primary, analysis);
     }
-    symtab_slot* slots = symtab_enumerate(&complex->programs);
+    symtab_entry* slots = symtab_enumerate(&complex->programs);
     for (size_t i = 0; i < symtab_count(&complex->programs); ++i) {
         const ast_program* program = (const ast_program*)slots[i].value;
         if (program != complex->primary) {
@@ -654,7 +654,7 @@ void ast_dump_complex_tree(char_buffer* out, const ast_complex* complex, bool an
     if (complex->primary) {
         tree_program(&t, complex->primary);
     }
-    symtab_slot* slots = symtab_enumerate(&complex->programs);
+    symtab_entry* slots = symtab_enumerate(&complex->programs);
     for (size_t i = 0; i < symtab_count(&complex->programs); ++i) {
         const ast_program* program = (const ast_program*)slots[i].value;
         if (program != complex->primary) {

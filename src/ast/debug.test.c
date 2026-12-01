@@ -118,19 +118,16 @@ static void test_dump_program(void)
     TEST(equals_zz(cbuf_getz(&out),
         "PROGRAM FIRST from first.bas\n10 GOTO(#20)\n20 GOTO(#30)\n"));
 
-    ostream stream;
     char_buffer written;
     cbuf_init(&written, 0);
-    cbuf_ostream(&stream, &written);
-    ostream* saved = common.msg.out;
-    common.msg.out = &stream;
+    msg_capture(&written);
     ast.current = first;
     resolve_lines();
     collect_data();
     ast.current = second;
     resolve_lines();
     collect_data();
-    common.msg.out = saved;
+    msg_release();
     cbuf_free(&written);
 
     ast_complex complex;

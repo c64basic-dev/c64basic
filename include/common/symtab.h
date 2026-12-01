@@ -16,17 +16,17 @@
 // removed one by one; symtab_free() empties the whole table
 
 
-// Slot of the table, empty when 'key' is NULL
+// Entry of the table; as a slot in the table, it is empty when 'key' is NULL
 typedef struct {
     ustring key;
     void*   value;
-} symtab_slot;
+} symtab_entry;
 
 
 // The table: 'capacity' is 0 or a power of two, and the table is kept at most
 // 3/4 full
 typedef struct {
-    symtab_slot* slots;
+    symtab_entry* slots;
     size_t       capacity;
     size_t       count;
 } symtab;
@@ -47,10 +47,16 @@ void* symtab_find(const symtab* tab, ustring key);
 void symtab_insert(symtab* tab, ustring key, void* value);
 
 
+// Pointer to the value of 'key'. If 'key' was not in the table it is added,
+// and the value is NULL: the caller must then store a non-NULL value through
+// the pointer. The pointer is valid until the next call that adds to the table
+void** symtab_find_or_insert(symtab* tab, ustring key);
+
+
 // All symbols in a new array of symtab_count() elements, sorted by the text
 // of the key, byte by byte, with a shorter key before a longer one it begins.
 // The caller releases the array with xfree(). NULL if the table is empty
-symtab_slot* symtab_enumerate(const symtab* tab);
+symtab_entry* symtab_enumerate(const symtab* tab);
 
 
 // Number of symbols in the table
