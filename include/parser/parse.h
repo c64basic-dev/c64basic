@@ -7,7 +7,7 @@
 #endif
 
 
-#include "ast.h"
+#include <ast.h>
 #include <common.h>
 #include <runtime.h>
 #include <stddef.h>

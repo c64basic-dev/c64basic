@@ -6,6 +6,7 @@
     #error "Outside the runtime module, include <runtime.h>, not <runtime/...>"
 #endif
 
+#include "util.h"
 #include <stdint.h>
 
 
@@ -17,8 +18,8 @@ typedef struct {
 
 
 // Measure
-timers stats_now(void);
-timers stats_since(timers begin);
+RT_EXTERN timers stats_now(void);
+RT_EXTERN timers stats_since(timers begin);
 
 
 // Convert nanoseconds to milliseconds, keeping the fraction

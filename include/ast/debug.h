@@ -1,14 +1,14 @@
 #ifndef AST_DEBUG_H
 #define AST_DEBUG_H
 
-#include "types.h"
-#include <common.h>
-#include <stdbool.h>
-
 // Outside the ast module, <ast.h> is included instead of this header
 #if !defined(AST_MODULE) && !defined(AST_H)
     #error "Outside the ast module, include <ast.h>, not <ast/...>"
 #endif
+
+#include "types.h"
+#include <common.h>
+#include <stdbool.h>
 
 
 // Gets internal name

@@ -9,7 +9,6 @@
 
 
 // IWYU pragma: begin_exports
-#include "parser/ast.h"
 #include "parser/error.h"
 #include "parser/init.h"
 #include "parser/lex.h"

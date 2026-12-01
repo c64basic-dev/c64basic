@@ -6,6 +6,7 @@
     #error "Outside the runtime module, include <runtime.h>, not <runtime/...>"
 #endif
 
+#include "util.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -83,8 +84,8 @@ static inline char_range range_begin_end(const char* begin, const char* end)
 
 
 // Test for equality considering upper and lower case equal
-bool iequals_zz(const char* str1, const char* str2);
-bool iequals_rz(char_range str1, const char* str2);
+RT_EXTERN bool iequals_zz(const char* str1, const char* str2);
+RT_EXTERN bool iequals_rz(char_range str1, const char* str2);
 
 
 // Result of dec_to_uint() and friends
@@ -97,14 +98,14 @@ typedef enum {
 
 
 // Numeric conversions
-const char* uint8_to_hex(digit_buffer* buf, uint8_t num);
-const char* uint16_to_hex(digit_buffer* buf, uint16_t num);
-const char* uint32_to_hex(digit_buffer* buf, uint32_t num);
-const char* int_to_dec(digit_buffer* buf, int64_t num);
-const char* uint_to_dec(digit_buffer* buf, uint64_t num);
-const char* float_to_dec(digit_buffer* buf, double num);
+RT_EXTERN const char* uint8_to_hex(digit_buffer* buf, uint8_t num);
+RT_EXTERN const char* uint16_to_hex(digit_buffer* buf, uint16_t num);
+RT_EXTERN const char* uint32_to_hex(digit_buffer* buf, uint32_t num);
+RT_EXTERN const char* int_to_dec(digit_buffer* buf, int64_t num);
+RT_EXTERN const char* uint_to_dec(digit_buffer* buf, uint64_t num);
+RT_EXTERN const char* float_to_dec(digit_buffer* buf, double num);
 
-dec_to_result dec_to_uint64(uint64_t* value, char_range range);
+RT_EXTERN dec_to_result dec_to_uint64(uint64_t* value, char_range range);
 
 
 #endif // RUNTIME_CHARS_H

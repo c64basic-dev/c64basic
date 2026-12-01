@@ -2,11 +2,12 @@
 #include <runtime/cmdline.h>
 #include <runtime/fsys.h>
 #include <runtime/init.h>
+#include <runtime/util.h>
 #include <stddef.h>
 
 
 // Get name under which this program was called (including directory)
-char_range cmdline_ego(void)
+RT_STATIC char_range cmdline_ego(void)
 {
     if (runtime.cmdline.ego.len == 0) {
         if (runtime.cmdline.argc) {

@@ -25,10 +25,11 @@ int main(int argc, char* argv[])
     init_runtime(argc, argv);
     init_common();
     testing_add("cbuffer", test_cbuffer);
+    testing_add("char", test_char);
+    testing_add("chars", test_chars);
     testing_add("cmdline", test_cmdline);
     testing_add("filename", test_filename);
     testing_add("io", test_io);
-    testing_add("line", test_line);
     testing_add("message", test_message);
     testing_add("petscii", test_petscii);
     testing_add("symtab", test_symtab);

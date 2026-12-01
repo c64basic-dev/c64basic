@@ -1,6 +1,7 @@
 #include <runtime/char.h>
 #include <runtime/chars.h>
 #include <runtime/fsys.h>
+#include <runtime/util.h>
 #include <stdbool.h>
 #include <string.h>
 
@@ -46,28 +47,28 @@ static void split_filename(path_parts* parts, const char* path,
 
 
 // Get leading directory
-char_range path_directory(const path_parts* parts)
+RT_STATIC char_range path_directory(const path_parts* parts)
 {
     return range_begin_end(parts->dir, parts->base);
 }
 
 
 // Get filename with extension
-char_range path_filename(const path_parts* parts)
+RT_STATIC char_range path_filename(const path_parts* parts)
 {
     return range_begin_end(parts->base, parts->end);
 }
 
 
 // Get filename without extension
-char_range path_basename(const path_parts* parts)
+RT_STATIC char_range path_basename(const path_parts* parts)
 {
     return range_begin_end(parts->base, parts->ext);
 }
 
 
 // Get extension
-char_range path_extension(const path_parts* parts)
+RT_STATIC char_range path_extension(const path_parts* parts)
 {
     return range_begin_end(parts->ext, parts->end);
 }
@@ -192,7 +193,7 @@ static const char* ms_skip_root(const char* path)
 
 
 // Locate basename within 'path'
-const char* ms_filename_begin(const char* path)
+RT_STATIC const char* ms_filename_begin(const char* path)
 {
     path = ms_skip_root(path);
     const char* base = path;
@@ -210,7 +211,7 @@ const char* ms_filename_begin(const char* path)
 
 
 // Locate end of filename. 'begin' must be result of ms_filename_begin()
-const char* ms_filename_end(const char* begin)
+RT_STATIC const char* ms_filename_end(const char* begin)
 {
     const char* end = begin;
     while (ms_is_name(*end)) {
@@ -224,7 +225,7 @@ const char* ms_filename_end(const char* begin)
 
 
 // Split pathname into its components
-void ms_path_split(path_parts* parts, const char* path)
+RT_STATIC void ms_path_split(path_parts* parts, const char* path)
 {
     const char* base = ms_filename_begin(path);
     split_filename(parts, path, base, ms_filename_end(base));
@@ -232,7 +233,7 @@ void ms_path_split(path_parts* parts, const char* path)
 
 
 // Get name of program (pathname without ".exe")
-char_range ms_program_name(const char* path)
+RT_STATIC char_range ms_program_name(const char* path)
 {
     path_parts parts;
     ms_path_split(&parts, path);
@@ -248,7 +249,7 @@ char_range ms_program_name(const char* path)
 //=============================================================================
 
 // Locate basename within 'path'
-const char* posix_filename_begin(const char* path)
+RT_STATIC const char* posix_filename_begin(const char* path)
 {
     const char* sep = strrchr(path, '/');
     return sep ? sep + 1 : path;
@@ -256,14 +257,14 @@ const char* posix_filename_begin(const char* path)
 
 
 // Locate end of filename. 'begin' must be result of posix_filename_begin()
-const char* posix_filename_end(const char* begin)
+RT_STATIC const char* posix_filename_end(const char* begin)
 {
     return begin + strlen(begin);
 }
 
 
 // Split pathname into its components
-void posix_path_split(path_parts* parts, const char* path)
+RT_STATIC void posix_path_split(path_parts* parts, const char* path)
 {
     const char* base = posix_filename_begin(path);
     split_filename(parts, path, base, posix_filename_end(base));
@@ -271,7 +272,7 @@ void posix_path_split(path_parts* parts, const char* path)
 
 
 // Get name of program (same as 'path')
-char_range posix_program_name(const char* path)
+RT_STATIC char_range posix_program_name(const char* path)
 {
     return range_z(path);
 }

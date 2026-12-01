@@ -13,6 +13,7 @@
 #include "pool.h"
 #include "region.h"
 #include "stats.h"
+#include "util.h"
 
 
 // Control structure for command line handling
@@ -37,11 +38,11 @@ typedef struct {
 
 
 // ... and here they are
-extern runtime_globals runtime;
+RT_EXTERN runtime_globals runtime;
 
 
 // Initialize module
-void init_runtime(int argc, char* argv[]);
+RT_EXTERN void init_runtime(int argc, char* argv[]);
 
 
 #endif // RUNTIME_INIT_H

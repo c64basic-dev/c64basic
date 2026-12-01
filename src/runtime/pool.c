@@ -7,7 +7,7 @@
 
 
 // Initialize pool with empty free lists
-void pool_init(mem_pool* pool, mem_region* region)
+RT_STATIC void pool_init(mem_pool* pool, mem_region* region)
 {
     assert(POOL_MIN_SIZE % REGION_ALIGNMENT == 0);
     assert(POOL_MIN_SIZE >= sizeof(pool_free_block));
@@ -21,7 +21,7 @@ void pool_init(mem_pool* pool, mem_region* region)
 
 // See pool_alloc() in pool.h: called when 'size' is 0, the free list is
 // empty, or 'size' is above POOL_MAX_SIZE
-void* pool_alloc_long(mem_pool* pool, size_t size)
+RT_STATIC void* pool_alloc_long(mem_pool* pool, size_t size)
 {
     if (size == 0) {
         return NULL;
@@ -35,7 +35,7 @@ void* pool_alloc_long(mem_pool* pool, size_t size)
 
 
 // See pool_free() in pool.h: called for NULL and above POOL_MAX_SIZE
-void pool_free_long(mem_pool* pool, size_t size, void* ptr)
+RT_STATIC void pool_free_long(mem_pool* pool, size_t size, void* ptr)
 {
     unused(pool);
     unused(size);

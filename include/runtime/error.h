@@ -10,8 +10,8 @@
 
 
 // Terminate!
-NORETURN void die(void);
-NORETURN void panic(const char* format, ...);
+NORETURN RT_EXTERN void die(void);
+NORETURN RT_EXTERN void panic(const char* format, ...);
 
 
 #endif // RUNTIME_ERROR_H

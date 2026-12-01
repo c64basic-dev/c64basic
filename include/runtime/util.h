@@ -20,6 +20,18 @@
 #endif
 
 
+// Linkage of the functions and variables of the runtime: as usual, unless
+// the runtime is embedded in a program as one file, where amalgamate makes
+// both 'static'. RT_EXTERN starts a declaration in a header and RT_STATIC
+// the definition of the function or variable
+#ifndef RT_EXTERN
+    #define RT_EXTERN extern
+#endif
+#ifndef RT_STATIC
+    #define RT_STATIC
+#endif
+
+
 // Avoid warning. Use like this: unused(argv)
 #define unused(var) (void)(var)
 

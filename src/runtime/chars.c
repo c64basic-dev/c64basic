@@ -1,5 +1,6 @@
 #include <runtime/char.h>
 #include <runtime/chars.h>
+#include <runtime/util.h>
 #include <float.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -8,7 +9,7 @@
 
 
 // Test if equals considering upper and lower case equal
-bool iequals_zz(const char* str1, const char* str2)
+RT_STATIC bool iequals_zz(const char* str1, const char* str2)
 {
     while (*str1) {
         if (to_lower(*str1++) != to_lower(*str2++)) {
@@ -20,7 +21,7 @@ bool iequals_zz(const char* str1, const char* str2)
 
 
 // Test if equals considering upper and lower case equal
-bool iequals_rz(char_range str1, const char* str2)
+RT_STATIC bool iequals_rz(char_range str1, const char* str2)
 {
     while (str1.len--) {
         if (*str2 == '\0' || to_lower(*str1.str++) != to_lower(*str2++)) {
@@ -36,7 +37,7 @@ static const char hex_digits[] = "0123456789ABCDEF";
 
 
 // Convert 8-bit value to 2-digit hex
-const char* uint8_to_hex(digit_buffer* buf, uint8_t num)
+RT_STATIC const char* uint8_to_hex(digit_buffer* buf, uint8_t num)
 {
     char* str = buf->data;
     char* pos = str + 2;
@@ -48,7 +49,7 @@ const char* uint8_to_hex(digit_buffer* buf, uint8_t num)
 
 
 // Convert 16-bit value to 4-digit hex
-const char* uint16_to_hex(digit_buffer* buf, uint16_t num)
+RT_STATIC const char* uint16_to_hex(digit_buffer* buf, uint16_t num)
 {
     char* str = buf->data;
     char* pos = str + 4;
@@ -61,7 +62,7 @@ const char* uint16_to_hex(digit_buffer* buf, uint16_t num)
 
 
 // Convert 32-bit value to 8-digit hex
-const char* uint32_to_hex(digit_buffer* buf, uint32_t num)
+RT_STATIC const char* uint32_to_hex(digit_buffer* buf, uint32_t num)
 {
     char* str = buf->data;
     char* pos = str + 8;
@@ -74,7 +75,7 @@ const char* uint32_to_hex(digit_buffer* buf, uint32_t num)
 
 
 // Convert to shortest possible decimal number
-const char* int_to_dec(digit_buffer* buf, int64_t num)
+RT_STATIC const char* int_to_dec(digit_buffer* buf, int64_t num)
 {
     char* pos = buf->data + sizeof(buf->data);
     *--pos = '\0';
@@ -95,7 +96,7 @@ const char* int_to_dec(digit_buffer* buf, int64_t num)
 
 
 // Convert to shortest possible decimal number
-const char* uint_to_dec(digit_buffer* buf, uint64_t num)
+RT_STATIC const char* uint_to_dec(digit_buffer* buf, uint64_t num)
 {
     char* pos = buf->data + sizeof(buf->data);
     *--pos = '\0';
@@ -112,7 +113,7 @@ const char* uint_to_dec(digit_buffer* buf, uint64_t num)
 // exponent form ("1.5E-10", "1E+09") when the number is below .01 or does not
 // fit in FLOAT_DIGITS digits. Negative zero gives "0"; infinity and NaN give
 // "INF", "-INF" and "NAN"
-const char* float_to_dec(digit_buffer* buf, double num)
+RT_STATIC const char* float_to_dec(digit_buffer* buf, double num)
 {
     char* pos = buf->data;
     if (num != num) {
@@ -196,7 +197,7 @@ const char* float_to_dec(digit_buffer* buf, double num)
 }
 
 
-dec_to_result dec_to_uint64(uint64_t* value, char_range range)
+RT_STATIC dec_to_result dec_to_uint64(uint64_t* value, char_range range)
 {
     if (range.len == 0) {
         return dec_missing;

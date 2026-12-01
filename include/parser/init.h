@@ -8,6 +8,7 @@
 
 #include "parse.h"
 #include "token.h"
+#include <ast.h>
 #include <common.h>
 #include <runtime.h>
 #include <stdbool.h>

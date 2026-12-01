@@ -7,10 +7,11 @@
 #endif
 
 #include "chars.h"
+#include "util.h"
 
 
 // Get name under which this program was called (including directory)
-char_range cmdline_ego(void);
+RT_EXTERN char_range cmdline_ego(void);
 
 
 #endif // RUNTIME_CMDLINE_H

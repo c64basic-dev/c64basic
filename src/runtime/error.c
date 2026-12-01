@@ -2,13 +2,14 @@
 #include <runtime/cmdline.h>
 #include <runtime/error.h>
 #include <runtime/ostream.h>
+#include <runtime/util.h>
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 
 
 // Terminate due to fatal error
-void die(void)
+RT_STATIC void die(void)
 {
     exit(EXIT_FAILURE);
 }
@@ -35,7 +36,7 @@ static void msg_suffix(int error)
 
 
 // Terminate with error message
-void panic(const char* format, ...)
+RT_STATIC void panic(const char* format, ...)
 {
     va_list va;
     msg_prefix();

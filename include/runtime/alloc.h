@@ -18,7 +18,7 @@
 
 
 // Terminate!
-NORETURN void out_of_memory(void);
+NORETURN RT_EXTERN void out_of_memory(void);
 
 
 // Helper for eg. xmalloc_array()
@@ -33,10 +33,10 @@ static inline size_t alloc_mul(size_t a, size_t b)
 
 
 // Error handling wrappers
-void* xmalloc(size_t size);
-void* xcalloc(size_t num, size_t size);
-void* xrealloc(void* ptr, size_t size);
-void xfree(void* ptr);
+RT_EXTERN void* xmalloc(size_t size);
+RT_EXTERN void* xcalloc(size_t num, size_t size);
+RT_EXTERN void* xrealloc(void* ptr, size_t size);
+RT_EXTERN void xfree(void* ptr);
 
 
 #endif // RUNTIME_ALLOC_H

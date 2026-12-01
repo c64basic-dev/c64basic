@@ -42,6 +42,12 @@ the reference.
   public headers of the module in `include/<module>/`.
 - `src/<module>/` - sources and private headers of a module. The modules are
   `standalone`, `testing`, `common`, `tools`, `runtime`, `ast` and `parser`.
+- Files with the same name in different modules have the same purpose, such
+  as `init.c`, `error.c` and `types.h`. A file in `common` with the same name
+  as one in `runtime`, such as `char.h`, `chars.h` and `cmdline.h`, extends it
+  and works on the same kind of data; it is in `common` only to keep `runtime`
+  small. Do not give a file the name of a file with another purpose in
+  another module.
 - `src/runtime/rom/` - the Commodore 64 ROM images (BASIC, KERNAL and
   character generator), input to the `runtime` build. A module keeps its own
   input files under `src/<module>/`, binary or not.
@@ -107,6 +113,26 @@ compiler extensions. In particular:
 
 Run `make matrix` before considering a change done.
 
+What goes beyond standard C is kept to a few places and listed here; add to
+the list when adding more:
+
+- `_WIN32` selects code for Windows. `stats.c` uses `<windows.h>` for its
+  clocks (`QueryPerformanceCounter()`, `GetProcessTimes()`), and
+  `test_runtime.c` for `Sleep()`. `fsys.h` defines `FSYS_MICROSOFT` to
+  select Microsoft-family file names; that code is itself standard C.
+- POSIX functions, made visible by `_POSIX_C_SOURCE` in
+  `src/runtime/features.h`: `clock_gettime()` in `stats.c` (if
+  `CLOCK_MONOTONIC` and `CLOCK_PROCESS_CPUTIME_ID` are missing, it falls
+  back on standard `clock()`), and `nanosleep()` in `test_runtime.c`.
+- `NORETURN` in `runtime/util.h` is C11 `_Noreturn` or C++11
+  `[[noreturn]]` where available, and nothing in C99.
+- `// IWYU pragma: keep`, `begin_exports` and `end_exports` are comments
+  for clangd (include-what-you-use), not `#pragma` directives; compilers
+  ignore them.
+- With `msc`, the Makefile defines `_CRT_SECURE_NO_WARNINGS`, which stops
+  Microsoft's warnings that standard functions such as `fopen()` are
+  deprecated.
+
 ## Dependencies
 
 The Makefile describes the modules as data, near the top, and derives the rest
@@ -143,15 +169,16 @@ The modules:
   library in `out/<compiler>/lib/`.
 - `common` uses `runtime`, so programs that link `common` also link the
   `runtime` library after it.
-- `ast` holds the syntax tree and uses `common`, and so also `runtime`.
-- `parser` uses `ast` and `common`, and so also `runtime`; `ast` never uses
-  `parser`. Besides its test driver, the module holds the programs `parseln`,
-  which parses one line given on the command line, and `parseprg`, which
-  loads and parses a whole program (`-a` analyses it too) and dumps it.
+- `ast` holds the syntax tree and uses `common` and `runtime`.
+- `parser` uses `ast`, `common` and `runtime`; `ast` never uses `parser`.
+  Besides its test driver, the module holds the programs `parseln`, which
+  parses one line given on the command line, and `parseprg`, which loads and
+  parses a whole program (`-a` analyses it too) and dumps it.
 - `standalone` holds small, independent programs, one per `.c` file, that
-  use no other module: tools that run during the build, such as `bin2c`, and
-  tools meant to be run by hand while developing. As they need nothing else,
-  they can be built and run before any library, also by `HOST`.
+  use no other module: tools that run during the build, such as `bin2c` and
+  `amalgamate`, and tools meant to be run by hand while developing. As they
+  need nothing else, they can be built and run before any library, also by
+  `HOST`.
 - `tools` holds small programs, one per `.c` file, that use `common`.
 - The `runtime` library must stay usable on its own, without any other module.
   Only its test driver uses `testing`; `runtime` does not use `common`.
@@ -163,6 +190,55 @@ The modules:
 - Building `runtime` needs `bin2c` to run first: it turns the ROM images in
   `src/runtime/rom/` into `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are
   compiled into the library. That is a build-time dependency only.
+- Modules to come follow the same pattern, possibly split into smaller
+  modules: among them an interpreter, a compiler and `editor`, the
+  C64-like environment for writing, running and debugging programs (called
+  the editor, not an IDE). `editor` holds both a library and the final
+  program, which is a public part of the project. Programs that only serve
+  to try out a module, such as `parseln` and `parseprg`, stay in that module.
+- The compiler is to embed the source of `runtime` in the C it generates,
+  everything `static`, and leave unused parts to the C compiler: there is
+  no selection of parts such as `NEED_<PART>` macros. The `standalone` tool
+  `amalgamate` generates that source as one file,
+  `out/<compiler>/src/runtime/runtime.c`: it
+  copies the sources in the order given and puts each header of the project
+  in place of the first `#include` of it, so the order follows from the
+  includes and is controlled by the tool, not by the preprocessor. Other
+  includes, such as of standard headers, are kept. Include guards are
+  harmless there. A feature test macro such as `_POSIX_C_SOURCE` must be
+  defined before the first standard header of the whole file, which
+  `amalgamate` checks. They are defined in the private header
+  `src/runtime/features.h`, which is given to `amalgamate` as the first
+  file. To keep unused parts removable, nothing should refer to all parts
+  at once, such as an `init_runtime()` that sets up everything.
+- `test_rtstatic` checks the generated file (`SPECIAL`): it is compiled
+  twice with warnings as errors (`CC.STRICT`, which allows unused functions
+  and variables), and both copies are linked into one program, which fails
+  if the file defines any external name. The file is C only, so with a C++
+  compiler the test is built without it and checks nothing.
+- Rules that follow for `runtime`, checked by `test_rtstatic`:
+  - A function or variable that is not `static` is declared in a header
+    with `RT_EXTERN`, which is `extern`, but `static` in the generated file.
+  - It is defined with `RT_STATIC`, which is nothing, but `static` in the
+    generated file. For a function C would give the definition the linkage
+    of its declaration anyway, but `RT_STATIC` shows it in the source. No
+    test checks that a function definition has it, so Claude checks it when
+    changing `runtime`: every function or variable declared with
+    `RT_EXTERN` is defined with `RT_STATIC`.
+  - `static inline` functions in headers are left as they are.
+  - The compiled file then defines no external names.
+  - An array declared in a header has a size.
+  - `runtime` has no `main()`.
+  - A macro defined in a source file is not `#undef`'ed, so two such macros
+    with the same name, or one that matches a name in a later file, is an
+    error the test finds.
+  - The generated file is C only: a `static const` variable declared
+    without its value is not allowed in C++.
+
+  The test need only catch everything with `clang`, the compiler used for
+  development. `RT_EXTERN` and `RT_STATIC` are defined in `runtime/util.h`,
+  which a header that uses them includes. `bin2c` takes the two macros with
+  `-e RT_EXTERN -d RT_STATIC`.
 - The `standalone` programs that run during the build come from `HOST`: the
   selected compiler, or `clang` when the `msc` family is cross-compiled. They
   are then built in `out/clang/` on demand.
@@ -229,7 +305,11 @@ Follow the existing code. In short:
 - Every file includes what it uses itself, and nothing more: the public
   headers first, then standard headers, each group in alphabetical order, and
   last any private header of the module, such as `"test_runtime.h"`. A file
-  does not rely on a header to bring in another one.
+  does not rely on a header to bring in another one. The one exception is
+  `"features.h"` in `runtime`: a source that needs a feature test macro,
+  such as `_POSIX_C_SOURCE` for `clock_gettime()`, includes it before
+  anything else, marked `// IWYU pragma: keep`. Feature test macros are
+  never defined anywhere else.
 - Inside a library module, sources include the specific headers they need,
   such as `<runtime/chars.h>`, never the gathering header `<runtime.h>`. The
   build defines `<MODULE>_LIBRARY` for the objects of every library, such as
@@ -242,9 +322,10 @@ Follow the existing code. In short:
   `include/<module>/` stops with `#error` unless `<MODULE>_MODULE` is defined,
   which the build does for all files of the module, or it is included from
   `<module>.h`. `.clangd` defines `<MODULE>_MODULE` the same way for Codium.
-- A header in `include/<module>/` includes another header of the same module
-  relatively, such as `#include "token.h"`; a source file uses the full form,
-  such as `<parser/token.h>`.
+- A header in `include/<module>/` starts with its `#error` check, before any
+  `#include`, and includes another header of the same module relatively and
+  first, such as `#include "token.h"`; a source file uses the full form, such
+  as `<parser/token.h>`.
 - Programs (files with `main()`) include the gathering header, so its use from
   outside the module is tested. Its includes are marked
   `// IWYU pragma: begin_exports` / `end_exports`, so clangd counts symbols

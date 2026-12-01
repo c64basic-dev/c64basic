@@ -1,6 +1,5 @@
 #include <ast.h>
 #include <common.h>
-#include <parser/ast.h>
 #include <parser/error.h>
 #include <parser/init.h>
 #include <parser/lex.h>
@@ -1440,6 +1439,15 @@ static void parse_all_statements(ast_statement_list* list)
         }
         ast_add_statement(list, stmt);
     }
+}
+
+
+// Start a new line, allocated from 'region', or self-contained if NULL
+static void ast_start(const char* source, mem_region* region)
+{
+    ast_line* line = ast_new_line(region, source);
+    ast_free_line(parser.parse.line);
+    parser.parse.line = line;
 }
 
 

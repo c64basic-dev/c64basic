@@ -1,18 +1,19 @@
 #include <runtime/alloc.h>
 #include <runtime/error.h>
+#include <runtime/util.h>
 #include <stddef.h>
 #include <stdlib.h>
 
 
 // Terminate!
-void out_of_memory(void)
+RT_STATIC void out_of_memory(void)
 {
     panic("Out of memory");
 }
 
 
 // Safe wrapper for malloc()
-void* xmalloc(size_t size)
+RT_STATIC void* xmalloc(size_t size)
 {
     void* ptr = malloc(size);
     if (ptr == NULL && size) {
@@ -23,7 +24,7 @@ void* xmalloc(size_t size)
 
 
 // Safe wrapper for calloc()
-void* xcalloc(size_t num, size_t size)
+RT_STATIC void* xcalloc(size_t num, size_t size)
 {
     void* ptr = calloc(num, size);
     if (ptr == NULL && num && size) {
@@ -34,7 +35,7 @@ void* xcalloc(size_t num, size_t size)
 
 
 // Safe wrapper for realloc()
-void* xrealloc(void* ptr, size_t size)
+RT_STATIC void* xrealloc(void* ptr, size_t size)
 {
     ptr = realloc(ptr, size);
     if (ptr == NULL && size) {
@@ -45,7 +46,7 @@ void* xrealloc(void* ptr, size_t size)
 
 
 // Used only for symmetry with xmalloc() and friends
-void xfree(void* ptr)
+RT_STATIC void xfree(void* ptr)
 {
     free(ptr);
 }

@@ -8,6 +8,7 @@
 
 #include "alloc.h" // IWYU pragma: keep (alloc_mul() is used by region_array())
 #include "chars.h"
+#include "util.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -64,18 +65,18 @@ typedef struct {
 
 
 // Set up and tear down
-void region_init(mem_region* reg, size_t block_size);
-void region_free_all(mem_region* reg);
+RT_EXTERN void region_init(mem_region* reg, size_t block_size);
+RT_EXTERN void region_free_all(mem_region* reg);
 
 
 // Slow path of region_alloc()
-void* region_alloc_long(mem_region* reg, size_t size);
+RT_EXTERN void* region_alloc_long(mem_region* reg, size_t size);
 
 
 // Copy string to region, always nul-terminated
-char* region_copy_n(mem_region* reg, const char* str, size_t len);
-char* region_copy_z(mem_region* reg, const char* str);
-char* region_copy_r(mem_region* reg, char_range range);
+RT_EXTERN char* region_copy_n(mem_region* reg, const char* str, size_t len);
+RT_EXTERN char* region_copy_z(mem_region* reg, const char* str);
+RT_EXTERN char* region_copy_r(mem_region* reg, char_range range);
 
 
 // Round 'size' up to a multiple of REGION_ALIGNMENT

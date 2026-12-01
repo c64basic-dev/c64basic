@@ -10,11 +10,12 @@
 
 // IWYU pragma: begin_exports
 #include "common/cbuffer.h"
+#include "common/char.h"
+#include "common/chars.h"
 #include "common/cmdline.h"
 #include "common/filename.h"
 #include "common/init.h"
 #include "common/io.h"
-#include "common/line.h"
 #include "common/message.h"
 #include "common/petscii.h"
 #include "common/symtab.h"

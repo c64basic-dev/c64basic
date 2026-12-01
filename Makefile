@@ -54,6 +54,7 @@ ifeq ($(FAMILY),gnu)
 	CC.COMPILE  = $(CC.DRIVER) $(CC.FLAGS) $(CC.EXTRA) $(MODULE.FLAGS) -c -o $@ $<
 	CC.LINK     = $(CC.DRIVER) $(CC.FLAGS) -o $@ $^
 	CC.ARCHIVE  = ar cr $@ $^
+	CC.STRICT  := -Werror -Wno-unused-function -Wno-unused-variable -Wno-unused-const-variable
 endif
 
 ifeq ($(FAMILY),msc)
@@ -66,7 +67,11 @@ ifeq ($(FAMILY),msc)
 	CC.LINK     = $(CC.DRIVER) $(CC.FLAGS) $(XWIN.LFLAGS) -Fe$@ $^ -link -incremental:no $(XWIN.LIBS)
 	AR.DRIVER  := lib
 	CC.ARCHIVE  = $(AR.DRIVER) -nologo -out:$@ $^
+	CC.STRICT  := -WX -wd4505
 endif
+
+# The C compilers, as opposed to C++
+IF_C := $(filter-out c++%,$(STD))
 
 # Tools that run during the build come from HOST, a compiler whose programs
 # can run here
@@ -84,6 +89,7 @@ ifeq ($(FAMILY)$(IF_WINDOWS),msc)
 	XWIN.CFLAGS := $(foreach d,crt/include sdk/include/ucrt sdk/include/um sdk/include/shared,-imsvc $(XWIN)/$d)
 	XWIN.LFLAGS := -fuse-ld=lld -Wno-unused-command-line-argument
 	XWIN.LIBS   := $(foreach d,crt/lib sdk/lib/um sdk/lib/ucrt,-libpath:$(XWIN)/$d/x86_64) -ignore:4099
+	CC.STRICT   += -Wno-unused-function -Wno-unused-variable -Wno-unused-const-variable
 endif
 
 
@@ -104,13 +110,13 @@ MODULES   := $(LIBRARIES) standalone tools
 USES.testing     :=
 USES.runtime     :=
 USES.common      := runtime
-USES.ast         := common
-USES.parser      := ast common
+USES.ast         := common runtime
+USES.parser      := ast common runtime
 USES.standalone  :=
 USES.tools       := common
 
 PROGRAMS.testing :=
-PROGRAMS.runtime := test_runtime test_rtlink
+PROGRAMS.runtime := test_runtime test_rtlink test_rtstatic
 PROGRAMS.common  := test_common
 PROGRAMS.ast     := test_ast
 PROGRAMS.parser  := test_parser parseln parseprg
@@ -118,7 +124,7 @@ PROGRAMS.standalone := $(notdir $(basename $(wildcard src/standalone/*.c)))
 PROGRAMS.tools   := $(notdir $(basename $(wildcard src/tools/*.c)))
 
 # Programs with rules of their own, further down
-SPECIAL := test_rtlink
+SPECIAL := test_rtlink test_rtstatic
 
 
 # -----------------------------------------------------------------------------
@@ -243,6 +249,7 @@ $(MODULES): %: $$(call library.a,$$*) $$(call programs,$$*)
 # decide what is out of date
 STANDALONE.HOST := $(PROGRAMS.standalone:%=out/$(HOST)/bin/%$(HOST.X))
 BIN2C           := out/$(HOST)/bin/bin2c$(HOST.X)
+AMALGAMATE      := out/$(HOST)/bin/amalgamate$(HOST.X)
 
 ifneq ($(HOST),$(COMPILER))
 $(STANDALONE.HOST): FORCE
@@ -267,7 +274,7 @@ CFLAGS.runtime  := -I$(RUNTIME.GEN)
 
 $(RUNTIME.GEN.C): $(addprefix $(RUNTIME.ROM)/,basic.rom kernal.rom chargen.rom) $(BIN2C)
 	$(MKDIR)
-	$(BIN2C) -c $@ -h $(RUNTIME.GEN.H) \
+	$(BIN2C) -c $@ -h $(RUNTIME.GEN.H) -e RT_EXTERN -d RT_STATIC \
 		'basic_rom[8K]=$(RUNTIME.ROM)/basic.rom' \
 		'kernal_rom[8K]=$(RUNTIME.ROM)/kernal.rom' \
 		'chargen_rom[4K]=$(RUNTIME.ROM)/chargen.rom'
@@ -281,6 +288,29 @@ $(OUT)/runtime/roms$O: $(RUNTIME.GEN.C) $(RUNTIME.GEN.H)
 # Links the runtime objects themselves, not the library, so every one of them
 # has to resolve without any other module
 $(OUT)/bin/test_rtlink$X: $(OUT)/runtime/test_rtlink$O $(call library.o,runtime)
+	$(LINK)
+
+# The whole runtime as one C file, everything static, as the compiler is to
+# embed it in the programs it generates. features.h comes first, as it must
+# come before any system header
+RUNTIME.ONE   := $(RUNTIME.GEN)/runtime.c
+RUNTIME.ONE.C := src/runtime/features.h $(call library.c,runtime) $(RUNTIME.GEN.C)
+
+$(RUNTIME.ONE): $(RUNTIME.ONE.C) $(call public.h,runtime) $(call private.h,runtime) $(AMALGAMATE)
+	$(MKDIR)
+	$(AMALGAMATE) -o $@ -l -m -I include -I $(RUNTIME.GEN) -D RUNTIME_MODULE=1 \
+		-D RT_EXTERN=static -D RT_STATIC=static $(RUNTIME.ONE.C)
+
+# The file is compiled twice, with warnings as errors, and both copies are
+# linked into one program, which fails if the file defines any external
+# name. The file is C only, so C++ compilers just build an empty test
+RUNTIME.ONE.O := $(if $(IF_C),$(OUT)/runtime/runtime_1$O $(OUT)/runtime/runtime_2$O)
+
+$(RUNTIME.ONE.O): private CC.EXTRA += $(CC.STRICT)
+$(RUNTIME.ONE.O): $(RUNTIME.ONE)
+	$(COMPILE)
+
+$(OUT)/bin/test_rtstatic$X: $(OUT)/runtime/test_rtstatic$O $(RUNTIME.ONE.O)
 	$(LINK)
 
 

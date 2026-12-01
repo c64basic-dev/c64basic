@@ -1,9 +1,7 @@
-// clock_gettime() is POSIX, not C99, so ask for it before any header
-#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
-    #define _POSIX_C_SOURCE 200112L
-#endif
+#include "features.h"   // IWYU pragma: keep (must come first)
 
 #include <runtime/stats.h>
+#include <runtime/util.h>
 #include <stdint.h>
 #include <time.h>
 
@@ -111,7 +109,7 @@ static uint64_t cpu_ns(void)
 
 
 // Get current time
-timers stats_now(void)
+RT_STATIC timers stats_now(void)
 {
     timers t;
     t.wall = wall_ns();
@@ -121,7 +119,7 @@ timers stats_now(void)
 
 
 // Get time passed since 'begin', got by stats_now()
-timers stats_since(timers begin)
+RT_STATIC timers stats_since(timers begin)
 {
     timers end = stats_now();
     timers diff;

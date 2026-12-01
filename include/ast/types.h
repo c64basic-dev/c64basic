@@ -1,16 +1,16 @@
 #ifndef AST_TYPES_H
 #define AST_TYPES_H
 
+// Outside the ast module, <ast.h> is included instead of this header
+#if !defined(AST_MODULE) && !defined(AST_H)
+    #error "Outside the ast module, include <ast.h>, not <ast/...>"
+#endif
+
 #include <common.h>
 #include <runtime.h>
 #include <stdbool.h>
 #include <stddef.h>
 
-
-// Outside the ast module, <ast.h> is included instead of this header
-#if !defined(AST_MODULE) && !defined(AST_H)
-    #error "Outside the ast module, include <ast.h>, not <ast/...>"
-#endif
 
 typedef struct ast_expr             ast_expr;
 typedef struct ast_expr_if_string   ast_expr_if_string;

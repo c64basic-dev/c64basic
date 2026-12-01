@@ -1,10 +1,17 @@
 // bin2c - embed binary files in C source as constant byte arrays
 //
-// Usage: bin2c [-c <cfile>] [-h <hfile>] [--] <symbol>[[<size>]]=<file>...
+// Usage: bin2c [-c <cfile>] [-h <hfile>] [-e <macro>] [-d <macro>] [--]
+//              <symbol>[[<size>]]=<file>...
 //
 // Every input becomes an array <symbol>_data, a macro <symbol>_size and a
 // bin2c_image <symbol>. Declarations go to the header, definitions to the C
 // file, and either goes to standard output when its option is left out.
+//
+// -e and -d name macros that control linkage, such as when the generated code
+// is to be static in a program compiled as one file: the declarations start
+// with the -e macro instead of 'extern', and the definitions with the -d
+// macro. Unless defined already, the outputs define them as 'extern' and as
+// nothing, so the defaults give the usual external linkage.
 // Nothing is written until every input has been read and checked, and on an
 // error every output file created so far is removed again.
 
@@ -47,6 +54,8 @@ static input* inputs      = NULL;
 static size_t input_count = 0;
 static output c_output    = { NULL, NULL, false };
 static output h_output    = { NULL, NULL, false };
+static const char* extern_macro = NULL;    // -e
+static const char* define_macro = NULL;    // -d
 
 
 // Name of an output for messages
@@ -206,10 +215,12 @@ static void parse_input(input* in, const char* arg)
 static void help(void)
 {
     puts(
-        "Usage: bin2c [-c <cfile>] [-h <hfile>] input-file...\n"
+        "Usage: bin2c [-c <cfile>] [-h <hfile>] [-e <macro>] [-d <macro>] input-file...\n"
         "\n"
         "-c <cfile>    C source file to create\n"
         "-h <hfile>    C header file to create\n"
+        "-e <macro>    Macro to write instead of 'extern' in declarations\n"
+        "-d <macro>    Macro to write in front of definitions\n"
         "input-file    <identifier>=<file>  or  <identifier>[<size>]=<file>\n"
         "<size>        Fail if size of file is not <size>\n"
     );
@@ -230,6 +241,20 @@ static void parse_command_line(int argc, char* argv[])
         if (equals(opt, "--")) {
             ++i;
             break;
+        }
+        if (equals(opt, "-e") || equals(opt, "-d")) {
+            const char** macro = equals(opt, "-e") ? &extern_macro : &define_macro;
+            if (*macro) {
+                fail(0, "Option used more than once: %s", opt);
+            }
+            if (++i == argc) {
+                fail(0, "Missing macro name after %s", opt);
+            }
+            if (identifier_length(argv[i]) != strlen(argv[i])) {
+                fail(0, "Bad macro name after %s: %s", opt, argv[i]);
+            }
+            *macro = argv[i];
+            continue;
         }
         output* out = NULL;
         if (equals(opt, "-c")) {
@@ -368,6 +393,35 @@ static void write_type(FILE* fp)
 }
 
 
+// Default definitions of the linkage macros
+static void write_macros(FILE* fp)
+{
+    if (extern_macro) {
+        fprintf(fp, "#ifndef %s\n    #define %s extern\n#endif\n", extern_macro, extern_macro);
+    }
+    if (define_macro) {
+        fprintf(fp, "#ifndef %s\n    #define %s\n#endif\n", define_macro, define_macro);
+    }
+    if (extern_macro || define_macro) {
+        fputc('\n', fp);
+    }
+}
+
+
+// What declarations start with, and what definitions start with (followed by
+// a space unless empty)
+static const char* declaration_prefix(void)
+{
+    return extern_macro ? extern_macro : "extern";
+}
+
+
+static const char* definition_prefix(void)
+{
+    return define_macro ? define_macro : "";
+}
+
+
 // Extra array element for an empty input, as C does not allow empty arrays
 static const char* padding(const input* in)
 {
@@ -379,17 +433,18 @@ static const char* padding(const input* in)
 static void write_declarations(FILE* fp, const input* in)
 {
     fprintf(fp, "#define %s_size %zuu\n\n", in->symbol, in->size);
-    fprintf(fp, "extern const unsigned char %s_data[%s_size%s];\n",
-            in->symbol, in->symbol, padding(in));
-    fprintf(fp, "extern const bin2c_image %s;\n\n", in->symbol);
+    fprintf(fp, "%s const unsigned char %s_data[%s_size%s];\n",
+            declaration_prefix(), in->symbol, in->symbol, padding(in));
+    fprintf(fp, "%s const bin2c_image %s;\n\n", declaration_prefix(), in->symbol);
 }
 
 
 // Definitions of one input, for the C file
 static void write_definitions(FILE* fp, const input* in)
 {
-    fprintf(fp, "unsigned const char %s_data[%s_size%s] = {\n",
-            in->symbol, in->symbol, padding(in));
+    fprintf(fp, "%s%sunsigned const char %s_data[%s_size%s] = {\n",
+            definition_prefix(), define_macro ? " " : "", in->symbol, in->symbol,
+            padding(in));
     if (in->size == 0) {
         fputs("    0\n", fp);
     }
@@ -403,7 +458,8 @@ static void write_definitions(FILE* fp, const input* in)
         }
     }
     fputs("};\n\n", fp);
-    fprintf(fp, "const bin2c_image %s = {\n", in->symbol);
+    fprintf(fp, "%s%sconst bin2c_image %s = {\n",
+            definition_prefix(), define_macro ? " " : "", in->symbol);
     fprintf(fp, "    %zu,\n", in->size);
     fprintf(fp, "    %s_data,\n", in->symbol);
     fputs("};\n\n", fp);
@@ -422,8 +478,10 @@ int main(int argc, char* argv[])
     open_output(&h_output);
 
     if (h_output.fp != c_output.fp) {
+        write_macros(h_output.fp);
         write_type(h_output.fp);
     }
+    write_macros(c_output.fp);
     write_type(c_output.fp);
     for (size_t i = 0; i < input_count; ++i) {
         write_declarations(h_output.fp, &inputs[i]);

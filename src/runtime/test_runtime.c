@@ -1,7 +1,4 @@
-// nanosleep() is POSIX, not C99, so ask for it before any header
-#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
-    #define _POSIX_C_SOURCE 200112L
-#endif
+#include "features.h"   // IWYU pragma: keep (must come first)
 
 #include <runtime.h>
 #include <testing.h>

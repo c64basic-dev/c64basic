@@ -44,13 +44,13 @@ typedef struct {
 
 
 // Set up
-void pool_init(mem_pool* pool, mem_region* region);
+RT_EXTERN void pool_init(mem_pool* pool, mem_region* region);
 
 
 // PRIVATE - do not call these directly. Slow paths of the inline functions
 // below: a new block from the region, and anything above POOL_MAX_SIZE
-void* pool_alloc_long(mem_pool* pool, size_t size);
-void  pool_free_long(mem_pool* pool, size_t size, void* ptr);
+RT_EXTERN void* pool_alloc_long(mem_pool* pool, size_t size);
+RT_EXTERN void  pool_free_long(mem_pool* pool, size_t size, void* ptr);
 
 
 // Get the size class of 'size', which must be 1 to POOL_MAX_SIZE

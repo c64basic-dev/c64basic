@@ -1,12 +1,12 @@
 #ifndef AST_STATEMENT_H
 #define AST_STATEMENT_H
 
-#include "types.h"
-
 // Outside the ast module, <ast.h> is included instead of this header
 #if !defined(AST_MODULE) && !defined(AST_H)
     #error "Outside the ast module, include <ast.h>, not <ast/...>"
 #endif
+
+#include "types.h"
 
 
 // Allocates a statement with the given tag

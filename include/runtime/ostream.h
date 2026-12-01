@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include "chars.h"
 #include "types.h"
+#include "util.h"
 
 
 // Basic output operation
@@ -24,20 +25,20 @@ typedef struct {
 
 
 // Not so abstract standard devices
-extern ostream std_output;
-extern ostream std_error;
+RT_EXTERN ostream std_output;
+RT_EXTERN ostream std_error;
 
 
 // Output single values
-void oputa(ostream* out, location loc);
-void oputb(ostream* out, bstring str);
-void oputc(ostream* out, char ch);
-void oputf(ostream* out, floating num);
-void oputi(ostream* out, int64_t num);
-void oputl(ostream* out, line_number line);
-void oputr(ostream* out, char_range range);
-void oputu(ostream* out, uint64_t num);
-void oputz(ostream* out, const char* str);
+RT_EXTERN void oputa(ostream* out, location loc);
+RT_EXTERN void oputb(ostream* out, bstring str);
+RT_EXTERN void oputc(ostream* out, char ch);
+RT_EXTERN void oputf(ostream* out, floating num);
+RT_EXTERN void oputi(ostream* out, int64_t num);
+RT_EXTERN void oputl(ostream* out, line_number line);
+RT_EXTERN void oputr(ostream* out, char_range range);
+RT_EXTERN void oputu(ostream* out, uint64_t num);
+RT_EXTERN void oputz(ostream* out, const char* str);
 
 
 // Formatted output
@@ -56,8 +57,8 @@ void oputz(ostream* out, const char* str);
 //     $$     (none)       Literal '$' - no argument
 //
 // Arguments must have exactly the type given, e.g. (integer)42 for $I
-void oprint(ostream* out, const char* format, ...);
-void oprint_va(ostream* out, const char* format, va_list va);
+RT_EXTERN void oprint(ostream* out, const char* format, ...);
+RT_EXTERN void oprint_va(ostream* out, const char* format, va_list va);
 
 
 #endif // RUNTIME_OSTREAM_H

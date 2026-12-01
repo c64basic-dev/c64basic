@@ -1,13 +1,12 @@
 #ifndef AST_ANALYSIS_H
 #define AST_ANALYSIS_H
 
-#include "types.h"
-
-
 // Outside the ast module, <ast.h> is included instead of this header
 #if !defined(AST_MODULE) && !defined(AST_H)
     #error "Outside the ast module, include <ast.h>, not <ast/...>"
 #endif
+
+#include "types.h"
 
 
 // Analysis of ast.current, shared by the interpreter and the compiler. Each

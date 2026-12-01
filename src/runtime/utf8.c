@@ -1,5 +1,6 @@
 #include <runtime/unicode.h>
 #include <runtime/utf8.h>
+#include <runtime/util.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -63,7 +64,7 @@ static size_t decode(codepoint* code, const unsigned char* pos, size_t max)
 
 
 // See utf8_size() in utf8.h
-size_t utf8_size_long(codepoint code)
+RT_STATIC size_t utf8_size_long(codepoint code)
 {
     assert(code >= 0x80u);
     if (code < 0x800u) {
@@ -80,7 +81,7 @@ size_t utf8_size_long(codepoint code)
 
 
 // See utf8_encode() in utf8.h
-size_t utf8_encode_long(char* begin, codepoint code)
+RT_STATIC size_t utf8_encode_long(char* begin, codepoint code)
 {
     assert(code >= 0x80u);
     unsigned char* pos = (unsigned char*)begin;
@@ -107,7 +108,7 @@ size_t utf8_encode_long(char* begin, codepoint code)
 
 
 // See utf8_decode() in utf8.h
-size_t utf8_decode_long(codepoint* code, const char* begin, size_t max)
+RT_STATIC size_t utf8_decode_long(codepoint* code, const char* begin, size_t max)
 {
     assert(max == 0 || (unsigned char)*begin >= 0x80u);
     size_t len = decode(code, (const unsigned char*)begin, max);
@@ -119,7 +120,7 @@ size_t utf8_decode_long(codepoint* code, const char* begin, size_t max)
 
 
 // See utf8_decode_lenient() in utf8.h
-size_t utf8_decode_lenient_long(codepoint* code, const char* begin, size_t max)
+RT_STATIC size_t utf8_decode_lenient_long(codepoint* code, const char* begin, size_t max)
 {
     assert(max == 0 || (unsigned char)*begin >= 0x80u);
     const unsigned char* pos = (const unsigned char*)begin;
@@ -138,7 +139,7 @@ size_t utf8_decode_lenient_long(codepoint* code, const char* begin, size_t max)
 
 
 // See utf8_decode_reverse() in utf8.h
-size_t utf8_decode_reverse_long(codepoint* code, const char* end, size_t max)
+RT_STATIC size_t utf8_decode_reverse_long(codepoint* code, const char* end, size_t max)
 {
     assert(max == 0 || (unsigned char)end[-1] >= 0x80u);
     const unsigned char* pos = (const unsigned char*)end;

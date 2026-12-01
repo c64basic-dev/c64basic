@@ -6,6 +6,7 @@
 #include <runtime/types.h>
 #include <runtime/unicode.h>
 #include <runtime/utf8.h>
+#include <runtime/util.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -174,7 +175,7 @@ static bstring sub(bstring rep, size_t start, size_t count)
 
 
 // Set up the single character strings
-void bstr_init(void)
+RT_STATIC void bstr_init(void)
 {
     for (size_t i = 0; i < 128; ++i) {
         single_char* s   = &singles[i];
@@ -192,7 +193,7 @@ void bstr_init(void)
 
 
 // Get another reference to 'str', returns 'str'
-bstring bstr_retain(bstring str)
+RT_STATIC bstring bstr_retain(bstring str)
 {
     if (str && str->refs != IMMORTAL) {
         ++str->refs;
@@ -202,7 +203,7 @@ bstring bstr_retain(bstring str)
 
 
 // Give back a reference to 'str'
-void bstr_release(bstring str)
+RT_STATIC void bstr_release(bstring str)
 {
     if (str && str->refs != IMMORTAL && --str->refs == 0) {
         --live;
@@ -212,7 +213,7 @@ void bstr_release(bstring str)
 
 
 // Store 'str' in '*var', taking over the reference, and release the old value
-void bstr_set(bstring* var, bstring str)
+RT_STATIC void bstr_set(bstring* var, bstring str)
 {
     bstring old = *var;
     *var = str;
@@ -221,28 +222,28 @@ void bstr_set(bstring* var, bstring str)
 
 
 // Number of code points, LEN()
-size_t bstr_len(bstring str)
+RT_STATIC size_t bstr_len(bstring str)
 {
     return str ? str->points : 0;
 }
 
 
 // Number of code units (bytes)
-size_t bstr_units(bstring str)
+RT_STATIC size_t bstr_units(bstring str)
 {
     return str ? str->units : 0;
 }
 
 
 // Test if all characters are ASCII
-bool bstr_is_ascii(bstring str)
+RT_STATIC bool bstr_is_ascii(bstring str)
 {
     return !str || str->units == str->points;
 }
 
 
 // Get the UTF-8, valid as long as 'str' is
-char_range bstr_getr(bstring str)
+RT_STATIC char_range bstr_getr(bstring str)
 {
     if (!str) {
         return range_n("", 0);
@@ -252,14 +253,14 @@ char_range bstr_getr(bstring str)
 
 
 // Get the UTF-8, always followed by a NUL, valid as long as 'str' is
-const char* bstr_getz(bstring str)
+RT_STATIC const char* bstr_getz(bstring str)
 {
     return str ? data_of(str) : "";
 }
 
 
 // Make string from UTF-8 - returns false and sets '*out' to NULL if invalid
-bool bstr_from_utf8(bstring* out, char_range utf8)
+RT_STATIC bool bstr_from_utf8(bstring* out, char_range utf8)
 {
     size_t points = count_valid(utf8);
     if (points == SIZE_MAX) {
@@ -273,7 +274,7 @@ bool bstr_from_utf8(bstring* out, char_range utf8)
 
 // Make string from bytes that may not be valid UTF-8, replacing bad
 // sequences with REPLACEMENT_CHARACTER
-bstring bstr_from_utf8_lenient(char_range bytes)
+RT_STATIC bstring bstr_from_utf8_lenient(char_range bytes)
 {
     // First pass: the size of the result
     size_t units  = 0;
@@ -308,7 +309,7 @@ bstring bstr_from_utf8_lenient(char_range bytes)
 
 
 // Make string from ASCII, which the caller knows it is
-bstring bstr_from_ascii(char_range ascii)
+RT_STATIC bstring bstr_from_ascii(char_range ascii)
 {
 #ifndef NDEBUG
     for (size_t i = 0; i < ascii.len; ++i) {
@@ -320,7 +321,7 @@ bstring bstr_from_ascii(char_range ascii)
 
 
 // Make string of one character, CHR$; 'code' must be valid
-bstring bstr_from_codepoint(codepoint code)
+RT_STATIC bstring bstr_from_codepoint(codepoint code)
 {
     assert(codepoint_valid(code));
     if (code < 0x80u) {
@@ -333,7 +334,7 @@ bstring bstr_from_codepoint(codepoint code)
 
 
 // Make decimal string of 'num', without the leading space of STR$
-bstring bstr_from_integer(integer num)
+RT_STATIC bstring bstr_from_integer(integer num)
 {
     digit_buffer buf;
     return bstr_from_ascii(range_z(int_to_dec(&buf, num)));
@@ -342,7 +343,7 @@ bstring bstr_from_integer(integer num)
 
 // Make decimal string of 'num' as BASIC prints it, without the leading space
 // of STR$
-bstring bstr_from_floating(floating num)
+RT_STATIC bstring bstr_from_floating(floating num)
 {
     digit_buffer buf;
     return bstr_from_ascii(range_z(float_to_dec(&buf, num)));
@@ -351,7 +352,7 @@ bstring bstr_from_floating(floating num)
 
 // Make string that is never released, eg. for literals in a program. 'utf8'
 // must be valid
-bstring bstr_constant(char_range utf8)
+RT_STATIC bstring bstr_constant(char_range utf8)
 {
     size_t points = count_valid(utf8);
     assert(points != SIZE_MAX);
@@ -365,7 +366,7 @@ bstring bstr_constant(char_range utf8)
 
 
 // Make 'a' followed by 'b'
-bstring bstr_concat(bstring a, bstring b)
+RT_STATIC bstring bstr_concat(bstring a, bstring b)
 {
     if (!a) {
         return bstr_retain(b);
@@ -387,7 +388,7 @@ bstring bstr_concat(bstring a, bstring b)
 // Append 'add' to '*var': in place when no one else has the string and there
 // is room, otherwise in a new string with room to grow, so appending in a
 // loop takes amortized linear time
-void bstr_append(bstring* var, bstring add)
+RT_STATIC void bstr_append(bstring* var, bstring add)
 {
     bstring str = *var;
     if (!add) {
@@ -418,7 +419,7 @@ void bstr_append(bstring* var, bstring add)
 
 
 // First 'count' characters, LEFT$
-bstring bstr_left(bstring str, size_t count)
+RT_STATIC bstring bstr_left(bstring str, size_t count)
 {
     size_t len = bstr_len(str);
     return sub(str, 0, count < len ? count : len);
@@ -426,7 +427,7 @@ bstring bstr_left(bstring str, size_t count)
 
 
 // Last 'count' characters, RIGHT$
-bstring bstr_right(bstring str, size_t count)
+RT_STATIC bstring bstr_right(bstring str, size_t count)
 {
     size_t len = bstr_len(str);
     if (count > len) {
@@ -437,7 +438,7 @@ bstring bstr_right(bstring str, size_t count)
 
 
 // Up to 'count' characters from 'start', MID$
-bstring bstr_mid(bstring str, size_t start, size_t count)
+RT_STATIC bstring bstr_mid(bstring str, size_t start, size_t count)
 {
     size_t len = bstr_len(str);
     if (start >= len) {
@@ -451,7 +452,7 @@ bstring bstr_mid(bstring str, size_t start, size_t count)
 
 
 // Code point at 'index', which must be less than bstr_len(); ASC for index 0
-codepoint bstr_at(bstring str, size_t index)
+RT_STATIC codepoint bstr_at(bstring str, size_t index)
 {
     assert(index < bstr_len(str));
     if (str->units == str->points) {
@@ -466,7 +467,7 @@ codepoint bstr_at(bstring str, size_t index)
 
 // Compare: negative, zero or positive as 'a' is less than, equal to or
 // greater than 'b'
-int bstr_compare(bstring a, bstring b)
+RT_STATIC int bstr_compare(bstring a, bstring b)
 {
     size_t a_units = bstr_units(a);
     size_t b_units = bstr_units(b);
@@ -480,7 +481,7 @@ int bstr_compare(bstring a, bstring b)
 
 
 // Test if equal
-bool bstr_equal(bstring a, bstring b)
+RT_STATIC bool bstr_equal(bstring a, bstring b)
 {
     if (a == b) {
         return true;
@@ -492,7 +493,7 @@ bool bstr_equal(bstring a, bstring b)
 
 
 // Number of strings allocated and not yet released
-size_t bstr_live(void)
+RT_STATIC size_t bstr_live(void)
 {
     return live;
 }

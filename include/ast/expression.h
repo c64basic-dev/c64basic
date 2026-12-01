@@ -1,12 +1,13 @@
 #ifndef AST_EXPRESSION_H
 #define AST_EXPRESSION_H
 
-#include "types.h"
-
 // Outside the ast module, <ast.h> is included instead of this header
 #if !defined(AST_MODULE) && !defined(AST_H)
     #error "Outside the ast module, include <ast.h>, not <ast/...>"
 #endif
+
+#include "types.h"
+#include <runtime.h>
 
 
 void ast_add_expr(ast_expr_array* array, ast_expr* expr);

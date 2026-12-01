@@ -26,19 +26,19 @@ static void putc_on_stderr(void* user, char ch)
 
 
 // Standard devices
-ostream std_output = { putc_on_stdout, NULL };
-ostream std_error  = { putc_on_stderr, NULL };
+RT_STATIC ostream std_output = { putc_on_stdout, NULL };
+RT_STATIC ostream std_error  = { putc_on_stderr, NULL };
 
 
 // Single character
-void oputc(ostream* out, char ch)
+RT_STATIC void oputc(ostream* out, char ch)
 {
     out->put(out->user, ch);
 }
 
 
 // Null-terminated string
-void oputz(ostream* out, const char* str)
+RT_STATIC void oputz(ostream* out, const char* str)
 {
     while (*str) {
         out->put(out->user, *str++);
@@ -47,7 +47,7 @@ void oputz(ostream* out, const char* str)
 
 
 // Sequence of characters, not null-terminated
-void oputr(ostream* out, char_range range)
+RT_STATIC void oputr(ostream* out, char_range range)
 {
     const char* str = range.str;
     const char* end = str + range.len;
@@ -58,7 +58,7 @@ void oputr(ostream* out, char_range range)
 
 
 // Output signed integer
-void oputi(ostream* out, int64_t num)
+RT_STATIC void oputi(ostream* out, int64_t num)
 {
     digit_buffer buf;
     oputz(out, int_to_dec(&buf, num));
@@ -66,7 +66,7 @@ void oputi(ostream* out, int64_t num)
 
 
 // Output unsigned integer
-void oputu(ostream* out, uint64_t num)
+RT_STATIC void oputu(ostream* out, uint64_t num)
 {
     digit_buffer buf;
     oputz(out, uint_to_dec(&buf, num));
@@ -74,7 +74,7 @@ void oputu(ostream* out, uint64_t num)
 
 
 // Output floating point number as BASIC prints it
-void oputf(ostream* out, floating num)
+RT_STATIC void oputf(ostream* out, floating num)
 {
     digit_buffer buf;
     oputz(out, float_to_dec(&buf, num));
@@ -82,7 +82,7 @@ void oputf(ostream* out, floating num)
 
 
 // Line numbers are special to handle the 'line_number' type
-void oputl(ostream* out, line_number line)
+RT_STATIC void oputl(ostream* out, line_number line)
 {
     if (line == NO_LINE_NUMBER) {
         oputz(out, "(no line number)");
@@ -93,7 +93,7 @@ void oputl(ostream* out, line_number line)
 
 
 // Line numbers are special to handle the 'line_number' type
-void oputa(ostream* out, location at)
+RT_STATIC void oputa(ostream* out, location at)
 {
     if (at.file) {
         oputz(out, at.file);
@@ -106,14 +106,14 @@ void oputa(ostream* out, location at)
 
 
 // BASIC string
-void oputb(ostream* out, bstring str)
+RT_STATIC void oputb(ostream* out, bstring str)
 {
     oputr(out, bstr_getr(str));
 }
 
 
 // Formatted output - NOT same format string as printf()
-void oprint(ostream* out, const char* format, ...)
+RT_STATIC void oprint(ostream* out, const char* format, ...)
 {
     va_list va;
     va_start(va, format);
@@ -123,7 +123,7 @@ void oprint(ostream* out, const char* format, ...)
 
 
 // Formatted output - NOT same format string as printf()
-void oprint_va(ostream* out, const char* format, va_list va)
+RT_STATIC void oprint_va(ostream* out, const char* format, va_list va)
 {
     while (*format) {
         char ch = *format++;

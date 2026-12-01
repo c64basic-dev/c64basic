@@ -7,6 +7,7 @@
 #endif
 
 #include "unicode.h"
+#include "util.h"
 #include <stddef.h>
 
 
@@ -26,11 +27,11 @@
 // PRIVATE - do not call these directly. They do the work of the inline
 // functions below for everything but ASCII, which those handle themselves,
 // and they assert that they are not given ASCII
-size_t utf8_size_long(codepoint code);
-size_t utf8_encode_long(char* begin, codepoint code);
-size_t utf8_decode_long(codepoint* code, const char* begin, size_t max);
-size_t utf8_decode_lenient_long(codepoint* code, const char* begin, size_t max);
-size_t utf8_decode_reverse_long(codepoint* code, const char* end, size_t max);
+RT_EXTERN size_t utf8_size_long(codepoint code);
+RT_EXTERN size_t utf8_encode_long(char* begin, codepoint code);
+RT_EXTERN size_t utf8_decode_long(codepoint* code, const char* begin, size_t max);
+RT_EXTERN size_t utf8_decode_lenient_long(codepoint* code, const char* begin, size_t max);
+RT_EXTERN size_t utf8_decode_reverse_long(codepoint* code, const char* end, size_t max);
 
 
 // Get number of code units needed to encode 'code'

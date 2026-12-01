@@ -1,15 +1,14 @@
 #ifndef AST_PROGRAM_H
 #define AST_PROGRAM_H
 
-#include "types.h"
-#include <common.h>
-#include <runtime.h>
-
-
 // Outside the ast module, <ast.h> is included instead of this header
 #if !defined(AST_MODULE) && !defined(AST_H)
     #error "Outside the ast module, include <ast.h>, not <ast/...>"
 #endif
+
+#include "types.h"
+#include <common.h>
+#include <runtime.h>
 
 
 // Create and free a program. Freeing it frees its lines too

@@ -7,6 +7,7 @@
 #endif
 
 #include "chars.h"
+#include "util.h"
 
 
 // Detect file system of host
@@ -28,17 +29,17 @@ typedef struct {
 
 
 // Microsoft-family (DOS, OS/2 and Windows)
-const char* ms_filename_begin(const char* path);
-const char* ms_filename_end(const char* begin);
-void ms_path_split(path_parts* parts, const char* path);
-char_range ms_program_name(const char* path);
+RT_EXTERN const char* ms_filename_begin(const char* path);
+RT_EXTERN const char* ms_filename_end(const char* begin);
+RT_EXTERN void ms_path_split(path_parts* parts, const char* path);
+RT_EXTERN char_range ms_program_name(const char* path);
 
 
 // POSIX-family (Linux, UNIX, Solaris, AIX...)
-const char* posix_filename_begin(const char* path);
-const char* posix_filename_end(const char* begin);
-void posix_path_split(path_parts* parts, const char* path);
-char_range posix_program_name(const char* path);
+RT_EXTERN const char* posix_filename_begin(const char* path);
+RT_EXTERN const char* posix_filename_end(const char* begin);
+RT_EXTERN void posix_path_split(path_parts* parts, const char* path);
+RT_EXTERN char_range posix_program_name(const char* path);
 
 
 // The ones we use on host platform
@@ -49,10 +50,10 @@ char_range posix_program_name(const char* path);
 
 
 // Get components of a split pathname
-char_range path_directory(const path_parts* parts);
-char_range path_filename(const path_parts* parts);
-char_range path_basename(const path_parts* parts);
-char_range path_extension(const path_parts* parts);
+RT_EXTERN char_range path_directory(const path_parts* parts);
+RT_EXTERN char_range path_filename(const path_parts* parts);
+RT_EXTERN char_range path_basename(const path_parts* parts);
+RT_EXTERN char_range path_extension(const path_parts* parts);
 
 
 #endif // RUNTIME_FSYS_H
