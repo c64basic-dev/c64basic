@@ -39,7 +39,7 @@ static bool formatted_equals(const char* expect)
 }
 
 
-static ostream out = { formatted_put, foo };
+static ostream out = { formatted_put, foo, 0 };
 
 
 void test_ostream(void)
@@ -97,4 +97,22 @@ void test_ostream(void)
     formatted_clear();
     oprint(&out, "$A", at);
     TEST(formatted_equals("LINE 17"));
+
+    // The column counts code points and goes back to 0 after a newline
+    ostream col;
+    ostream_init(&col, formatted_put, foo);
+    formatted_clear();
+    TEST(col.column == 0);
+    oputz(&col, "AB");
+    TEST(col.column == 2);
+    oputc(&col, '\n');
+    TEST(col.column == 0);
+    oputz(&col, "x\xC3\xA6\xE2\x82\xAC");    // "x", U+00E6 and U+20AC
+    TEST(col.column == 3);
+    oputc(&col, '\r');
+    TEST(col.column == 0);
+    oprint(&col, "$I\t$Z\x7F", (integer)-12, "ab");    // TAB and DEL: no move
+    TEST(col.column == 5);
+    oprint(&col, "$$\n$N", (size_t)100);
+    TEST(col.column == 3);
 }

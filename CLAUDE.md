@@ -8,7 +8,9 @@ the reference.
 - Run the same programs as Commodore 64 BASIC, with modern types: 64-bit
   integers, 64-bit `double` and Unicode strings, and without the small limits
   of the original, such as on string length. Exact emulation is not a goal;
-  details such as rounding in `PRINT` may differ.
+  details such as rounding in `PRINT` may differ. So may the form of large
+  numbers: an integer is printed with all its digits, where the C64 prints
+  a number of more than 9 digits in exponent form (`1E+10`).
 - Support what BASIC programs commonly use beyond the language itself, such as
   moving the cursor and clearing the screen, which programs do through `PRINT`
   of control characters and `POKE` to specific addresses. Less common things,
@@ -22,7 +24,8 @@ the reference.
   and position, or the expression), the values involved, and variable names as
   the program wrote them. Problems that can be found before the program runs,
   such as `GOTO` to a line that does not exist, are reported as warnings
-  before it starts.
+  before it starts. The compiler includes the run-time checks by default;
+  an option is to leave them out, for speed.
 - Speed: the aim is to run BASIC programs up to a million times faster than a
   real Commodore 64. Performance matters in `runtime` and in the code the BASIC
   compiler generates; there, prefer fast paths for the common case (ASCII,
@@ -191,11 +194,28 @@ The modules:
   `src/runtime/rom/` into `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are
   compiled into the library. That is a build-time dependency only.
 - Modules to come follow the same pattern, possibly split into smaller
-  modules: among them an interpreter, a compiler and `editor`, the
+  modules: among them the compiler (`compiler`, program `c64basicc`), an
+  interpreter and `editor`, the
   C64-like environment for writing, running and debugging programs (called
   the editor, not an IDE). `editor` holds both a library and the final
   program, which is a public part of the project. Programs that only serve
   to try out a module, such as `parseln` and `parseprg`, stay in that module.
+- The compiler takes the direct way: a BASIC number becomes a C variable,
+  and an expression a C expression, with `runtime` called only for what
+  cannot be written directly, often through `static inline` functions. The
+  interpreter runs directly on the syntax tree, with no intermediate form.
+  `runtime` holds the state they share, such as output and the screen, but
+  not variables, which are C variables in a compiled program, nor stacks and
+  other parts of running a program, which differ between the two. Errors
+  are handled differently too, sharing at most small parts. Everything
+  specific to the C64, such as the screen, control codes and `POKE` to
+  special addresses, is in `runtime`, which stays one module if possible.
+- Order of work: code generation comes first, so there is something to run
+  as early as possible, before arrays and perhaps strings. Before that, the
+  analysis of integers must go far enough to generate integer `FOR` loops.
+  A numeric variable becomes an integer when every value it is ever given
+  is one. Integer arithmetic is checked for overflow (in standard C) as one
+  of the run-time checks; without them, overflow gives whatever C gives.
 - The compiler is to embed the source of `runtime` in the C it generates,
   everything `static`, and leave unused parts to the C compiler: there is
   no selection of parts such as `NEED_<PART>` macros. The `standalone` tool

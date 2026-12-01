@@ -8,6 +8,7 @@
 
 #include "util.h"
 #include <stddef.h>
+#include <stdint.h>
 
 
 // Type-safe allocation
@@ -21,14 +22,14 @@
 NORETURN RT_EXTERN void out_of_memory(void);
 
 
-// Helper for eg. xmalloc_array()
+// Helper for eg. xmalloc_array(): a * b, but out of memory if it overflows.
+// 'b' is usually a sizeof, so the compiler does the division
 static inline size_t alloc_mul(size_t a, size_t b)
 {
-    size_t n = a * b;
-    if (n < a) {
+    if (b != 0 && a > SIZE_MAX / b) {
         out_of_memory();
     }
-    return n;
+    return a * b;
 }
 
 

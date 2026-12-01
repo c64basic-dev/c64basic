@@ -1,4 +1,3 @@
-#include <runtime/bstring.h>
 #include <runtime/init.h>
 #include <runtime/pool.h>
 #include <runtime/region.h>
@@ -27,6 +26,5 @@ RT_STATIC void init_runtime(int argc, char* argv[])
     }
     region_init(&runtime.permanent, PERMANENT_BLOCK_SIZE);
     pool_init(&runtime.pool, &runtime.permanent);
-    bstr_init();
     runtime.stats.begin = stats_now();
 }

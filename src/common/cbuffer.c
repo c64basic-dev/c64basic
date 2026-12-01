@@ -188,8 +188,7 @@ static void put_in_buffer(void* user, char ch)
 // Make 'out' an output stream appending to 'buf'
 void cbuf_ostream(ostream* out, char_buffer* buf)
 {
-    out->put  = put_in_buffer;
-    out->user = buf;
+    ostream_init(out, put_in_buffer, buf);
 }
 
 

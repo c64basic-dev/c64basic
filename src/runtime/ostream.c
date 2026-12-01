@@ -26,14 +26,39 @@ static void putc_on_stderr(void* user, char ch)
 
 
 // Standard devices
-RT_STATIC ostream std_output = { putc_on_stdout, NULL };
-RT_STATIC ostream std_error  = { putc_on_stderr, NULL };
+RT_STATIC ostream std_output = { putc_on_stdout, NULL, 0 };
+RT_STATIC ostream std_error  = { putc_on_stderr, NULL, 0 };
+
+
+// Set up a stream writing through 'put', at column 0
+RT_STATIC void ostream_init(ostream* out, put_fn* put, void* user)
+{
+    out->put    = put;
+    out->user   = user;
+    out->column = 0;
+}
+
+
+// Write one byte and keep the column up to date: a newline goes back to
+// column 0, and every printable ASCII character or first byte of a UTF-8
+// sequence moves one column on. Other control characters do not move it
+// TODO: control codes that move the cursor, once the screen is in place
+static void emit(ostream* out, char ch)
+{
+    out->put(out->user, ch);
+    unsigned char byte = (unsigned char)ch;
+    if (ch == '\n' || ch == '\r') {
+        out->column = 0;
+    } else if (byte >= 0x20u && byte != 0x7Fu && (byte & 0xC0u) != 0x80u) {
+        ++out->column;
+    }
+}
 
 
 // Single character
 RT_STATIC void oputc(ostream* out, char ch)
 {
-    out->put(out->user, ch);
+    emit(out, ch);
 }
 
 
@@ -41,7 +66,7 @@ RT_STATIC void oputc(ostream* out, char ch)
 RT_STATIC void oputz(ostream* out, const char* str)
 {
     while (*str) {
-        out->put(out->user, *str++);
+        emit(out, *str++);
     }
 }
 
@@ -52,7 +77,7 @@ RT_STATIC void oputr(ostream* out, char_range range)
     const char* str = range.str;
     const char* end = str + range.len;
     while (str < end) {
-        out->put(out->user, *str++);
+        emit(out, *str++);
     }
 }
 
@@ -92,7 +117,7 @@ RT_STATIC void oputl(ostream* out, line_number line)
 }
 
 
-// Line numbers are special to handle the 'line_number' type
+// Location in a BASIC program: file and line, or "LINE " and the line
 RT_STATIC void oputa(ostream* out, location at)
 {
     if (at.file) {
@@ -128,7 +153,7 @@ RT_STATIC void oprint_va(ostream* out, const char* format, va_list va)
     while (*format) {
         char ch = *format++;
         if (ch != '$') {
-            out->put(out->user, ch);
+            emit(out, ch);
         } else {
             ch = *format++;
             switch (ch) {

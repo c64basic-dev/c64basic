@@ -17,16 +17,28 @@
 typedef void put_fn(void* user, char ch);
 
 
-// Abstract output stream
+// Abstract output stream. 'column' is the position on the current line,
+// counted in code points from 0 and kept up to date by the functions below:
+// PRINT uses it for comma zones, TAB() and SPC(), and POS() returns it
+// PERF: every character is an indirect call of 'put'. A buffer in the stream,
+//       written in blocks, would make oputc() a compare and a store, but
+//       needs rules for when to write it (when full, at a newline, before
+//       input, before writing to std_error and at exit), which are easy to
+//       get wrong
 typedef struct {
     put_fn*  put;
     void*    user;
+    size_t   column;
 } ostream;
 
 
 // Not so abstract standard devices
 RT_EXTERN ostream std_output;
 RT_EXTERN ostream std_error;
+
+
+// Set up a stream writing through 'put', at column 0
+RT_EXTERN void ostream_init(ostream* out, put_fn* put, void* user);
 
 
 // Output single values
@@ -45,7 +57,7 @@ RT_EXTERN void oputz(ostream* out, const char* str);
 //
 // Specifier  Type         Output
 // =========  ===========  ================================
-// TODO: $A at_location
+//     $A     location     File and line, or "LINE " and line
 //     $B     bstring      BASIC string
 //     $C     char         Single character (passed as int)
 //     $Z     const char*  NUL-terminated string

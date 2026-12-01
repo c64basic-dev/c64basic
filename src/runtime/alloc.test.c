@@ -62,4 +62,11 @@ void test_alloc(void)
 
     u16ptr = xmalloc_array(uint16_t, 17);
     xfree(u16ptr);
+
+    // Products that fit; one that does not ends the program
+    TEST(alloc_mul(3, 5) == 15);
+    TEST(alloc_mul(0, SIZE_MAX) == 0);
+    TEST(alloc_mul(SIZE_MAX, 0) == 0);
+    TEST(alloc_mul(SIZE_MAX, 1) == SIZE_MAX);
+    TEST(alloc_mul(SIZE_MAX / 3, 3) == SIZE_MAX / 3 * 3);
 }

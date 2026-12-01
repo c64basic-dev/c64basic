@@ -31,6 +31,7 @@ typedef struct {
     runtime_cmdline cmdline;
     mem_region      permanent;  // never released
     mem_pool        pool;       // free lists, fed from 'permanent'
+    size_t          live_strings;   // bstrings allocated and not released
     struct {
         timers begin;
     } stats;

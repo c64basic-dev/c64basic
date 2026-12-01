@@ -11,13 +11,11 @@
 #include <stddef.h>
 
 
-// NOTE:
-// I don't think the decode-functions need to handle max==0 and can
-// be optimized. The calling code will need to handle the boundaries
-// itself and max==0 will be the stop-condition for the caller.
-// This is partly a consequence of strings not being nul-terminated.
-// It is only partly a consequence because utf8_decode_reverse() would
-// not see a nul-terminator.
+// PERF: The decode functions probably need not handle max == 0, which would
+//       make them a little faster. A caller has to check the bounds of the
+//       string itself anyway, as strings are not NUL-terminated, and stops
+//       when nothing is left; the same holds for utf8_decode_reverse(), which
+//       would not see a NUL-terminator either.
 
 
 // Most code units in the encoding of a valid code point

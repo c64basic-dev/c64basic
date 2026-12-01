@@ -27,10 +27,6 @@
 // BASIC turns into errors belong to the caller.
 
 
-// Set up, called by init_runtime()
-RT_EXTERN void bstr_init(void);
-
-
 // References
 RT_EXTERN bstring bstr_retain(bstring str);
 RT_EXTERN void    bstr_release(bstring str);

@@ -39,12 +39,26 @@ typedef struct {
 
 
 // All strings of one ASCII character, so CHR$, MID$(A$,I,1) and the like
-// need no allocation
-static single_char singles[128];
+// need no allocation. They are constant: being ASCII and IMMORTAL, they are
+// never written to, though handed out as non-const bstrings
+#define SINGLE(ch)    { { IMMORTAL, 1, 1, 0, 0, 0 }, { (char)(ch), '\0' } }
+#define SINGLES_8(ch) SINGLE(ch), SINGLE((ch) + 1), SINGLE((ch) + 2), \
+                      SINGLE((ch) + 3), SINGLE((ch) + 4), SINGLE((ch) + 5), \
+                      SINGLE((ch) + 6), SINGLE((ch) + 7)
+#define SINGLES_32(ch) SINGLES_8(ch), SINGLES_8((ch) + 8), \
+                       SINGLES_8((ch) + 16), SINGLES_8((ch) + 24)
+
+static const single_char singles[128] = {
+    SINGLES_32(0), SINGLES_32(32), SINGLES_32(64), SINGLES_32(96)
+};
 
 
-// Live allocated strings
-static size_t live;
+// String of the single ASCII character 'ch'
+static inline bstring single(unsigned char ch)
+{
+    assert(ch < 0x80u && offsetof(single_char, data) == sizeof(bstring_rep));
+    return (bstring)&singles[ch].rep;
+}
 
 
 // Start of the UTF-8 of 'rep'
@@ -72,7 +86,7 @@ static bstring new_rep(size_t units, size_t points, size_t room)
     rep->cur_unit  = 0;
     rep->cur_point = 0;
     data_of(rep)[units] = '\0';
-    ++live;
+    ++runtime.live_strings;
     return rep;
 }
 
@@ -92,7 +106,7 @@ static bstring make(const char* str, size_t units, size_t points)
         return NULL;
     }
     if (units == 1 && (unsigned char)*str < 0x80u) {
-        return &singles[(unsigned char)*str].rep;
+        return single((unsigned char)*str);
     }
     bstring rep = new_rep(units, points, units);
     memcpy(data_of(rep), str, units);
@@ -174,24 +188,6 @@ static bstring sub(bstring rep, size_t start, size_t count)
 }
 
 
-// Set up the single character strings
-RT_STATIC void bstr_init(void)
-{
-    for (size_t i = 0; i < 128; ++i) {
-        single_char* s   = &singles[i];
-        s->rep.refs      = IMMORTAL;
-        s->rep.units     = 1;
-        s->rep.points    = 1;
-        s->rep.cap       = 0;
-        s->rep.cur_unit  = 0;
-        s->rep.cur_point = 0;
-        s->data[0]       = (char)i;
-        s->data[1]       = '\0';
-        assert(data_of(&s->rep) == s->data);
-    }
-}
-
-
 // Get another reference to 'str', returns 'str'
 RT_STATIC bstring bstr_retain(bstring str)
 {
@@ -206,7 +202,7 @@ RT_STATIC bstring bstr_retain(bstring str)
 RT_STATIC void bstr_release(bstring str)
 {
     if (str && str->refs != IMMORTAL && --str->refs == 0) {
-        --live;
+        --runtime.live_strings;
         pool_free(&runtime.pool, str->cap, str);
     }
 }
@@ -325,7 +321,7 @@ RT_STATIC bstring bstr_from_codepoint(codepoint code)
 {
     assert(codepoint_valid(code));
     if (code < 0x80u) {
-        return &singles[code].rep;
+        return single((unsigned char)code);
     }
     char   buf[UTF8_MAX_UNITS];
     size_t units = utf8_encode(buf, code);
@@ -359,7 +355,7 @@ RT_STATIC bstring bstr_constant(char_range utf8)
     bstring rep = make(utf8.str, utf8.len, points);
     if (rep && rep->refs != IMMORTAL) {
         rep->refs = IMMORTAL;
-        --live;
+        --runtime.live_strings;
     }
     return rep;
 }
@@ -495,5 +491,5 @@ RT_STATIC bool bstr_equal(bstring a, bstring b)
 // Number of strings allocated and not yet released
 RT_STATIC size_t bstr_live(void)
 {
-    return live;
+    return runtime.live_strings;
 }
