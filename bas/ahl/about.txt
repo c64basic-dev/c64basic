@@ -1,0 +1,45 @@
+BASIC Computer Games
+====================
+
+The programs from "BASIC Computer Games, Microcomputer Edition" (1978),
+edited by David H. Ahl and published by Creative Computing. They were written
+for Microsoft 8K BASIC, Rev 4.0, a close relative of Commodore 64 BASIC, but
+do not use anything specific to the Commodore 64 (POKE to the screen, colours,
+control characters).
+
+They are here for testing the lexer, the parser and the analysis on real
+programs, and later the interpreter and the compiler.
+
+
+Source
+------
+
+Taken from https://github.com/coding-horror/basic-computer-games (commit
+a81c331c1d32f9553c6226639a415bfceb2daed6, 1 November 2026), which got them
+from Vintage BASIC (http://www.vintage-basic.net/games.html). The original
+.bas file of each game is copied as it is, with its own file name. Left out
+are files that are not from the book: checkers.annotated.bas,
+distributions.bas (from Craps) and king_variable_update.bas.
+
+The book itself can be read at https://www.atariarchives.org/basicgames/.
+
+
+Licence
+-------
+
+In June 2022, David H. Ahl placed everything he had written or edited into
+the public domain. Most of the programs were written by others and collected
+by Ahl, but the collection is generally treated as public domain. The
+repository they were taken from is released under the Unlicense.
+
+
+Known problems in the programs
+------------------------------
+
+stockmarket.bas, line 658:
+    PRINT "YOU HAVE USED $"-C5" MORE THAN YOU HAVE."
+    meant to print "$" followed by -C5, but parsed as a string minus a number,
+    which is a type mismatch, also on a Commodore 64 when the line is run.
+
+splat.bas, line 610:
+    GOTO 540, but there is no line 540.
