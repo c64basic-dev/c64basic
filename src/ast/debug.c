@@ -4,6 +4,7 @@
 #include <runtime.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 
 // Internal name of a statement tag
@@ -400,6 +401,264 @@ void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysi
         const ast_program* program = (const ast_program*)slots[i].value;
         if (program != complex->primary) {
             ast_dump_program(out, program, analysis);
+        }
+    }
+    xfree(slots);
+}
+
+
+//=============================================================================
+//  Tree form
+//=============================================================================
+
+// State of a tree dump
+typedef struct {
+    ostream out;
+    size_t  level;      // Depth of the node being written
+    bool    analysis;
+} tree_dump;
+
+
+// Start a line of the tree, indented by its depth
+static void tree_indent(tree_dump* t)
+{
+    for (size_t i = 0; i < t->level; ++i) {
+        oputz(&t->out, "    ");
+    }
+}
+
+
+// Writes the lower and upper limit of a range as [min..max], where 'none'
+// stands for no limit
+static void tree_range(tree_dump* t, integer min, integer max, integer none_min,
+                       integer none_max)
+{
+    oputc(&t->out, '[');
+    if (min == none_min) {
+        oputz(&t->out, "unlimited");
+    } else {
+        oprint(&t->out, "$I", min);
+    }
+    oputz(&t->out, "..");
+    if (max == none_max) {
+        oputz(&t->out, "unlimited");
+    } else {
+        oprint(&t->out, "$I", max);
+    }
+    oputc(&t->out, ']');
+}
+
+
+// Writes a size range as [min..max], or [min..] if 'max' is SIZE_MAX
+static void tree_size_range(tree_dump* t, size_t min, size_t max)
+{
+    if (max == SIZE_MAX) {
+        oprint(&t->out, "[$N..]", min);
+    } else {
+        oprint(&t->out, "[$N..$N]", min, max);
+    }
+}
+
+
+// Writes what is known about a number
+static void tree_number(tree_dump* t, const ast_expr_if_number* number)
+{
+    if (!number->got_value) {
+        oputz(&t->out, " floating");
+        return;
+    }
+    oprint(&t->out, " floating=$F", number->value);
+    if (number->int_val.good) {
+        if (number->int_val.got_value) {
+            oprint(&t->out, " integer=$I", number->int_val.value);
+        } else {
+            oputz(&t->out, " integer=?");
+        }
+        oputz(&t->out, " range=");
+        tree_range(t, number->int_val.min_value, number->int_val.max_value,
+                   INT64_MIN, INT64_MAX);
+    }
+}
+
+
+// Writes what is known about a string
+static void tree_string(tree_dump* t, const ast_expr_if_string* string)
+{
+    if (string->got_value) {
+        oprint(&t->out, " value=\"$R\"", string->value);
+    }
+    oputz(&t->out, " codes=");
+    tree_size_range(t, string->min_codes, string->max_codes);
+    oputz(&t->out, " units=");
+    tree_size_range(t, string->min_units, string->max_units);
+}
+
+
+// Writes 'expr' and its sub-expressions, one level deeper than now. If
+// 'jump' and the analysis is written, a line number tells whether it exists
+static void tree_expr(tree_dump* t, const ast_expr* expr, bool jump)
+{
+    ++t->level;
+    tree_indent(t);
+    oprint(&t->out, "$Z: type=$Z", e_name(expr->tag), r_name(expr->result));
+    switch (expr->tag) {
+        case e_lineno:
+            if (expr->u.lineno == NO_LINE_NUMBER) {
+                oputz(&t->out, " (no line number)");
+            } else {
+                oprint(&t->out, " $L", expr->u.lineno);
+            }
+            if (t->analysis && jump) {
+                oputz(&t->out, expr->analysis.target ? " (exists)" : " (missing)");
+            }
+            break;
+        case e_varref:
+        case e_FN:
+            oprint(&t->out, " used_name=$R normalized_name=$R type=$Z",
+                   expr->u.varref.used_name->text, expr->u.varref.normalized->text,
+                   v_name(expr->u.varref.type));
+            break;
+        default:
+            if (expr->result == r_number) {
+                tree_number(t, &expr->u.number);
+            } else if (expr->result == r_string) {
+                tree_string(t, &expr->u.string);
+            }
+            break;
+    }
+    oputc(&t->out, '\n');
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        tree_expr(t, expr->arguments.elements[i], false);
+    }
+    --t->level;
+}
+
+
+// Writes the items of DATA, one level deeper than now
+static void tree_data(tree_dump* t, const ast_data_list* list)
+{
+    ++t->level;
+    for (size_t i = 0; i < list->count; ++i) {
+        const ast_data_item* item = &list->items[i];
+        tree_indent(t);
+        oprint(&t->out, "text='$R' codes=$N", item->text, item->codes);
+        if (item->is_number) {
+            oprint(&t->out, " number=$F", item->number.value);
+            if (item->number.int_val.good) {
+                oprint(&t->out, " integer=$I", item->number.int_val.value);
+            }
+        }
+        oputc(&t->out, '\n');
+    }
+    --t->level;
+}
+
+
+// Writes the statements of 'list' at the current depth, the body of IF two
+// levels deeper
+static void tree_statements(tree_dump* t, const ast_statement_list* list)
+{
+    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
+        tree_indent(t);
+        oprint(&t->out, "Statement $Z\n", s_name(stmt->tag));
+        bool jump = stmt->tag != s_LIST;
+        for (size_t i = 0; i < stmt->param.count; ++i) {
+            tree_expr(t, stmt->param.elements[i], jump);
+        }
+        if (stmt->tag == s_IF) {
+            ++t->level;
+            tree_indent(t);
+            oputz(&t->out, "Body\n");
+            ++t->level;
+            tree_statements(t, &stmt->u.body);
+            t->level -= 2;
+        } else if (stmt->tag == s_DATA) {
+            tree_data(t, &stmt->u.data);
+        }
+    }
+}
+
+
+// Writes a line: its line number, and with analysis how many jumps go to
+// it, then its statements
+static void tree_line(tree_dump* t, const ast_line* line)
+{
+    if (line->lineno != NO_LINE_NUMBER) {
+        oprint(&t->out, "LINE $L", line->lineno);
+    } else {
+        oputz(&t->out, "LINE not present");
+    }
+    if (t->analysis && line->analysis.references > 0) {
+        oprint(&t->out, " (jumped to $N $Z)", line->analysis.references,
+               line->analysis.references == 1 ? "time" : "times");
+    }
+    oputc(&t->out, '\n');
+    tree_statements(t, &line->statements);
+}
+
+
+// Writes a program: a heading, its lines, and with analysis its DATA items
+static void tree_program(tree_dump* t, const ast_program* program)
+{
+    oprint(&t->out, "PROGRAM $Z", program->name ? program->name->text.str : "(no name)");
+    if (program->open_path) {
+        oprint(&t->out, " from $Z", program->open_path->text.str);
+    }
+    oputc(&t->out, '\n');
+    for (size_t i = 0; i < program->lines.size; ++i) {
+        tree_line(t, program->lines.array[i]);
+    }
+    if (t->analysis) {
+        oputz(&t->out, "DATA\n");
+        for (size_t i = 0; i < program->analysis.data.count; ++i) {
+            const ast_data_ref* ref = &program->analysis.data.refs[i];
+            oprint(&t->out, "    '$R' in $L\n", ref->item->text, ref->line->lineno);
+        }
+    }
+}
+
+
+// Set up a tree dump to 'out'
+static void tree_begin(tree_dump* t, char_buffer* out, bool analysis)
+{
+    cbuf_ostream(&t->out, out);
+    t->level = 0;
+    t->analysis = analysis;
+}
+
+
+// Write a line as a tree
+void ast_dump_line_tree(char_buffer* out, const ast_line* line, bool analysis)
+{
+    tree_dump t;
+    tree_begin(&t, out, analysis);
+    tree_line(&t, line);
+}
+
+
+// Write a program as a tree
+void ast_dump_program_tree(char_buffer* out, const ast_program* program, bool analysis)
+{
+    tree_dump t;
+    tree_begin(&t, out, analysis);
+    tree_program(&t, program);
+}
+
+
+// Write a program complex as a tree: its primary program first, then the
+// others in order of the path they were read from
+void ast_dump_complex_tree(char_buffer* out, const ast_complex* complex, bool analysis)
+{
+    tree_dump t;
+    tree_begin(&t, out, analysis);
+    if (complex->primary) {
+        tree_program(&t, complex->primary);
+    }
+    symtab_slot* slots = symtab_enumerate(&complex->programs);
+    for (size_t i = 0; i < symtab_count(&complex->programs); ++i) {
+        const ast_program* program = (const ast_program*)slots[i].value;
+        if (program != complex->primary) {
+            tree_program(&t, program);
         }
     }
     xfree(slots);

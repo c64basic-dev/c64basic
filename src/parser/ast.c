@@ -5,7 +5,6 @@
 #include <parser/parse.h>
 #include <runtime.h>
 #include <assert.h>
-#include <string.h>
 
 
 // Start a new line, allocated from 'region', or self-contained if NULL

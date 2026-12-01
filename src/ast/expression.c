@@ -1,6 +1,7 @@
 #include <ast/expression.h>
 #include <ast/init.h>
 #include <runtime.h>
+#include <stdint.h>
 #include <string.h>
 
 

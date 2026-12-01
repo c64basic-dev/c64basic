@@ -1,5 +1,4 @@
 #include <ast/init.h>
-#include <common.h>
 #include <runtime.h>
 
 

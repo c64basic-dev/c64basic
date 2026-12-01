@@ -3,6 +3,8 @@
 #include <runtime.h>
 #include <testing.h>
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 #include "test_ast.h"
 
 
@@ -75,6 +77,7 @@ static void test_dump(void)
     ast_add_statement(&line->statements, outer);
     TEST(dumps_as(line, "LET(ABC%(1), add(-2, .5)): LIST(#0, #max): END: IF(1) {IF(0) {}: STOP}"));
 
+
     ast.region = saved;
     ast_free_line(line);
 }
@@ -146,6 +149,33 @@ static void test_dump_program(void)
         "20 GOTO(#30)  [jumped to 1 time, missing #30]\n"
         "DATA\n"));
 
+    cbuf_clear(&out);
+    ast_dump_program_tree(&out, first, false);
+    TEST(equals_zz(cbuf_getz(&out),
+        "PROGRAM FIRST from first.bas\n"
+        "LINE 10\n"
+        "Statement GOTO\n"
+        "    lineno: type=lineno 20\n"
+        "LINE 20\n"
+        "Statement GOTO\n"
+        "    lineno: type=lineno 30\n"));
+    cbuf_clear(&out);
+    ast_dump_complex_tree(&out, &complex, true);
+    TEST(equals_zz(cbuf_getz(&out),
+        "PROGRAM SECOND\n"
+        "LINE 5 (jumped to 1 time)\n"
+        "Statement GOTO\n"
+        "    lineno: type=lineno 5 (exists)\n"
+        "DATA\n"
+        "PROGRAM FIRST from first.bas\n"
+        "LINE 10\n"
+        "Statement GOTO\n"
+        "    lineno: type=lineno 20 (exists)\n"
+        "LINE 20 (jumped to 1 time)\n"
+        "Statement GOTO\n"
+        "    lineno: type=lineno 30 (missing)\n"
+        "DATA\n"));
+
     symtab_free(&complex.programs);
     cbuf_free(&out);
     ast_free_program(first);
@@ -154,10 +184,69 @@ static void test_dump_program(void)
 }
 
 
+// The tree form written by ast_dump_line_tree()
+static void test_dump_tree(void)
+{
+    mem_region* saved = ast.region;
+    ast_line* line = ast_new_line(NULL, "");
+    line->lineno = 10;
+    ast.region = line->region;
+
+    ast_statement* let = ast_new_statement(s_LET);
+    ast_expr* var = ast_new_expr(e_varref, r_string);
+    var->u.varref.used_name = ustr_get_z("ABC");
+    var->u.varref.normalized = ustr_get_z("AB");
+    var->u.varref.type = v_string_array;
+    ast_expr* index = new_int(1);
+    index->u.number.got_value = true;
+    index->u.number.int_val.min_value = 1;
+    index->u.number.int_val.max_value = INT64_MAX;
+    ast_add_expr(&var->arguments, index);
+    ast_add_expr(&let->param, var);
+    ast_expr* str = ast_new_expr(e_string, r_string);
+    str->u.string.got_value = true;
+    str->u.string.value = range_z("HI");
+    str->u.string.min_codes = str->u.string.max_codes = 2;
+    str->u.string.min_units = str->u.string.max_units = 2;
+    ast_add_expr(&let->param, str);
+    ast_add_statement(&line->statements, let);
+
+    ast_statement* outer = ast_new_statement(s_IF);
+    ast_expr* half = ast_new_expr(e_number, r_number);
+    half->u.number.got_value = true;
+    half->u.number.value = 0.5;
+    ast_add_expr(&outer->param, half);
+    ast_statement* go = ast_new_statement(s_GOTO);
+    ast_add_expr(&go->param, ast_new_lineno(20));
+    ast_add_statement(&outer->u.body, go);
+    ast_add_statement(&line->statements, outer);
+
+    char_buffer out;
+    cbuf_init(&out, 0);
+    ast_dump_line_tree(&out, line, false);
+    TEST(equals_zz(cbuf_getz(&out),
+        "LINE 10\n"
+        "Statement LET\n"
+        "    varref: type=string used_name=ABC normalized_name=AB type=string_array\n"
+        "        number: type=number floating=1 integer=1 range=[1..unlimited]\n"
+        "    string: type=string value=\"HI\" codes=[2..2] units=[2..2]\n"
+        "Statement IF\n"
+        "    number: type=number floating=.5\n"
+        "    Body\n"
+        "        Statement GOTO\n"
+        "            lineno: type=lineno 20\n"));
+    cbuf_free(&out);
+
+    ast.region = saved;
+    ast_free_line(line);
+}
+
+
 // Tests of debug.c
 void test_debug(void)
 {
     test_dump();
+    test_dump_tree();
     test_dump_program();
 
     TEST(equals_zz(r_name(r_undefined), "(undefined)"));

@@ -14,7 +14,7 @@ the reference.
   of control characters and `POKE` to specific addresses. Less common things,
   such as machine code started with `SYS` and calls through the KERNAL jump
   table (`$FFD2` and so on), may be supported for fun; that is why the ROM
-  images are in `etc/`.
+  images are in `src/runtime/rom/`.
 - Errors: a program stops where it would stop on a Commodore 64 (division by
   zero, overflow, illegal quantity and so on); infinity and NaN never reach the
   program. The messages need not resemble the C64's, which were limited by the
@@ -27,7 +27,7 @@ the reference.
   real Commodore 64. Performance matters in `runtime` and in the code the BASIC
   compiler generates; there, prefer fast paths for the common case (ASCII,
   small integers) and keep per-operation overhead low. It does not matter in
-  `bin2c`, `common`, `tools` or `testing`, where clarity wins.
+  `standalone`, `common`, `tools` or `testing`, where clarity wins.
 
 ## Language
 
@@ -41,7 +41,10 @@ the reference.
 - `include/` - public headers: one `<module>.h` per module, with any further
   public headers of the module in `include/<module>/`.
 - `src/<module>/` - sources and private headers of a module. The modules are
-  `bin2c`, `testing`, `common`, `tools`, `runtime`, `ast` and `parser`.
+  `standalone`, `testing`, `common`, `tools`, `runtime`, `ast` and `parser`.
+- `src/runtime/rom/` - the Commodore 64 ROM images (BASIC, KERNAL and
+  character generator), input to the `runtime` build. A module keeps its own
+  input files under `src/<module>/`, binary or not.
 - `out/<compiler>/` - build output only: programs in `bin/`, libraries in
   `lib/`, objects in one directory per module, generated sources in
   `src/<module>/`, and files written by tests in `test/`. Never edit or
@@ -114,7 +117,8 @@ with functions and a few generic rules:
   they use in turn follows from their own `USES`, so a module lists only its
   direct dependencies. Link order and header dependencies are derived from it.
 - `PROGRAMS.<module>` lists the sources of the module that have a `main()`. A
-  new program must be added there. In `tools`, every source is a program.
+  new program must be added there. In `standalone` and `tools`, every source
+  is a program, found by wildcard.
 - Every other source of a library module, except `*.test.c`, goes into its
   library. Sources are found by wildcard.
 - An object depends on all headers of its module (public and private), on the
@@ -134,7 +138,7 @@ with functions and a few generic rules:
 
 The modules:
 
-- `bin2c` and `testing` depend on no other module.
+- `standalone` and `testing` depend on no other module.
 - Each of `testing`, `common`, `runtime`, `ast` and `parser` is built into a
   library in `out/<compiler>/lib/`.
 - `common` uses `runtime`, so programs that link `common` also link the
@@ -144,21 +148,24 @@ The modules:
   `parser`. Besides its test driver, the module holds the programs `parseln`,
   which parses one line given on the command line, and `parseprg`, which
   loads and parses a whole program (`-a` analyses it too) and dumps it.
+- `standalone` holds small, independent programs, one per `.c` file, that
+  use no other module: tools that run during the build, such as `bin2c`, and
+  tools meant to be run by hand while developing. As they need nothing else,
+  they can be built and run before any library, also by `HOST`.
 - `tools` holds small programs, one per `.c` file, that use `common`.
 - The `runtime` library must stay usable on its own, without any other module.
   Only its test driver uses `testing`; `runtime` does not use `common`.
 - Test code (`*.test.c`) is linked into test drivers only, never into a
   library.
-- `bin2c` is a single program built from all sources in its module (`SPECIAL`).
 - `test_rtlink` is linked from the objects of the `runtime` library and nothing
   else, so the build fails if the runtime depends on another module
   (`SPECIAL`).
 - Building `runtime` needs `bin2c` to run first: it turns the ROM images in
-  `etc/` into `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are
+  `src/runtime/rom/` into `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are
   compiled into the library. That is a build-time dependency only.
-- The `bin2c` that runs during the build comes from `HOST`: the selected
-  compiler, or `clang` when the `msc` family is cross-compiled. It is then
-  built in `out/clang/` on demand.
+- The `standalone` programs that run during the build come from `HOST`: the
+  selected compiler, or `clang` when the `msc` family is cross-compiled. They
+  are then built in `out/clang/` on demand.
 
 ## Testing
 

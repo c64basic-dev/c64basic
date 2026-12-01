@@ -8,9 +8,10 @@
 
 
 // Load and parse a BASIC program and write its syntax tree:
-//   parseprg [-a] NAME
-// NAME is found as by LOAD. With -a the program is analysed as well, and the
-// results are written too
+//   parseprg [-a] [-c] NAME
+// NAME is found as by LOAD. The tree is written with a node per line, or with
+// -c in the compact form, a line per line of the program. With -a the program
+// is analysed as well, and the results are written too
 int main(int argc, char* argv[])
 {
     init_runtime(argc, argv);
@@ -19,16 +20,19 @@ int main(int argc, char* argv[])
     init_parser();
 
     bool analysis = false;
+    bool compact = false;
     while (cmdline_option()) {
         const char* arg = cmdline_shift();
         if (equals_zz(arg, "-a")) {
             analysis = true;
+        } else if (equals_zz(arg, "-c")) {
+            compact = true;
         } else {
             msg_error("Bad option: $Z", arg);
         }
     }
     if (!cmdline_more()) {
-        msg_error("Usage: parseprg [-a] NAME");
+        msg_error("Usage: parseprg [-a] [-c] NAME");
     }
     const char* name = cmdline_shift();
     if (cmdline_more()) {
@@ -50,7 +54,11 @@ int main(int argc, char* argv[])
 
     char_buffer out;
     cbuf_init(&out, 0);
-    ast_dump_program(&out, ast.current, analysis);
+    if (compact) {
+        ast_dump_program(&out, ast.current, analysis);
+    } else {
+        ast_dump_program_tree(&out, ast.current, analysis);
+    }
     fputs(cbuf_getz(&out), stdout);
     cbuf_free(&out);
     ast_free_program(ast.current);

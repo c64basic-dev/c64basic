@@ -1,8 +1,9 @@
 Copyright of the Commodore 64 ROM images
 =========================================
 
-Notes on the copyright status of the ROM images in etc/ (basic.rom,
-kernal.rom, chargen.rom), compiled in November 2026 from public sources.
+Notes on the copyright status of the ROM images in src/runtime/rom/
+(basic.rom, kernal.rom, chargen.rom), compiled in November 2026 from public
+sources.
 This is a summary of what the sources say, not legal advice.
 
 
@@ -109,8 +110,8 @@ reference for the code this project emulates.
 What it means for this project
 ------------------------------
 
-- As long as the repository is private, the ROM images in etc/ are not a
-  problem.
+- As long as the repository is private, the ROM images in src/runtime/rom/
+  are not a problem.
 - bin2c compiles the ROM images into the runtime library. So any program or
   library shared with others contains Commodore's ROMs, not only a public
   repository.

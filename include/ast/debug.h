@@ -29,4 +29,11 @@ void ast_dump_program(char_buffer* out, const ast_program* program, bool analysi
 void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysis);
 
 
+// Write the same as a tree: one node per line, indented by its depth, with
+// all the information each node holds. With 'analysis' as above
+void ast_dump_line_tree(char_buffer* out, const ast_line* line, bool analysis);
+void ast_dump_program_tree(char_buffer* out, const ast_program* program, bool analysis);
+void ast_dump_complex_tree(char_buffer* out, const ast_complex* complex, bool analysis);
+
+
 #endif // AST_DEBUG_H

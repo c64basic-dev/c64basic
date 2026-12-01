@@ -1,8 +1,7 @@
-#include <common.h>
-#include <runtime.h>
+#include <ast/init.h>
 #include <ast/statement.h>
 #include <ast/types.h>
-#include <ast/init.h>
+#include <runtime.h>
 #include <string.h>
 
 

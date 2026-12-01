@@ -1,7 +1,8 @@
+#include <ast/init.h>
+#include <ast/types.h>
 #include <common.h>
 #include <runtime.h>
-#include <ast/types.h>
-#include <ast/init.h>
+#include <stddef.h>
 
 
 static char* copy_first_line(mem_region* region, const char* str)

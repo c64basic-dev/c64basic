@@ -1,3 +1,4 @@
+#include <ast.h>
 #include <common.h>
 #include <parser/error.h>
 #include <parser/init.h>

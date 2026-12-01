@@ -1,6 +1,6 @@
 #include <common/cbuffer.h>
-#include <common/chars.h>
 #include <common/init.h>
+#include <common/line.h>
 #include <common/message.h>
 #include <runtime.h>
 #include <assert.h>
