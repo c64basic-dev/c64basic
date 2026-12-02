@@ -116,6 +116,15 @@ void ast_program_append(ast_line* line)
         msg_report();
         die();
     }
+    if (line->statements.count == 0) {
+        location loc = { file, line->lineno };
+        msg_begin(msg_class_error, &loc);
+        msg_source(line->source, 0);
+        msg_print("Line $L has no statements", line->lineno);
+        ast_free_line(line);
+        msg_report();
+        die();
+    }
     if (size > 0 && line->lineno <= last) {
         location loc = { file, line->lineno };
         msg_begin(msg_class_error, &loc);

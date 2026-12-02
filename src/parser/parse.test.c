@@ -704,8 +704,10 @@ static void test_numbers(void)
     TEST(expr->tag == e_number);
     TEST(!expr->u.number.int_val.good);
     TEST(expr->u.number.value > 3.14159265 && expr->u.number.value < 3.14159266);
+    TEST(expr->u.number.got_value);
     expr = parsed_expr("@");
     TEST(expr->tag == e_number);
+    TEST(expr->u.number.got_value);
     TEST(expr->u.number.value > 3.14159265 && expr->u.number.value < 3.14159266);
 }
 

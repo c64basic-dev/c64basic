@@ -66,4 +66,8 @@ static inline size_t symtab_count(const symtab* tab)
 }
 
 
+// Maps a name to normalized so eg. 'Az' becomes the same as 'az'
+ustring normalize(ustring used_name);
+
+
 #endif // COMMON_SYMTAB_H

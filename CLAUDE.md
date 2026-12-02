@@ -374,7 +374,10 @@ Follow the existing code. In short:
   whatever is allocated before an error must be reachable from the handler. `runtime`
   cannot use `common` and reports its own run-time errors. Tests that check
   messages capture them with `msg_capture()` and `msg_release()` rather than
-  setting `common.msg.out` themselves. `panic()` and
+  setting `common.msg.out` themselves. An error that ends the program while
+  messages are captured is also written to the output used before, so a test
+  that reaches `die()` unexpectedly does not fail silently, and a breakpoint
+  in `die()` still shows the stack. `panic()` and
   `assert()` are for internal errors only, never for problems in a BASIC
   program.
 - Functions without parameters are declared `(void)`.

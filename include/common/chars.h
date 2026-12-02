@@ -19,4 +19,7 @@ static inline const char* skip_to_eol(const char* str)
 }
 
 
+const char* skip_floating(const char* str);
+
+
 #endif // COMMON_CHARS_H

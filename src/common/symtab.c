@@ -136,3 +136,19 @@ symtab_entry* symtab_enumerate(const symtab* tab)
     qsort(all, n, sizeof(symtab_entry), compare_slots);
     return all;
 }
+
+
+ustring normalize(ustring used_name)
+{
+    assert(used_name->text.len > 0);
+    char buf[2];
+    buf[0] = to_upper(used_name->text.str[0]);
+    if (used_name->text.len == 1) {
+        return ustr_get_n(buf, 1);
+    } else {
+        buf[1] = to_upper(used_name->text.str[1]);
+        return ustr_get_n(buf, 2);
+    }
+}
+
+

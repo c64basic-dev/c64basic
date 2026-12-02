@@ -61,7 +61,8 @@ void msg_report(void);
 
 
 // Write messages to the end of 'buf' instead of common.msg.out until
-// msg_release(), mainly for tests. Calls cannot be nested
+// msg_release(), mainly for tests. Calls cannot be nested. An error that ends
+// the program is written to common.msg.out as well, so it is seen
 void msg_capture(char_buffer* buf);
 void msg_release(void);
 

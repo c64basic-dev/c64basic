@@ -116,27 +116,30 @@ static bool append_fails(ast_line* line, const char* expect)
 }
 
 
-// Lines of a loaded program must come with increasing line numbers
+// Lines of a loaded program must have statements and come with increasing
+// line numbers
 static void test_append(void)
 {
     ast.current = ast_new_program(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
 
     ast_program_append(new_line(10, 1, "10 X"));
     ast_program_append(new_line(20, 1, "20 X"));
-    ast_program_append(new_line(25, 0, "25"));
     {
-        line_number expect[] = { 10, 20, 25, NO_LINE_NUMBER };
-        size_t statements[] = { 1, 1, 0 };
+        line_number expect[] = { 10, 20, NO_LINE_NUMBER };
+        size_t statements[] = { 1, 1 };
         TEST(lines_are(expect, statements));
     }
 
-    TEST(append_fails(new_line(25, 1, "25 X"),
-        "^\nprog.bas:25: error: Line 25 appears twice\n"));
+    // A line number alone, which deletes a line in the editor
+    TEST(append_fails(new_line(25, 0, "25"),
+        "^\nprog.bas:25: error: Line 25 has no statements\n"));
+    TEST(append_fails(new_line(20, 1, "20 X"),
+        "^\nprog.bas:20: error: Line 20 appears twice\n"));
     TEST(append_fails(new_line(15, 1, "15 X"),
-        "^\nprog.bas:15: error: Line 15 comes after line 25; line numbers must increase\n"));
+        "^\nprog.bas:15: error: Line 15 comes after line 20; line numbers must increase\n"));
     TEST(append_fails(new_line(NO_LINE_NUMBER, 1, "X"),
-        "^\nerror: Line number missing in prog.bas, after line 25\n"));
-    TEST(ast.current->lines.size == 3);
+        "^\nerror: Line number missing in prog.bas, after line 20\n"));
+    TEST(ast.current->lines.size == 2);
 
     ast_free_program(ast.current);
     ast.current = ast_new_program(ustr_get_z("PROG"), NULL);

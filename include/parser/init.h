@@ -37,7 +37,7 @@ typedef struct {
     ast_line*   saved_line;     // ast.line likewise
     const char* file;           // In messages, while parse_program() runs
     char_buffer text;           // The program parse_program() parses
-    bool        after_then;     // The next statement comes right after THEN
+    char_buffer scratch;        // For very local and careful use (and reuse)
 } parse_data;
 
 

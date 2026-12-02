@@ -14,21 +14,6 @@
 #include <stdlib.h>
 
 
-// Get normalized name           TODO: move to COMMON
-static ustring normalize(ustring used_name)
-{
-    assert(used_name->text.len > 0);
-    char buf[2];
-    buf[0] = to_upper(used_name->text.str[0]);
-    if (used_name->text.len == 1) {
-        return ustr_get_n(buf, 1);
-    } else {
-        buf[1] = to_upper(used_name->text.str[1]);
-        return ustr_get_n(buf, 2);
-    }
-}
-
-
 // Advance to next token
 static void next(void)
 {
@@ -185,12 +170,13 @@ static const builtin_function* find_builtin_function(token_tag token)
 static void parse_typed_list(ast_expr_array* array, const char* types)
 {
     bool optional = false;
+    size_t parsed = 0;      // 'array' may already hold other parameters
     for (const char* type = types; *type; ++type) {
         if (*type == '|') {
             optional = true;
             continue;
         }
-        if (array->count == 0) {
+        if (parsed == 0) {
             if (optional && (parser.lex.tag == t_paren_close
                           || parser.lex.tag == t_colon
                           || parser.lex.tag == t_eol)) {
@@ -218,6 +204,7 @@ static void parse_typed_list(ast_expr_array* array, const char* types)
                 break;
         }
         ast_add_expr(array, expr);
+        ++parsed;
     }
 }
 
@@ -550,7 +537,7 @@ static ast_expr* parse_operand(void)
             return parse_varref();
         case t_pi:
             expr = ast_new_expr(e_number, r_number);
-            expr->u.number.value = PI_VALUE;
+            set_number(&expr->u.number, PI_VALUE);
             next();
             break;
         case t_paren_open:
@@ -829,47 +816,22 @@ static ast_statement* parse_DEF(void)
 // Returns false if anything else is in the item, which READ rejects
 static bool data_number(char_range text, ast_expr_if_number* value)
 {
-    char buf[64];
-    size_t len = 0;
+    cbuf_clear(&parser.parse.scratch);
     for (size_t i = 0; i < text.len; ++i) {
         char ch = text.str[i];
         if (ch != ' ' && ch != '\t') {
-            if (len + 1 >= sizeof(buf)) {
-                return false;   // TODO: no limit on the length of a number
-            }
-            buf[len++] = ch;
+            cbuf_putc(&parser.parse.scratch, ch);
         }
     }
-    buf[len] = '\0';
 
-    const char* pos = buf;
-    if (*pos == '+' || *pos == '-') {
-        ++pos;
-    }
-    while (is_digit(*pos)) {
-        ++pos;
-    }
-    if (*pos == '.') {
-        ++pos;
-        while (is_digit(*pos)) {
-            ++pos;
-        }
-    }
-    if (*pos == 'E' || *pos == 'e') {
-        ++pos;
-        if (*pos == '+' || *pos == '-') {
-            ++pos;
-        }
-        while (is_digit(*pos)) {
-            ++pos;
-        }
-    }
+    const char* str = cbuf_getz(&parser.parse.scratch);
+    const char* pos = skip_floating(str);
     if (*pos != '\0') {
         return false;
     }
 
     // strtod() converts nothing in eg. "-" or "E5", which leaves 0
-    floating number = strtod(buf, NULL);
+    floating number = strtod(str, NULL);
     if (number == HUGE_VAL || number == -HUGE_VAL) {
         return false;   // TODO: ?OVERFLOW ERROR on the C64, not syntax error
     }
@@ -1033,27 +995,6 @@ static ast_statement* parse_INPUT_hash(void)
 }
 
 
-// Can the token begin an expression?
-static bool begins_expression(token_tag tag)
-{
-    switch (tag) {
-        case t_literal_int:
-        case t_literal_float:
-        case t_literal_str:
-        case t_identifier:
-        case t_paren_open:
-        case t_pi:
-        case t_FN:
-        case t_plus:
-        case t_minus:
-        case t_NOT:
-            return true;
-        default:
-            return find_builtin_function(tag) != NULL;
-    }
-}
-
-
 // TAB(number) or SPC(number) in the list of PRINT. The '(' is part of the
 // keyword, so "TAB (5)" is the array TA, as on the C64
 static ast_expr* parse_tab_spc(expr_tag tag)
@@ -1096,9 +1037,8 @@ static void parse_print_list(ast_expr_array* param)
                 item = parse_tab_spc(e_SPC);
                 break;
             default:
-                if (!begins_expression(tag)) {
-                    parse_error_syntax();
-                }
+                // A token that cannot begin an expression is a syntax error
+                // there, at the same position
                 item = parse_expr();
                 break;
         }
@@ -1274,7 +1214,7 @@ static ast_statement* parse_ON(void)
 }
 
 
-static void parse_all_statements(ast_statement_list* list);
+static void parse_all_statements(ast_statement_list* list, bool after_then);
 
 
 // IF condition THEN line, IF condition GOTO line, or IF condition THEN
@@ -1286,13 +1226,14 @@ static ast_statement* parse_IF(void)
     ast_statement* stmt = ast_new_statement(s_IF);
     next();
     ast_add_expr(&stmt->param, parse_expr());
+    bool after_then = false;
     switch (parser.lex.tag) {
         case t_THEN:
             next();
             if (parser.lex.tag == t_line_number) {
                 ast_add_statement(&stmt->u.body, parse_jump(s_GOTO));
             } else {
-                parser.parse.after_then = true;
+                after_then = true;
             }
             break;
         case t_GOTO:
@@ -1303,19 +1244,18 @@ static ast_statement* parse_IF(void)
             parse_error("THEN or GOTO expected");
             break;
     }
-    parse_all_statements(&stmt->u.body);
+    parse_all_statements(&stmt->u.body, after_then);
     return stmt;
 }
 
 
-// Parses all statements on the line
-static void parse_all_statements(ast_statement_list* list)
+// Parses all statements to the end of the line into 'list'. If 'after_then',
+// the first statement comes right after THEN, which matters for DATA
+static void parse_all_statements(ast_statement_list* list, bool after_then)
 {
-    while (parser.lex.tag != t_eol) {
+    for (bool first = true; parser.lex.tag != t_eol; first = false) {
         ast_statement* stmt = NULL;
         size_t pos = source_pos();
-        bool after_then = parser.parse.after_then;
-        parser.parse.after_then = false;
         switch (parser.lex.tag) {
             case t_identifier:
                 stmt = parse_assignment();
@@ -1336,7 +1276,7 @@ static void parse_all_statements(ast_statement_list* list)
                 stmt = parse_simple(s_CONT);
                 break;
             case t_DATA:
-                stmt = parse_DATA(after_then);
+                stmt = parse_DATA(first && after_then);
                 break;
             case t_DEF:
                 stmt = parse_DEF();
@@ -1462,14 +1402,13 @@ ast_line* parse_line(const char* source, mem_region* region)
     parser.parse.saved_line = ast.line;
     ast.region = parser.parse.line->region;
     ast.line = parser.parse.line;
-    parser.parse.after_then = false;
     lex_start(parser.parse.line->source);
     next();
     parser.parse.line->lineno = parse_optional_lineno();
     // A line with something after the line number, but no statements, such as
     // only REM, gets s_nop; a line number alone deletes the line in the editor
     bool has_content = parser.lex.tag != t_eol;
-    parse_all_statements(&parser.parse.line->statements);
+    parse_all_statements(&parser.parse.line->statements, false);
     if (has_content && parser.parse.line->statements.count == 0) {
         ast_add_statement(&parser.parse.line->statements, ast_new_statement(s_nop));
     }

@@ -103,20 +103,11 @@ ostream* msg_stream(void)
 }
 
 
-// Write the message: the source line unless interactive, '^' under the
-// column, then the location, the class and the text. After an error, go on
-// at common.on_error if interactive, and otherwise end the program
-void msg_report(void)
+// Write the message being reported to 'out': the source line unless
+// interactive, '^' under the column, then the location, the class and the text
+static void write_message(ostream* out)
 {
     msg_data* msg = &common.msg;
-    assert(msg->building);
-    msg->building = false;
-    if (msg->hidden) {
-        return;
-    }
-    ++msg->counts[msg->cls];
-
-    ostream* out = msg->out;
     if (msg->has_source) {
         const char* source = cbuf_getz(&msg->source);
         if (!common.interactive) {
@@ -134,6 +125,23 @@ void msg_report(void)
     oputz(out, ": ");
     oputr(out, cbuf_getr(&msg->text));
     oputc(out, '\n');
+}
+
+
+// Write the message, as write_message() describes. After an error, go on at
+// common.on_error if interactive, and otherwise end the program. An error that
+// ends the program while messages are captured is written to the output used
+// before msg_capture() too, so it is not lost with the program
+void msg_report(void)
+{
+    msg_data* msg = &common.msg;
+    assert(msg->building);
+    msg->building = false;
+    if (msg->hidden) {
+        return;
+    }
+    ++msg->counts[msg->cls];
+    write_message(msg->out);
 
     if (msg->cls == msg_class_error) {
         if (common.interactive) {
@@ -141,6 +149,9 @@ void msg_report(void)
             if (common.on_error) {
                 longjmp(*common.on_error, 1);
             }
+        }
+        if (msg->saved_out) {
+            write_message(msg->saved_out);
         }
         die();
     }
