@@ -25,7 +25,7 @@ static void next(void)
 static void end_of_statement(void)
 {
     if (parser.lex.tag != t_colon && parser.lex.tag != t_eol) {
-        parse_error("Statement expected to be ended");
+        parse_error("':' or end of line expected");
     }
 }
 
@@ -113,41 +113,39 @@ static void check_type(const ast_expr* expr, result_type expected)
 }
 
 
-// Built-in function: its token, node, result type, and argument types as for
-// parse_typed_list()
+// Built-in function: its token and node. The type of its value and of its
+// arguments are in the description of the node, see <ast/info.h>
 typedef struct {
     token_tag   token;
     expr_tag    tag;
-    result_type result;
-    const char* types;
 } builtin_function;
 
 
 // All built-in functions
 static const builtin_function builtin_functions[] = {
-    { t_ABS,          e_ABS,          r_number,  "N" },
-    { t_ASC,          e_ASC,          r_number,  "S" },
-    { t_ATN,          e_ATN,          r_number,  "N" },
-    { t_CHR_dollar,   e_CHR_dollar,   r_string,  "N" },
-    { t_COS,          e_COS,          r_number,  "N" },
-    { t_EXP,          e_EXP,          r_number,  "N" },
-    { t_FRE,          e_FRE,          r_number,  "?" },
-    { t_INT,          e_INT,          r_number,  "N" },
-    { t_LEFT_dollar,  e_LEFT_dollar,  r_string,  "SN" },
-    { t_LEN,          e_LEN,          r_number,  "S" },
-    { t_LOG,          e_LOG,          r_number,  "N" },
-    { t_MID_dollar,   e_MID_dollar,   r_string,  "SN|N" },
-    { t_PEEK,         e_PEEK,         r_number,  "N" },
-    { t_POS,          e_POS,          r_number,  "?" },
-    { t_RIGHT_dollar, e_RIGHT_dollar, r_string,  "SN" },
-    { t_RND,          e_RND,          r_number,  "N" },
-    { t_SGN,          e_SGN,          r_number,  "N" },
-    { t_SIN,          e_SIN,          r_number,  "N" },
-    { t_SQR,          e_SQR,          r_number,  "N" },
-    { t_STR_dollar,   e_STR_dollar,   r_string,  "N" },
-    { t_TAN,          e_TAN,          r_number,  "N" },
-    { t_USR,          e_USR,          r_number,  "N" },
-    { t_VAL,          e_VAL,          r_number,  "S" },
+    { t_ABS,           e_ABS },
+    { t_ASC,           e_ASC },
+    { t_ATN,           e_ATN },
+    { t_CHR_dollar,    e_CHR_dollar },
+    { t_COS,           e_COS },
+    { t_EXP,           e_EXP },
+    { t_FRE,           e_FRE },
+    { t_INT,           e_INT },
+    { t_LEFT_dollar,   e_LEFT_dollar },
+    { t_LEN,           e_LEN },
+    { t_LOG,           e_LOG },
+    { t_MID_dollar,    e_MID_dollar },
+    { t_PEEK,          e_PEEK },
+    { t_POS,           e_POS },
+    { t_RIGHT_dollar,  e_RIGHT_dollar },
+    { t_RND,           e_RND },
+    { t_SGN,           e_SGN },
+    { t_SIN,           e_SIN },
+    { t_SQR,           e_SQR },
+    { t_STR_dollar,    e_STR_dollar },
+    { t_TAN,           e_TAN },
+    { t_USR,           e_USR },
+    { t_VAL,           e_VAL },
 };
 
 
@@ -164,8 +162,9 @@ static const builtin_function* find_builtin_function(token_tag token)
 
 
 // Parses a comma-separated list of expressions whose types are given by
-// 'types', one character per expression: 'N' number, 'S' string, '?' either.
-// The expressions after a '|' may be left out. Stops at the first token after
+// 'types', as described in <ast/info.h>, with only 'N', 'S', '?' and '|':
+// one character per expression, and the expressions after a '|' may be left
+// out. Stops at the first token after
 // the list, which the caller checks
 static void parse_typed_list(ast_expr_array* array, const char* types)
 {
@@ -228,9 +227,11 @@ static void parse_func_arguments(ast_expr_array* array, const char* types)
 // Parses a call of a built-in function
 static ast_expr* parse_builtin_function(const builtin_function* func)
 {
-    ast_expr* expr = ast_new_expr(func->tag, func->result);
+    const ast_expr_info* info = ast_expr_info_of(func->tag);
+    assert(info->result == 'N' || info->result == 'S');
+    ast_expr* expr = ast_new_expr(func->tag, info->result == 'S' ? r_string : r_number);
     next();
-    parse_func_arguments(&expr->arguments, func->types);
+    parse_func_arguments(&expr->arguments, info->arguments);
     return expr;
 }
 
@@ -286,8 +287,8 @@ static ast_expr* parse_varref(void)
 
     ast_expr* expr = ast_new_expr(e_varref, rtype);
     expr->source_pos = pos;
-    expr->u.varref.used_name = used_name;
-    expr->u.varref.normalized = normalized;
+    expr->src.varref.used_name = used_name;
+    expr->src.varref.normalized = normalized;
 
     if (parser.lex.tag == t_paren_open) {
         switch (vtype) {
@@ -298,36 +299,47 @@ static ast_expr* parse_varref(void)
         }
         parse_expr_list(&expr->arguments);
     }
-    expr->u.varref.type = vtype;
+    expr->src.varref.type = vtype;
 
     return expr;
 }
 
 
-// Sets 'number' to the constant 'value', and records it as an integer too if
-// it has an integer value
-static void set_number(ast_expr_if_number* number, floating value)
+// Sets 'number' to the constant integer 'value'. 'value' as floating may be
+// rounded, as a double cannot hold all 64-bit integers
+static void set_integer(ast_known_number* number, integer value)
 {
     number->got_value = true;
-    number->value = value;
+    number->value = (floating)value;
+    number->int_val.good = true;
+    number->int_val.got_value = true;
+    number->int_val.value = value;
+    number->int_val.min_value = value;
+    number->int_val.max_value = value;
+}
+
+
+// Sets 'number' to the constant 'value', and records it as an integer too if
+// it has an integer value
+static void set_number(ast_known_number* number, floating value)
+{
     // The cast is undefined outside the range of 'integer', -2^63 to 2^63
     if (value >= (floating)INTEGER_MIN && value < -(floating)INTEGER_MIN) {
         integer int_value = (integer)value;
         if ((floating)int_value == value) {
-            number->int_val.good = true;
-            number->int_val.got_value = true;
-            number->int_val.value = int_value;
-            number->int_val.min_value = int_value;
-            number->int_val.max_value = int_value;
+            set_integer(number, int_value);
+            return;
         }
     }
+    number->got_value = true;
+    number->value = value;
 }
 
 
 static ast_expr* parse_literal_float(void)
 {
     ast_expr* expr = ast_new_expr(e_number, r_number);
-    set_number(&expr->u.number, strtod(cbuf_getz(&parser.lex.no_spaces), NULL));
+    set_number(&expr->known.number, strtod(cbuf_getz(&parser.lex.no_spaces), NULL));
     next();
     return expr;
 }
@@ -344,14 +356,7 @@ static ast_expr* parse_literal_int(void)
     }
 
     ast_expr* expr = ast_new_expr(e_number, r_number);
-    integer int_value = (integer)value;
-    expr->u.number.got_value = true;
-    expr->u.number.value = (floating)int_value;
-    expr->u.number.int_val.good = true;
-    expr->u.number.int_val.got_value = true;
-    expr->u.number.int_val.value = int_value;
-    expr->u.number.int_val.min_value = int_value;
-    expr->u.number.int_val.max_value = int_value;
+    set_integer(&expr->known.number, (integer)value);
 
     next();
     return expr;
@@ -382,8 +387,8 @@ static size_t count_codes(char_range text)
         codepoint code;
         size_t size = utf8_decode(&code, str, len);
         if (size == 0) {
-            // TODO: move position, so the caret points to offending unit sequence
-            parse_error("String is not valid UTF-8");
+            parse_error_at((size_t)(str - parser.parse.line->source),
+                "String is not valid UTF-8");
         }
         len -= size;
         str += size;
@@ -399,12 +404,12 @@ static ast_expr* parse_literal_str(void)
     size_t code_count = count_codes(utf8_range);
 
     ast_expr* expr = ast_new_expr(e_string, r_string);
-    expr->u.string.got_value = true;
-    expr->u.string.value = utf8_range;
-    expr->u.string.min_units = utf8_range.len;
-    expr->u.string.max_units = utf8_range.len;
-    expr->u.string.min_codes = code_count;
-    expr->u.string.max_codes = code_count;
+    expr->known.string.got_value = true;
+    expr->known.string.value = utf8_range;
+    expr->known.string.min_units = utf8_range.len;
+    expr->known.string.max_units = utf8_range.len;
+    expr->known.string.min_codes = code_count;
+    expr->known.string.max_codes = code_count;
 
     next();
     return expr;
@@ -493,9 +498,9 @@ static ast_expr* parse_fn_name(void)
 
     ast_expr* expr = ast_new_expr(e_FN, r_number);
     expr->source_pos = pos;
-    expr->u.varref.used_name = used_name;
-    expr->u.varref.normalized = normalize(used_name);
-    expr->u.varref.type = v_float;
+    expr->src.varref.used_name = used_name;
+    expr->src.varref.normalized = normalize(used_name);
+    expr->src.varref.type = v_float;
     return expr;
 }
 
@@ -537,7 +542,7 @@ static ast_expr* parse_operand(void)
             return parse_varref();
         case t_pi:
             expr = ast_new_expr(e_number, r_number);
-            set_number(&expr->u.number, PI_VALUE);
+            set_number(&expr->known.number, PI_VALUE);
             next();
             break;
         case t_paren_open:
@@ -744,12 +749,13 @@ static ast_statement* parse_LET(void)
 
 
 // Statement whose parameters are a typed list as for parse_typed_list(),
-// without parentheses, eg. POKE
-static ast_statement* parse_typed_statement(statement_tag tag, const char* types)
+// without parentheses, eg. POKE. The types are in its description, see
+// <ast/info.h>
+static ast_statement* parse_typed_statement(statement_tag tag)
 {
     ast_statement* stmt = ast_new_statement(tag);
     next();
-    parse_typed_list(&stmt->param, types);
+    parse_typed_list(&stmt->param, ast_statement_info_of(tag)->param);
     end_of_statement();
     return stmt;
 }
@@ -773,7 +779,7 @@ static void parse_varref_list(ast_statement* stmt)
 // needed in FOR, NEXT and DEF FN
 static void check_simple_float(const ast_expr* expr, const char* what)
 {
-    if (expr->tag != e_varref || expr->u.varref.type != v_float) {
+    if (expr->tag != e_varref || expr->src.varref.type != v_float) {
         parse_error_at(expr->source_pos, "$Z must be a simple floating point variable", what);
     }
 }
@@ -814,7 +820,7 @@ static ast_statement* parse_DEF(void)
 // on the C64: spaces are ignored everywhere, and an optional sign, digits, a
 // '.' and an exponent may all be left out, so "", ".", "-" and "E5" are 0.
 // Returns false if anything else is in the item, which READ rejects
-static bool data_number(char_range text, ast_expr_if_number* value)
+static bool data_number(char_range text, ast_known_number* value)
 {
     cbuf_clear(&parser.parse.scratch);
     for (size_t i = 0; i < text.len; ++i) {
@@ -833,7 +839,7 @@ static bool data_number(char_range text, ast_expr_if_number* value)
     // strtod() converts nothing in eg. "-" or "E5", which leaves 0
     floating number = strtod(str, NULL);
     if (number == HUGE_VAL || number == -HUGE_VAL) {
-        return false;   // TODO: ?OVERFLOW ERROR on the C64, not syntax error
+        return false;   // Too big: READ fails as for any other bad item
     }
     set_number(value, number == 0.0 ? 0.0 : number);     // Not -0
     return true;
@@ -850,7 +856,7 @@ static ast_statement* parse_DATA(bool after_then)
     ast_statement* stmt = ast_new_statement(s_DATA);
     next();
     for (;;) {
-        ast_data_item* item = ast_add_data_item(&stmt->u.data);
+        ast_data_item* item = ast_add_data_item(&stmt->src.data);
         switch (parser.lex.tag) {
             case t_data_quoted:
                 // Never a number, as READ on the C64 rejects "5" for a number
@@ -1231,20 +1237,20 @@ static ast_statement* parse_IF(void)
         case t_THEN:
             next();
             if (parser.lex.tag == t_line_number) {
-                ast_add_statement(&stmt->u.body, parse_jump(s_GOTO));
+                ast_add_statement(&stmt->src.body, parse_jump(s_GOTO));
             } else {
                 after_then = true;
             }
             break;
         case t_GOTO:
             next();
-            ast_add_statement(&stmt->u.body, parse_jump(s_GOTO));
+            ast_add_statement(&stmt->src.body, parse_jump(s_GOTO));
             break;
         default:
             parse_error("THEN or GOTO expected");
             break;
     }
-    parse_all_statements(&stmt->u.body, after_then);
+    parse_all_statements(&stmt->src.body, after_then);
     return stmt;
 }
 
@@ -1264,7 +1270,7 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 next();
                 break;
             case t_CLOSE:
-                stmt = parse_typed_statement(s_CLOSE, "N");
+                stmt = parse_typed_statement(s_CLOSE);
                 break;
             case t_CLR:
                 stmt = parse_simple(s_CLR);
@@ -1318,7 +1324,7 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 stmt = parse_LIST();
                 break;
             case t_LOAD:
-                stmt = parse_typed_statement(s_LOAD, "|SNN");
+                stmt = parse_typed_statement(s_LOAD);
                 break;
             case t_NEW:
                 stmt = parse_simple(s_NEW);
@@ -1330,10 +1336,10 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 stmt = parse_ON();
                 break;
             case t_OPEN:
-                stmt = parse_typed_statement(s_OPEN, "N|NNS");
+                stmt = parse_typed_statement(s_OPEN);
                 break;
             case t_POKE:
-                stmt = parse_typed_statement(s_POKE, "NN");
+                stmt = parse_typed_statement(s_POKE);
                 break;
             case t_PRINT:
                 stmt = parse_PRINT();
@@ -1356,7 +1362,7 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 stmt = parse_RUN();
                 break;
             case t_SAVE:
-                stmt = parse_typed_statement(s_SAVE, "|SNN");
+                stmt = parse_typed_statement(s_SAVE);
                 break;
             case t_STOP:
                 stmt = parse_simple(s_STOP);
@@ -1365,10 +1371,10 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 stmt = parse_SYS();
                 break;
             case t_VERIFY:
-                stmt = parse_typed_statement(s_VERIFY, "|SNN");
+                stmt = parse_typed_statement(s_VERIFY);
                 break;
             case t_WAIT:
-                stmt = parse_typed_statement(s_WAIT, "NN|N");
+                stmt = parse_typed_statement(s_WAIT);
                 break;
             default:
                 parse_error_syntax();
@@ -1412,6 +1418,10 @@ ast_line* parse_line(const char* source, mem_region* region)
     if (has_content && parser.parse.line->statements.count == 0) {
         ast_add_statement(&parser.parse.line->statements, ast_new_statement(s_nop));
     }
+#ifdef DEBUG
+    // Debug builds check every line the parser builds
+    ast_check_line(parser.parse.line);
+#endif
     ast_line* line = parser.parse.line;
     parser.parse.line = NULL;
     ast.region = parser.parse.saved_region;

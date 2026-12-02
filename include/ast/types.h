@@ -13,18 +13,28 @@
 
 
 typedef struct ast_expr             ast_expr;
-typedef struct ast_expr_if_string   ast_expr_if_string;
-typedef struct ast_expr_if_number   ast_expr_if_number;
-typedef struct ast_expr_if_varref   ast_expr_if_varref;
 typedef struct ast_expr_array       ast_expr_array;
-typedef struct ast_line             ast_line;
+typedef struct ast_varref           ast_varref;
+typedef union  ast_expr_src         ast_expr_src;
+typedef struct ast_known_int        ast_known_int;
+typedef struct ast_known_number     ast_known_number;
+typedef struct ast_known_string     ast_known_string;
+typedef union  ast_expr_known       ast_expr_known;
+typedef struct ast_expr_analysis    ast_expr_analysis;
 typedef struct ast_statement        ast_statement;
 typedef struct ast_statement_list   ast_statement_list;
-typedef struct ast_program          ast_program;
-typedef struct ast_complex          ast_complex;
+typedef union  ast_statement_src    ast_statement_src;
+typedef struct ast_statement_analysis ast_statement_analysis;
 typedef struct ast_data_item        ast_data_item;
 typedef struct ast_data_list        ast_data_list;
 typedef struct ast_data_ref         ast_data_ref;
+typedef struct ast_data_ref_array   ast_data_ref_array;
+typedef struct ast_line             ast_line;
+typedef struct ast_line_analysis    ast_line_analysis;
+typedef struct ast_line_array       ast_line_array;
+typedef struct ast_program          ast_program;
+typedef struct ast_program_analysis ast_program_analysis;
+typedef struct ast_complex          ast_complex;
 
 
 typedef enum {
@@ -74,7 +84,7 @@ typedef enum {
     e_always_true,      // '<=>' on the C64: true, but both operands are evaluated
     e_AND,
     e_OR,
-    // Call of a function defined by DEF FN: name in u.varref, one argument
+    // Call of a function defined by DEF FN: name in src.varref, one argument
     e_FN,
     // Only in the list of PRINT and CMD: separators, and TAB( and SPC( with one
     // argument. They have no value
@@ -154,7 +164,46 @@ typedef enum {
 } statement_tag;
 
 
-struct ast_expr_if_string {
+// A variable as written in the program
+struct ast_varref {
+    ustring     used_name;  // As the program wrote it
+    ustring     normalized; // The name that identifies the variable
+    varref_type type;
+};
+
+
+// What the parser read for an expression, by 'tag'
+union ast_expr_src {
+    line_number lineno;     // e_lineno
+    ast_varref  varref;     // e_varref, e_FN
+};
+
+
+// What is known about the value of a numeric expression as an integer. If
+// 'good' is set, the value is always an integer between 'min_value' and
+// 'max_value', and if 'got_value' is also set, it is always 'value'
+struct ast_known_int {
+    bool    good;
+    bool    got_value;
+    integer value;
+    integer min_value;
+    integer max_value;
+};
+
+
+// What is known about the value of a numeric expression. If 'got_value' is
+// set, it is always 'value', as for a literal
+struct ast_known_number {
+    bool            got_value;
+    floating        value;
+    ast_known_int   int_val;
+};
+
+
+// What is known about the value of a string expression. If 'got_value' is
+// set, it is always 'value', as for a literal. Its length is between the
+// minimum and maximum, counted in UTF-8 code units and in code points
+struct ast_known_string {
     bool        got_value;
     char_range  value;
     size_t      min_units;
@@ -164,26 +213,14 @@ struct ast_expr_if_string {
 };
 
 
- struct ast_expr_if_number {
-    bool     got_value;
-    floating value;
-    struct {
-        bool    good;
-        bool    got_value;
-        integer value;
-        integer min_value;
-        integer max_value;
-    } int_val;
+// What is known about the value of an expression, by 'result'
+union ast_expr_known {
+    ast_known_number    number;     // r_number
+    ast_known_string    string;     // r_string
 };
 
 
-struct ast_expr_if_varref {
-    ustring     used_name;
-    ustring     normalized;
-    varref_type type;
-} ;
-
-
+// Sub-expressions of an expression
 struct ast_expr_array {
     size_t      count;
     size_t      cap;
@@ -191,25 +228,28 @@ struct ast_expr_array {
 };
 
 
-struct ast_expr  {
-    expr_tag        tag;
-    result_type     result;
-    ast_line*       line;       // The line it comes from, for messages
-    size_t          source_pos; // Offset in ast_line.source where it begins
-    ast_expr_array  arguments;  // Sub-expressions: operands, arguments or indices
-    union {
-        line_number         lineno;
-        ast_expr_if_string  string;
-        ast_expr_if_number  number;
-        ast_expr_if_varref  varref;
-    } u;
-    // 'analysis' is not for parsing, but used by code analysis
-    struct {
-        ast_line*   target;     // e_lineno: the line it refers to, NULL if none
-    } analysis;
+// Results of code analysis for an expression
+struct ast_expr_analysis {
+    ast_line*   target;     // e_lineno: the line it refers to, NULL if none
 };
 
 
+// An expression. 'src' is what the parser read; 'known' is what is known
+// about the value, filled in by the parser for literals and by analysis
+struct ast_expr {
+    expr_tag            tag;
+    result_type         result;
+    ast_line*           line;       // The line it comes from, for messages
+    size_t              source_pos; // Offset in ast_line.source where it begins
+    ast_expr_array      arguments;  // Sub-expressions: operands, arguments or indices
+    ast_expr_src        src;
+    ast_expr_known      known;
+    // 'analysis' is not for parsing, but used by code analysis
+    ast_expr_analysis   analysis;
+};
+
+
+// A list of statements
 struct ast_statement_list {
     ast_statement* first;
     ast_statement* last;
@@ -226,10 +266,11 @@ struct ast_data_item {
     char_range          text;       // As READ gives it to a string variable
     size_t              codes;      // Number of code points in 'text'
     bool                is_number;  // Can be read into a numeric variable
-    ast_expr_if_number  number;
+    ast_known_number    number;
 };
 
 
+// The items of one DATA statement
 struct ast_data_list {
     size_t          count;
     size_t          cap;
@@ -237,23 +278,41 @@ struct ast_data_list {
 };
 
 
-struct ast_statement {
-    ast_statement*  next;
-    statement_tag   tag;
-    ast_line*       line;       // The line it comes from, for messages
-    size_t          source_pos; // Offset in ast_line.source where it begins
-    ast_expr_array  param;
-    union {
-        ast_statement_list  body;   // s_IF: the rest of the line
-        ast_data_list       data;   // s_DATA: the items
-    } u;
-    // 'analysis' is not for parsing, but used by code analysis
-    struct {
-        ast_statement* if_when_then;  // TODO: for the compiler's blocks
-    } analysis;
+// What the parser read for a statement, besides its parameters, by 'tag'
+union ast_statement_src {
+    ast_statement_list  body;   // s_IF: the rest of the line
+    ast_data_list       data;   // s_DATA: the items
 };
 
 
+// Results of code analysis for a statement
+struct ast_statement_analysis {
+    ast_statement* if_true;     // TODO: for the compiler's blocks
+};
+
+
+// A statement
+struct ast_statement {
+    ast_statement*          next;
+    statement_tag           tag;
+    ast_line*               line;       // The line it comes from, for messages
+    size_t                  source_pos; // Offset in ast_line.source where it begins
+    ast_expr_array          param;
+    ast_statement_src       src;
+    // 'analysis' is not for parsing, but used by code analysis
+    ast_statement_analysis  analysis;
+};
+
+
+// Results of code analysis for a line
+struct ast_line_analysis {
+    ast_program*    owner;      // The program it belongs to
+    size_t          index;      // Its place in owner->lines.array
+    size_t          references; // Number of jumps to it
+};
+
+
+// A line of the program, or a line typed in without a line number
 struct ast_line {
     mem_region          internal;
     mem_region*         region;
@@ -261,11 +320,15 @@ struct ast_line {
     line_number         lineno;
     ast_statement_list  statements;
     // 'analysis' is not for parsing, but used by code analysis
-    struct {
-        ast_program*    owner;      // The program it belongs to
-        size_t          index;      // Its place in owner->lines.array
-        size_t          references; // Number of jumps to it
-    } analysis;
+    ast_line_analysis   analysis;
+};
+
+
+// The lines of a program
+struct ast_line_array {
+    size_t      cap;        // Allocated size of 'array'
+    size_t      size;       // Number of lines in 'array'
+    ast_line**  array;      // Sorted by line number
 };
 
 
@@ -276,27 +339,36 @@ struct ast_data_ref {
 };
 
 
-struct ast_program {
-    ustring         name;       // Name used in eg. LOAD
-    ustring         open_path;  // Pathname actually used to open file
-    struct {
-        size_t      cap;        // Allocated size of 'array'
-        size_t      size;       // Number of lines in 'array'
-        ast_line**  array;      // Sorted by line number
-    } lines;
-    // 'analysis' is not for parsing, but used by code analysis
-    struct {
-        struct {
-            size_t          cap;
-            size_t          count;
-            ast_data_ref*   refs;   // All DATA items in the order READ takes them
-        } data;
-    } analysis;
+// All DATA items of a program
+struct ast_data_ref_array {
+    size_t          cap;
+    size_t          count;
+    ast_data_ref*   refs;   // In the order READ takes them
 };
 
 
+// Results of code analysis for a program
+struct ast_program_analysis {
+    ast_data_ref_array  data;
+};
+
+
+// A program, as loaded from one file or typed in
+struct ast_program {
+    ast_program*            next;       // The next in ast_complex.list
+    ustring                 name;       // Name used in eg. LOAD
+    ustring                 open_path;  // Pathname actually used to open file
+    ast_line_array          lines;
+    // 'analysis' is not for parsing, but used by code analysis
+    ast_program_analysis    analysis;
+};
+
+
+// A program and the programs it loads
+// TODO: Use 'programs' to avoid parsing the same file multiple times.
 struct ast_complex {
     ast_program*    primary;
+    ast_program*    list;       // All programs, newest first, linked by 'next'
     symtab          programs;   // Indexed by ast_program.open_path
 };
 

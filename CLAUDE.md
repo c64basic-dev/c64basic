@@ -172,7 +172,14 @@ The modules:
   library in `out/<compiler>/lib/`.
 - `common` uses `runtime`, so programs that link `common` also link the
   `runtime` library after it.
-- `ast` holds the syntax tree and uses `common` and `runtime`.
+- `ast` holds the syntax tree and uses `common` and `runtime`. The
+  parameters of every statement and the arguments of every expression are
+  described by tables in `src/ast/info.c` (see `<ast/info.h>`), the one
+  place for them: the parser takes the types of built-in functions and
+  simple statements from there, dumps take the names, and `ast_check_line()`
+  and `ast_check_program()` check a tree against them. Debug builds check
+  every line the parser builds, and so does `parseprg`; a tree that fails is
+  a bug.
 - `parser` uses `ast`, `common` and `runtime`; `ast` never uses `parser`.
   Besides its test driver, the module holds the programs `parseln`, which
   parses one line given on the command line, and `parseprg`, which loads and

@@ -24,10 +24,10 @@ static bool dumps_as(const ast_line* line, const char* expect)
 static ast_expr* new_int(integer value)
 {
     ast_expr* expr = ast_new_expr(e_number, r_number);
-    expr->u.number.value = (floating)value;
-    expr->u.number.int_val.good = true;
-    expr->u.number.int_val.got_value = true;
-    expr->u.number.int_val.value = value;
+    expr->known.number.value = (floating)value;
+    expr->known.number.int_val.good = true;
+    expr->known.number.int_val.got_value = true;
+    expr->known.number.int_val.value = value;
     return expr;
 }
 
@@ -45,14 +45,14 @@ static void test_dump(void)
 
     ast_statement* let = ast_new_statement(s_LET);
     ast_expr* var = ast_new_expr(e_varref, r_number);
-    var->u.varref.used_name = ustr_get_z("ABC");
-    var->u.varref.type = v_integer_array;
+    var->src.varref.used_name = ustr_get_z("ABC");
+    var->src.varref.type = v_integer_array;
     ast_add_expr(&var->arguments, new_int(1));
     ast_add_expr(&let->param, var);
     ast_expr* add = ast_new_expr(e_add, r_number);
     ast_add_expr(&add->arguments, new_int(-2));
     ast_expr* half = ast_new_expr(e_number, r_number);
-    half->u.number.value = 0.5;
+    half->known.number.value = 0.5;
     ast_add_expr(&add->arguments, half);
     ast_add_expr(&let->param, add);
     ast_add_statement(&line->statements, let);
@@ -72,8 +72,8 @@ static void test_dump(void)
     ast_add_expr(&outer->param, new_int(1));
     ast_statement* inner = ast_new_statement(s_IF);
     ast_add_expr(&inner->param, new_int(0));
-    ast_add_statement(&outer->u.body, inner);
-    ast_add_statement(&outer->u.body, ast_new_statement(s_STOP));
+    ast_add_statement(&outer->src.body, inner);
+    ast_add_statement(&outer->src.body, ast_new_statement(s_STOP));
     ast_add_statement(&line->statements, outer);
     TEST(dumps_as(line, "LET(ABC%(1), add(-2, .5)): LIST(#0, #max): END: IF(1) {IF(0) {}: STOP}"));
 
@@ -132,9 +132,9 @@ static void test_dump_program(void)
 
     ast_complex complex;
     complex.primary = second;
+    complex.list = first;
+    first->next = second;
     symtab_init(&complex.programs);
-    symtab_insert(&complex.programs, ustr_get_z("second.bas"), second);
-    symtab_insert(&complex.programs, ustr_get_z("first.bas"), first);
     cbuf_clear(&out);
     ast_dump_complex(&out, &complex, true);
     TEST(equals_zz(cbuf_getz(&out),
@@ -191,31 +191,31 @@ static void test_dump_tree(void)
 
     ast_statement* let = ast_new_statement(s_LET);
     ast_expr* var = ast_new_expr(e_varref, r_string);
-    var->u.varref.used_name = ustr_get_z("ABC");
-    var->u.varref.normalized = ustr_get_z("AB");
-    var->u.varref.type = v_string_array;
+    var->src.varref.used_name = ustr_get_z("ABC");
+    var->src.varref.normalized = ustr_get_z("AB");
+    var->src.varref.type = v_string_array;
     ast_expr* index = new_int(1);
-    index->u.number.got_value = true;
-    index->u.number.int_val.min_value = 1;
-    index->u.number.int_val.max_value = INT64_MAX;
+    index->known.number.got_value = true;
+    index->known.number.int_val.min_value = 1;
+    index->known.number.int_val.max_value = INT64_MAX;
     ast_add_expr(&var->arguments, index);
     ast_add_expr(&let->param, var);
     ast_expr* str = ast_new_expr(e_string, r_string);
-    str->u.string.got_value = true;
-    str->u.string.value = range_z("HI");
-    str->u.string.min_codes = str->u.string.max_codes = 2;
-    str->u.string.min_units = str->u.string.max_units = 2;
+    str->known.string.got_value = true;
+    str->known.string.value = range_z("HI");
+    str->known.string.min_codes = str->known.string.max_codes = 2;
+    str->known.string.min_units = str->known.string.max_units = 2;
     ast_add_expr(&let->param, str);
     ast_add_statement(&line->statements, let);
 
     ast_statement* outer = ast_new_statement(s_IF);
     ast_expr* half = ast_new_expr(e_number, r_number);
-    half->u.number.got_value = true;
-    half->u.number.value = 0.5;
+    half->known.number.got_value = true;
+    half->known.number.value = 0.5;
     ast_add_expr(&outer->param, half);
     ast_statement* go = ast_new_statement(s_GOTO);
     ast_add_expr(&go->param, ast_new_lineno(20));
-    ast_add_statement(&outer->u.body, go);
+    ast_add_statement(&outer->src.body, go);
     ast_add_statement(&line->statements, outer);
 
     char_buffer out;
@@ -258,22 +258,6 @@ void test_debug(void)
     TEST(equals_zz(v_name(v_end_of_values), "(bad)"));
     for (int v = v_undefined + 1; v < v_end_of_values; ++v) {
         const char* name = v_name((varref_type)v);
-        TEST(!equals_zz(name, "(undefined)"));
-        TEST(!equals_zz(name, "(bad)"));
-    }
-
-    TEST(equals_zz(s_name(s_undefined), "(undefined)"));
-    TEST(equals_zz(s_name(s_end_of_values), "(bad)"));
-    for (int s = s_undefined + 1; s < s_end_of_values; ++s) {
-        const char* name = s_name((statement_tag)s);
-        TEST(!equals_zz(name, "(undefined)"));
-        TEST(!equals_zz(name, "(bad)"));
-    }
-
-    TEST(equals_zz(e_name(e_undefined), "(undefined)"));
-    TEST(equals_zz(e_name(e_end_of_values), "(bad)"));
-    for (int e = e_undefined + 1; e < e_end_of_values; ++e) {
-        const char* name = e_name((expr_tag)e);
         TEST(!equals_zz(name, "(undefined)"));
         TEST(!equals_zz(name, "(bad)"));
     }

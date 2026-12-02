@@ -1,118 +1,11 @@
 #include <ast/debug.h>
+#include <ast/info.h>
 #include <ast/types.h>
 #include <common.h>
 #include <runtime.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-
-// Internal name of a statement tag
-const char* s_name(statement_tag tag)
-{
-    switch (tag) {
-        case s_undefined: return "(undefined)";
-        case s_fatal    : return "fatal";
-        case s_nop      : return "nop";
-        case s_CLOSE    : return "CLOSE";
-        case s_CLR      : return "CLR";
-        case s_CMD      : return "CMD";
-        case s_CONT     : return "CONT";
-        case s_DEF      : return "DEF";
-        case s_DATA     : return "DATA";
-        case s_DIM      : return "DIM";
-        case s_END      : return "END";
-        case s_FOR      : return "FOR";
-        case s_GET      : return "GET";
-        case s_GET_hash : return "GET#";
-        case s_GOSUB    : return "GOSUB";
-        case s_GOTO     : return "GOTO";
-        case s_IF       : return "IF";
-        case s_INPUT    : return "INPUT";
-        case s_INPUT_hash: return "INPUT#";
-        case s_LET      : return "LET";
-        case s_LIST     : return "LIST";
-        case s_LOAD     : return "LOAD";
-        case s_NEW      : return "NEW";
-        case s_NEXT     : return "NEXT";
-        case s_ON_GOSUB : return "ON_GOSUB";
-        case s_ON_GOTO  : return "ON_GOTO";
-        case s_OPEN     : return "OPEN";
-        case s_POKE     : return "POKE";
-        case s_PRINT    : return "PRINT";
-        case s_PRINT_hash: return "PRINT#";
-        case s_READ     : return "READ";
-        case s_RESTORE  : return "RESTORE";
-        case s_RETURN   : return "RETURN";
-        case s_RUN      : return "RUN";
-        case s_SAVE     : return "SAVE";
-        case s_STOP     : return "STOP";
-        case s_SYS      : return "SYS";
-        case s_VERIFY   : return "VERIFY";
-        case s_WAIT     : return "WAIT";
-        default         : return "(bad)";
-    }
-}
-
-
-// Internal name of a expression tag
-const char* e_name(expr_tag tag)
-{
-    switch (tag) {
-        case e_undefined: return "(undefined)";
-        case e_lineno   : return "lineno";
-        case e_varref   : return "varref";
-        case e_number   : return "number";
-        case e_string   : return "string";
-        case e_unary_plus : return "unary_plus";
-        case e_unary_minus: return "unary_minus";
-        case e_NOT      : return "NOT";
-        case e_power    : return "power";
-        case e_mul      : return "mul";
-        case e_div      : return "div";
-        case e_add      : return "add";
-        case e_concat   : return "concat";
-        case e_sub      : return "sub";
-        case e_eq       : return "eq";
-        case e_ne       : return "ne";
-        case e_lt       : return "lt";
-        case e_le       : return "le";
-        case e_gt       : return "gt";
-        case e_ge       : return "ge";
-        case e_always_true: return "always_true";
-        case e_AND      : return "AND";
-        case e_OR       : return "OR";
-        case e_FN       : return "FN";
-        case e_semicolon: return "semicolon";
-        case e_comma    : return "comma";
-        case e_TAB      : return "TAB";
-        case e_SPC      : return "SPC";
-        case e_ABS       : return "ABS";
-        case e_ASC       : return "ASC";
-        case e_ATN       : return "ATN";
-        case e_CHR_dollar: return "CHR$";
-        case e_COS       : return "COS";
-        case e_EXP       : return "EXP";
-        case e_FRE       : return "FRE";
-        case e_INT       : return "INT";
-        case e_LEFT_dollar: return "LEFT$";
-        case e_LEN       : return "LEN";
-        case e_LOG       : return "LOG";
-        case e_MID_dollar: return "MID$";
-        case e_PEEK      : return "PEEK";
-        case e_POS       : return "POS";
-        case e_RIGHT_dollar: return "RIGHT$";
-        case e_RND       : return "RND";
-        case e_SGN       : return "SGN";
-        case e_SIN       : return "SIN";
-        case e_SQR       : return "SQR";
-        case e_STR_dollar: return "STR$";
-        case e_TAN       : return "TAN";
-        case e_USR       : return "USR";
-        case e_VAL       : return "VAL";
-        default         : return "(bad)";
-    }
-}
 
 
 // Internal name of a result type
@@ -181,8 +74,8 @@ static void dump_lineno(char_buffer* out, line_number lineno)
 // Writes a variable as used in the source, with the suffix of its type
 static void dump_varref(char_buffer* out, const ast_expr* expr)
 {
-    cbuf_putr(out, expr->u.varref.used_name->text);
-    switch (expr->u.varref.type) {
+    cbuf_putr(out, expr->src.varref.used_name->text);
+    switch (expr->src.varref.type) {
         case v_integer:
         case v_integer_array:
             cbuf_putc(out, '%');
@@ -198,7 +91,7 @@ static void dump_varref(char_buffer* out, const ast_expr* expr)
 
 
 // Writes a number, as an integer if it has an integer value
-static void dump_number(char_buffer* out, const ast_expr_if_number* number)
+static void dump_number(char_buffer* out, const ast_known_number* number)
 {
     digit_buffer buf;
     if (number->int_val.good && number->int_val.got_value) {
@@ -214,18 +107,18 @@ static void dump_expr(char_buffer* out, const ast_expr* expr)
 {
     switch (expr->tag) {
         case e_lineno:
-            dump_lineno(out, expr->u.lineno);
+            dump_lineno(out, expr->src.lineno);
             return;
         case e_varref:
             dump_varref(out, expr);
             break;
         case e_number:
-            dump_number(out, &expr->u.number);
+            dump_number(out, &expr->known.number);
             break;
         case e_string:
             cbuf_putc(out, '"');
-            if (expr->u.string.got_value) {
-                cbuf_putr(out, expr->u.string.value);
+            if (expr->known.string.got_value) {
+                cbuf_putr(out, expr->known.string.value);
             }
             cbuf_putc(out, '"');
             break;
@@ -234,7 +127,7 @@ static void dump_expr(char_buffer* out, const ast_expr* expr)
             dump_varref(out, expr);
             break;
         default:
-            cbuf_putz(out, e_name(expr->tag));
+            cbuf_putz(out, ast_expr_name(expr->tag));
             break;
     }
     dump_arguments(out, &expr->arguments);
@@ -271,14 +164,14 @@ static void dump_statements(char_buffer* out, const ast_statement_list* list)
         if (stmt != list->first) {
             cbuf_putz(out, ": ");
         }
-        cbuf_putz(out, s_name(stmt->tag));
+        cbuf_putz(out, ast_statement_name(stmt->tag));
         dump_arguments(out, &stmt->param);
         if (stmt->tag == s_IF) {
             cbuf_putz(out, " {");
-            dump_statements(out, &stmt->u.body);
+            dump_statements(out, &stmt->src.body);
             cbuf_putc(out, '}');
         } else if (stmt->tag == s_DATA) {
-            dump_data(out, &stmt->u.data);
+            dump_data(out, &stmt->src.data);
         }
     }
 }
@@ -314,12 +207,12 @@ static void dump_missing(char_buffer* out, const ast_statement_list* list)
                 const ast_expr* expr = stmt->param.elements[i];
                 if (expr->tag == e_lineno && !expr->analysis.target) {
                     cbuf_putc(out, ' ');
-                    dump_lineno(out, expr->u.lineno);
+                    dump_lineno(out, expr->src.lineno);
                 }
             }
         }
         if (stmt->tag == s_IF) {
-            dump_missing(out, &stmt->u.body);
+            dump_missing(out, &stmt->src.body);
         }
     }
 }
@@ -389,21 +282,18 @@ void ast_dump_program(char_buffer* out, const ast_program* program, bool analysi
 }
 
 
-// Writes 'complex': its primary program first, then the others in order of
-// the path they were read from, each as written by ast_dump_program()
+// Writes 'complex': its primary program first, then the others in the order of
+// 'complex->list', each as written by ast_dump_program()
 void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysis)
 {
     if (complex->primary) {
         ast_dump_program(out, complex->primary, analysis);
     }
-    symtab_entry* slots = symtab_enumerate(&complex->programs);
-    for (size_t i = 0; i < symtab_count(&complex->programs); ++i) {
-        const ast_program* program = (const ast_program*)slots[i].value;
+    for (const ast_program* program = complex->list; program; program = program->next) {
         if (program != complex->primary) {
             ast_dump_program(out, program, analysis);
         }
     }
-    xfree(slots);
 }
 
 
@@ -461,7 +351,7 @@ static void tree_size_range(tree_dump* t, size_t min, size_t max)
 
 
 // Writes what is known about a number
-static void tree_number(tree_dump* t, const ast_expr_if_number* number)
+static void tree_number(tree_dump* t, const ast_known_number* number)
 {
     if (!number->got_value) {
         oputz(&t->out, " floating");
@@ -482,7 +372,7 @@ static void tree_number(tree_dump* t, const ast_expr_if_number* number)
 
 
 // Writes what is known about a string
-static void tree_string(tree_dump* t, const ast_expr_if_string* string)
+static void tree_string(tree_dump* t, const ast_known_string* string)
 {
     if (string->got_value) {
         oprint(&t->out, " value=\"$R\"", string->value);
@@ -500,13 +390,13 @@ static void tree_expr(tree_dump* t, const ast_expr* expr, bool jump)
 {
     ++t->level;
     tree_indent(t);
-    oprint(&t->out, "$Z: type=$Z", e_name(expr->tag), r_name(expr->result));
+    oprint(&t->out, "$Z: type=$Z", ast_expr_name(expr->tag), r_name(expr->result));
     switch (expr->tag) {
         case e_lineno:
-            if (expr->u.lineno == NO_LINE_NUMBER) {
+            if (expr->src.lineno == NO_LINE_NUMBER) {
                 oputz(&t->out, " (no line number)");
             } else {
-                oprint(&t->out, " $L", expr->u.lineno);
+                oprint(&t->out, " $L", expr->src.lineno);
             }
             if (t->analysis && jump) {
                 oputz(&t->out, expr->analysis.target ? " (exists)" : " (missing)");
@@ -515,14 +405,14 @@ static void tree_expr(tree_dump* t, const ast_expr* expr, bool jump)
         case e_varref:
         case e_FN:
             oprint(&t->out, " used_name=$R normalized_name=$R type=$Z",
-                   expr->u.varref.used_name->text, expr->u.varref.normalized->text,
-                   v_name(expr->u.varref.type));
+                   expr->src.varref.used_name->text, expr->src.varref.normalized->text,
+                   v_name(expr->src.varref.type));
             break;
         default:
             if (expr->result == r_number) {
-                tree_number(t, &expr->u.number);
+                tree_number(t, &expr->known.number);
             } else if (expr->result == r_string) {
-                tree_string(t, &expr->u.string);
+                tree_string(t, &expr->known.string);
             }
             break;
     }
@@ -560,7 +450,7 @@ static void tree_statements(tree_dump* t, const ast_statement_list* list)
 {
     for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
         tree_indent(t);
-        oprint(&t->out, "Statement $Z\n", s_name(stmt->tag));
+        oprint(&t->out, "Statement $Z\n", ast_statement_name(stmt->tag));
         bool jump = stmt->tag != s_LIST;
         for (size_t i = 0; i < stmt->param.count; ++i) {
             tree_expr(t, stmt->param.elements[i], jump);
@@ -570,10 +460,10 @@ static void tree_statements(tree_dump* t, const ast_statement_list* list)
             tree_indent(t);
             oputz(&t->out, "Body\n");
             ++t->level;
-            tree_statements(t, &stmt->u.body);
+            tree_statements(t, &stmt->src.body);
             t->level -= 2;
         } else if (stmt->tag == s_DATA) {
-            tree_data(t, &stmt->u.data);
+            tree_data(t, &stmt->src.data);
         }
     }
 }
@@ -646,7 +536,7 @@ void ast_dump_program_tree(char_buffer* out, const ast_program* program, bool an
 
 
 // Write a program complex as a tree: its primary program first, then the
-// others in order of the path they were read from
+// others in the order of 'complex->list'
 void ast_dump_complex_tree(char_buffer* out, const ast_complex* complex, bool analysis)
 {
     tree_dump t;
@@ -654,12 +544,9 @@ void ast_dump_complex_tree(char_buffer* out, const ast_complex* complex, bool an
     if (complex->primary) {
         tree_program(&t, complex->primary);
     }
-    symtab_entry* slots = symtab_enumerate(&complex->programs);
-    for (size_t i = 0; i < symtab_count(&complex->programs); ++i) {
-        const ast_program* program = (const ast_program*)slots[i].value;
+    for (const ast_program* program = complex->list; program; program = program->next) {
         if (program != complex->primary) {
             tree_program(&t, program);
         }
     }
-    xfree(slots);
 }

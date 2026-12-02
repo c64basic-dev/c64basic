@@ -66,7 +66,9 @@ static inline size_t symtab_count(const symtab* tab)
 }
 
 
-// Maps a name to normalized so eg. 'Az' becomes the same as 'az'
+// Maps a name to normalized so eg. 'Az' becomes the same as 'az'. As on the
+// C64, only the first two characters count, so 'ABC' is the same as 'AB'.
+// Longer significant names, if they come, are to be handled here
 ustring normalize(ustring used_name);
 
 

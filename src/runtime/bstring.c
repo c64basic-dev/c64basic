@@ -14,15 +14,23 @@
 #include <string.h>
 
 
-// Reference count of strings that are never released
-#define IMMORTAL SIZE_MAX
+// Reference count of strings that are never released. A count that reaches
+// it by bstr_retain() also stays there: the string leaks instead of being
+// released too early, which takes 2^32 - 1 references to one string
+#define IMMORTAL UINT32_MAX
 
 
 // The representation; the UTF-8 follows right after it, then a NUL. The
 // cursor caches the byte offset of a code point index, so MID$ stepping
 // through a string that is not ASCII need not scan from the start each time
+// PERF: the header is 48 bytes (32-bit 'refs' saves nothing yet, as the
+// next field is aligned to 8), so strings of 16 bytes or more need a block of
+// 128. 'cap' as a size class byte next to 'refs' and the cursor moved out,
+// eg. only for strings that are not ASCII, would give 24 bytes, and strings
+// up to 39 bytes would fit in 64. Mostly a matter of memory and cache use;
+// measure with many short strings before changing it
 struct bstring_rep_struct {
-    size_t refs;        // IMMORTAL for constants and single characters
+    uint32_t refs;      // IMMORTAL for constants and single characters
     size_t units;       // code units (bytes)
     size_t points;      // code points; equal to 'units' means ASCII
     size_t cap;         // size of the whole block, for pool_free()

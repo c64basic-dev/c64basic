@@ -45,6 +45,7 @@ static bool parse_writes(const char* line, const char* expected, const char* exp
 {
     cbuf_clear(&written);
     ast_line* parsed = parse_line(line, NULL);
+    ast_check_line(parsed);
     char_buffer got;
     cbuf_init(&got, 0);
     ast_dump_line(&got, parsed);
@@ -176,8 +177,8 @@ static void test_simple_statements(void)
     parse_check("LIST 10-20", "LIST(#10, #20)");
     parse_check("LIST-", "LIST(#0, #max)");
 
-    parse_error_check("END 1", "    ^\nerror: Statement expected to be ended\n");
-    parse_error_check("RUN A", "    ^\nerror: Statement expected to be ended\n");
+    parse_error_check("END 1", "    ^\nerror: ':' or end of line expected\n");
+    parse_error_check("RUN A", "    ^\nerror: ':' or end of line expected\n");
 }
 
 
@@ -255,7 +256,7 @@ static void test_input(void)
     parse_error_check("INPUT \"X\",A", "         ^\nerror: ';' expected after the prompt of INPUT\n");
     parse_error_check("INPUT \"X\"A", "         ^\nerror: ';' expected after the prompt of INPUT\n");
     parse_error_check("INPUT \"X\";", "          ^\nerror: Syntax error\n");
-    parse_error_check("INPUT A$;\"X\"", "        ^\nerror: Statement expected to be ended\n");
+    parse_error_check("INPUT A$;\"X\"", "        ^\nerror: ':' or end of line expected\n");
     parse_error_check("INPUT 1", "      ^\nerror: Syntax error\n");
     parse_error_check("INPUT #1,A", "      ^\nerror: Syntax error\n");
     parse_error_check("INPUT#1", "       ^\nerror: Syntax error\n");
@@ -301,7 +302,7 @@ static void test_print(void)
     const ast_expr_array* param = &line->statements.first->param;
     TEST(param->count == 3);
     TEST(param->elements[0]->tag == e_varref);
-    TEST(param->elements[0]->u.varref.type == v_float_array);
+    TEST(param->elements[0]->src.varref.type == v_float_array);
     TEST(param->elements[1]->tag == e_semicolon && param->elements[1]->result == r_undefined);
     TEST(param->elements[2]->tag == e_TAB && param->elements[2]->result == r_undefined);
     TEST(param->elements[2]->source_pos == 14);
@@ -318,7 +319,7 @@ static void test_print(void)
     parse_error_check("PRINT \"A\"-1", "      ^\nerror: Type mismatch: number expected\n");
     parse_error_check("PRINT#", "      ^\nerror: Syntax error\n");
     parse_error_check("PRINT#\"X\"", "      ^\nerror: Type mismatch: number expected\n");
-    parse_error_check("PRINT#1 A", "        ^\nerror: Statement expected to be ended\n");
+    parse_error_check("PRINT#1 A", "        ^\nerror: ':' or end of line expected\n");
     parse_error_check("CMD", "   ^\nerror: Syntax error\n");
 }
 
@@ -391,7 +392,7 @@ static void test_typed_statements(void)
     parse_check("VERIFY N$", "VERIFY(N$)");
 
     parse_error_check("POKE 1", "      ^\nerror: Syntax error\n");
-    parse_error_check("POKE 1,2,3", "        ^\nerror: Statement expected to be ended\n");
+    parse_error_check("POKE 1,2,3", "        ^\nerror: ':' or end of line expected\n");
     parse_error_check("POKE 1,\"X\"", "       ^\nerror: Type mismatch: number expected\n");
     parse_error_check("WAIT 1", "      ^\nerror: Syntax error\n");
     parse_check("SYS 49152:END", "SYS(49152): END");
@@ -450,7 +451,7 @@ static void test_jumps(void)
     parse_error_check("ON X GO TO 90", "     ^\nerror: GOTO or GOSUB expected\n");
     parse_error_check("ON X", "    ^\nerror: GOTO or GOSUB expected\n");
     parse_error_check("ON \"A\" GOTO 1", "   ^\nerror: Type mismatch: number expected\n");
-    parse_error_check("ON X GOTO 10 Y", "             ^\nerror: Statement expected to be ended\n");
+    parse_error_check("ON X GOTO 10 Y", "             ^\nerror: ':' or end of line expected\n");
 }
 
 
@@ -528,7 +529,7 @@ static void test_data(void)
     parse_check("IF A THEN IF B THEN :DATA 1", "IF(A) {IF(B) {DATA(\"1\"=1)}}");
 
     ast_line* line = parse_line("DATA \xC3\x86\xC3\x98 ,\"\xC3\xA5\"", NULL);
-    const ast_data_list* data = &line->statements.first->u.data;
+    const ast_data_list* data = &line->statements.first->src.data;
     TEST(data->count == 2);
     TEST(data->items[0].codes == 3 && data->items[0].text.len == 5);
     TEST(data->items[1].codes == 1 && data->items[1].text.len == 2);
@@ -537,9 +538,9 @@ static void test_data(void)
 
     // The value of a number tells if it is an integer, as for a literal
     line = parse_line("DATA 1 2,1.5,-3,1E300,.", NULL);
-    data = &line->statements.first->u.data;
+    data = &line->statements.first->src.data;
     TEST(data->count == 5);
-    const ast_expr_if_number* number = &data->items[0].number;
+    const ast_known_number* number = &data->items[0].number;
     TEST(number->value == 12.0 && number->int_val.good && number->int_val.got_value);
     TEST(number->int_val.value == 12 && number->int_val.min_value == 12 && number->int_val.max_value == 12);
     number = &data->items[1].number;
@@ -554,7 +555,7 @@ static void test_data(void)
 
     parse_error_check("DATA \"AB\"CD",
         "         ^\nerror: ',' or the end of the statement expected after a quoted DATA item\n");
-    parse_error_check("DATA \"\xFF\"", "     ^\nerror: String is not valid UTF-8\n");
+    parse_error_check("DATA \"\xFF\"", "      ^\nerror: String is not valid UTF-8\n");
 }
 
 
@@ -589,7 +590,7 @@ static void test_operators(void)
 
     parse_error_check("A=1+", "    ^\nerror: Syntax error\n");
     parse_error_check("A=(1", "    ^\nerror: Syntax error\n");
-    parse_error_check("A=1)", "   ^\nerror: Statement expected to be ended\n");
+    parse_error_check("A=1)", "   ^\nerror: ':' or end of line expected\n");
     parse_error_check("A=*2", "  ^\nerror: Syntax error\n");
     parse_error_check("A=1 2 +", "       ^\nerror: Syntax error\n");
 }
@@ -652,7 +653,10 @@ static void test_strings(void)
     parse_error_check("A=-\"X\"", "   ^\nerror: Type mismatch: number expected\n");
     parse_error_check("A=NOT \"X\"", "      ^\nerror: Type mismatch: number expected\n");
     parse_error_check("A=\"X\" AND 1", "  ^\nerror: Type mismatch: number expected\n");
-    parse_error_check("A$=\"\xFF\"", "   ^\nerror: String is not valid UTF-8\n");
+    // The '^' is under the bad sequence; each bad byte counts as one column
+    parse_error_check("A$=\"\xFF\"", "    ^\nerror: String is not valid UTF-8\n");
+    parse_error_check("A$=\"\xC3\xA6x\xFFy\"", "      ^\nerror: String is not valid UTF-8\n");
+    parse_error_check("DATA AB\xC3", "       ^\nerror: String is not valid UTF-8\n");
 }
 
 
@@ -669,46 +673,46 @@ static void test_numbers(void)
 
     const ast_expr* expr = parsed_expr("42");
     TEST(expr->tag == e_number);
-    TEST(expr->u.number.value == 42.0);
-    TEST(expr->u.number.int_val.good);
-    TEST(expr->u.number.int_val.got_value);
-    TEST(expr->u.number.int_val.value == 42);
-    TEST(expr->u.number.int_val.min_value == 42);
-    TEST(expr->u.number.int_val.max_value == 42);
+    TEST(expr->known.number.value == 42.0);
+    TEST(expr->known.number.int_val.good);
+    TEST(expr->known.number.int_val.got_value);
+    TEST(expr->known.number.int_val.value == 42);
+    TEST(expr->known.number.int_val.min_value == 42);
+    TEST(expr->known.number.int_val.max_value == 42);
 
     expr = parsed_expr(".");
-    TEST(expr->u.number.int_val.good && expr->u.number.int_val.value == 0);
+    TEST(expr->known.number.int_val.good && expr->known.number.int_val.value == 0);
     expr = parsed_expr("1E");
-    TEST(expr->u.number.int_val.good && expr->u.number.int_val.value == 1);
+    TEST(expr->known.number.int_val.good && expr->known.number.int_val.value == 1);
     expr = parsed_expr("2.0");
-    TEST(expr->u.number.int_val.good && expr->u.number.int_val.value == 2);
+    TEST(expr->known.number.int_val.good && expr->known.number.int_val.value == 2);
     expr = parsed_expr("1E18");
-    TEST(expr->u.number.int_val.good && expr->u.number.int_val.value == 1000000000000000000);
+    TEST(expr->known.number.int_val.good && expr->known.number.int_val.value == 1000000000000000000);
     expr = parsed_expr("9223372036854775807");
-    TEST(expr->u.number.int_val.good && expr->u.number.int_val.value == INTEGER_MAX);
+    TEST(expr->known.number.int_val.good && expr->known.number.int_val.value == INTEGER_MAX);
 
     expr = parsed_expr("1.5");
-    TEST(!expr->u.number.int_val.good);
-    TEST(expr->u.number.value == 1.5);
+    TEST(!expr->known.number.int_val.good);
+    TEST(expr->known.number.value == 1.5);
     expr = parsed_expr("9223372036854775808");
-    TEST(!expr->u.number.int_val.good);
-    TEST(expr->u.number.value == 9223372036854775808.0);
+    TEST(!expr->known.number.int_val.good);
+    TEST(expr->known.number.value == 9223372036854775808.0);
     expr = parsed_expr("99999999999999999999");
-    TEST(!expr->u.number.int_val.good);
-    TEST(expr->u.number.value == 1E20);
+    TEST(!expr->known.number.int_val.good);
+    TEST(expr->known.number.value == 1E20);
     expr = parsed_expr("1E300");
-    TEST(!expr->u.number.int_val.good);
-    TEST(expr->u.number.value == 1E300);
+    TEST(!expr->known.number.int_val.good);
+    TEST(expr->known.number.value == 1E300);
 
     expr = parsed_expr("\xCF\x80");       // π in UTF-8
     TEST(expr->tag == e_number);
-    TEST(!expr->u.number.int_val.good);
-    TEST(expr->u.number.value > 3.14159265 && expr->u.number.value < 3.14159266);
-    TEST(expr->u.number.got_value);
+    TEST(!expr->known.number.int_val.good);
+    TEST(expr->known.number.value > 3.14159265 && expr->known.number.value < 3.14159266);
+    TEST(expr->known.number.got_value);
     expr = parsed_expr("@");
     TEST(expr->tag == e_number);
-    TEST(expr->u.number.got_value);
-    TEST(expr->u.number.value > 3.14159265 && expr->u.number.value < 3.14159266);
+    TEST(expr->known.number.got_value);
+    TEST(expr->known.number.value > 3.14159265 && expr->known.number.value < 3.14159266);
 }
 
 
@@ -831,13 +835,25 @@ static void test_types(void)
     for (size_t i = 0; i < stmt->param.count && i < elements(kinds); ++i) {
         const ast_expr* var = stmt->param.elements[i];
         TEST(var->tag == e_varref);
-        TEST(var->u.varref.type == kinds[i].type);
+        TEST(var->src.varref.type == kinds[i].type);
         TEST(var->result == kinds[i].result);
-        TEST(equals_rz(var->u.varref.normalized->text, kinds[i].normalized));
+        TEST(equals_rz(var->src.varref.normalized->text, kinds[i].normalized));
     }
-    TEST(equals_rz(stmt->param.elements[0]->u.varref.used_name->text, "abc"));
+    TEST(equals_rz(stmt->param.elements[0]->src.varref.used_name->text, "abc"));
     TEST(stmt->param.elements[4]->arguments.count == 2);
     ast_free_line(line);
+}
+
+
+// Characters the lexer does not know are named in the error
+static void test_bad_characters(void)
+{
+    parse_error_check("A='", "  ^\nerror: Unexpected character '''\n");
+    parse_error_check("[", "^\nerror: Unexpected character '['\n");
+    parse_error_check("A=\xC3\xA6", "  ^\nerror: Unexpected character '\xC3\xA6'\n");
+    parse_error_check("A=\x07", "  ^\nerror: Control character 7 is not allowed here\n");
+    parse_error_check("A=\xFF", "  ^\nerror: Not valid UTF-8\n");
+    parse_error_check("A=1'", "   ^\nerror: ':' or end of line expected\n");
 }
 
 
@@ -857,7 +873,7 @@ static void test_positions(void)
     ast_line* line = parse_line("10 PRINT 1: IF X THEN 20: GOTO 30", NULL);
     const ast_statement* print = line->statements.first;
     const ast_statement* if_stmt = print->next;
-    const ast_statement* then_goto = if_stmt->u.body.first;
+    const ast_statement* then_goto = if_stmt->src.body.first;
     const ast_statement* body_goto = then_goto->next;
     TEST(print->line == line && print->source_pos == 3);
     TEST(print->param.elements[0]->line == line);
@@ -974,6 +990,7 @@ static bool program_is(const char* name, bool analysis, const char* expect,
         resolve_lines();
         collect_data();
     }
+    ast_check_program(ast.current, analysis);
     char_buffer out;
     cbuf_init(&out, 0);
     ast_dump_program(&out, ast.current, analysis);
@@ -1125,6 +1142,7 @@ void test_parse(void)
     test_numbers();
     test_functions();
     test_types();
+    test_bad_characters();
     test_error_position();
     test_positions();
     test_program();

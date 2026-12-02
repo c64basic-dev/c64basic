@@ -19,7 +19,7 @@ static void visit_list(const ast_statement_list* list, visit_fn* visit)
     for (ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
         visit(stmt);
         if (stmt->tag == s_IF) {
-            visit_list(&stmt->u.body, visit);
+            visit_list(&stmt->src.body, visit);
         }
     }
 }
@@ -46,7 +46,7 @@ static const char* program_file(void)
 // Resolve a line number that 'expr' refers to
 static void resolve_lineno(ast_expr* expr)
 {
-    ast_line* target = ast_find_line(expr->u.lineno);
+    ast_line* target = ast_find_line(expr->src.lineno);
     expr->analysis.target = target;
     if (target) {
         ++target->analysis.references;
@@ -54,7 +54,7 @@ static void resolve_lineno(ast_expr* expr)
         location loc = { program_file(), expr->line->lineno };
         msg_begin(msg_class_warning, &loc);
         msg_source(expr->line->source, expr->source_pos);
-        msg_print("Line $L does not exist", expr->u.lineno);
+        msg_print("Line $L does not exist", expr->src.lineno);
         msg_report();
     }
 }
@@ -97,16 +97,16 @@ static void collect_statement(ast_statement* stmt)
     if (stmt->tag != s_DATA) {
         return;
     }
-    ast_program* program = ast.current;
-    for (size_t i = 0; i < stmt->u.data.count; ++i) {
-        if (program->analysis.data.count == program->analysis.data.cap) {
-            size_t cap = program->analysis.data.cap == 0 ? 64 : program->analysis.data.cap * 2;
-            program->analysis.data.refs = (ast_data_ref*)xrealloc(program->analysis.data.refs,
-                alloc_mul(cap, sizeof(ast_data_ref)));
-            program->analysis.data.cap = cap;
+    ast_data_ref_array* data = &ast.current->analysis.data;
+    const ast_data_list* items = &stmt->src.data;
+    for (size_t i = 0; i < items->count; ++i) {
+        if (data->count == data->cap) {
+            size_t cap = data->cap == 0 ? 64 : data->cap * 2;
+            data->refs = (ast_data_ref*)xrealloc(data->refs, alloc_mul(cap, sizeof(ast_data_ref)));
+            data->cap = cap;
         }
-        ast_data_ref* ref = &program->analysis.data.refs[program->analysis.data.count++];
-        ref->item = &stmt->u.data.items[i];
+        ast_data_ref* ref = &data->refs[data->count++];
+        ref->item = &items->items[i];
         ref->line = stmt->line;
     }
 }

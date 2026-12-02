@@ -1,4 +1,5 @@
 #include <ast/analysis.h>
+#include <ast/check.h>
 #include <ast/expression.h>
 #include <ast/init.h>
 #include <ast/line.h>
@@ -65,8 +66,9 @@ static ast_statement* add_jump(ast_statement_list* list, statement_tag tag,
 static void add_data(ast_statement_list* list, const char* text)
 {
     ast_statement* stmt = ast_new_statement(s_DATA);
-    ast_data_item* item = ast_add_data_item(&stmt->u.data);
+    ast_data_item* item = ast_add_data_item(&stmt->src.data);
     item->text = range_z(text);
+    item->codes = item->text.len;
     ast_add_statement(list, stmt);
 }
 
@@ -87,9 +89,16 @@ static void build_program(void)
 
     begin_line(20, "20 IF X THEN GOSUB 10: DATA A");
     ast_statement* stmt = ast_new_statement(s_IF);
+    stmt->source_pos = 3;
+    ast_expr* condition = ast_new_expr(e_varref, r_number);
+    condition->source_pos = 6;
+    condition->src.varref.used_name = ustr_get_z("X");
+    condition->src.varref.normalized = ustr_get_z("X");
+    condition->src.varref.type = v_float;
+    ast_add_expr(&stmt->param, condition);
     ast_add_statement(&building->statements, stmt);
-    add_jump(&stmt->u.body, s_GOSUB, 19, 10, NO_LINE_NUMBER);
-    add_data(&stmt->u.body, "A");
+    add_jump(&stmt->src.body, s_GOSUB, 19, 10, NO_LINE_NUMBER);
+    add_data(&stmt->src.body, "A");
     end_line();
 
     begin_line(30, "30 GOTO 40: DATA B");
@@ -137,7 +146,7 @@ static void test_resolve_lines(void)
         TEST(lines[i]->analysis.index == i);
     }
     TEST(first_param(&lines[0]->statements)->analysis.target == lines[2]);
-    TEST(first_param(&lines[1]->statements.first->u.body)->analysis.target == lines[0]);
+    TEST(first_param(&lines[1]->statements.first->src.body)->analysis.target == lines[0]);
     TEST(first_param(&lines[2]->statements)->analysis.target == NULL);
     TEST(first_param(&lines[3]->statements)->analysis.target == NULL);    // LIST
     TEST(lines[3]->statements.first->next->param.elements[0]->analysis.target == NULL);
@@ -150,13 +159,15 @@ static void test_resolve_lines(void)
 }
 
 
-// A second run starts afresh
+// A second run starts afresh, and the result passes ast_check_program()
 static void test_resolve_again(void)
 {
     build_program();
     resolve_lines();
     resolve_lines();
     TEST(ast.current->lines.array[0]->analysis.references == 2);
+    collect_data();
+    ast_check_program(ast.current, true);
     ast_free_program(ast.current);
     ast.current = NULL;
 }

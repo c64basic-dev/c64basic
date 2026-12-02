@@ -16,6 +16,10 @@ typedef struct {
     ast_line*    line;      // ... and belong to this line
     ast_program* current;
     ast_program* primary;
+    struct {
+        size_t   cap;           // Allocated size of 'counts'
+        size_t*  counts;        // Jumps counted for each line by ast_check_program()
+    } check;
 } ast_globals;
 
 

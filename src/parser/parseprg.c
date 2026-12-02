@@ -11,7 +11,8 @@
 //   parseprg [-a] [-c] NAME
 // NAME is found as by LOAD. The tree is written with a node per line, or with
 // -c in the compact form, a line per line of the program. With -a the program
-// is analysed as well, and the results are written too
+// is analysed as well, and the results are written too. The tree is checked
+// with ast_check_program() first
 int main(int argc, char* argv[])
 {
     init_runtime(argc, argv);
@@ -51,6 +52,7 @@ int main(int argc, char* argv[])
         resolve_lines();
         collect_data();
     }
+    ast_check_program(ast.current, analysis);
 
     char_buffer out;
     cbuf_init(&out, 0);

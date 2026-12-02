@@ -2,6 +2,7 @@
 #include <common.h>
 #include <parser/error.h>
 #include <parser/init.h>
+#include <parser/token.h>
 #include <runtime.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -73,9 +74,22 @@ void parse_warning_at(size_t source_pos, const char* format, ...)
 }
 
 
-// Reports a syntax error at the current token
+// Reports a syntax error at the current token. A character the lexer does
+// not know is named, as "Syntax error" says little about it
 void parse_error_syntax(void)
 {
+    if (parser.lex.tag == t_bad) {
+        if (parser.lex.text.len == 0) {
+            parse_error("Control character $N is not allowed here",
+                (size_t)(unsigned char)parser.lex.text.str[0]);
+        }
+        codepoint code;
+        if (utf8_decode(&code, parser.lex.text.str, parser.lex.text.len)
+            != parser.lex.text.len) {
+            parse_error("Not valid UTF-8");
+        }
+        parse_error("Unexpected character '$R'", parser.lex.text);
+    }
     parse_error("Syntax error");
 }
 

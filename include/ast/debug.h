@@ -11,9 +11,7 @@
 #include <stdbool.h>
 
 
-// Gets internal name
-const char* s_name(statement_tag tag);
-const char* e_name(expr_tag tag);
+// Gets internal name; for tags, see <ast/info.h>
 const char* r_name(result_type type);
 const char* v_name(varref_type type);
 

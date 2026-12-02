@@ -10,8 +10,10 @@
 
 // IWYU pragma: begin_exports
 #include "ast/analysis.h"
+#include "ast/check.h"
 #include "ast/debug.h"
 #include "ast/expression.h"
+#include "ast/info.h"
 #include "ast/init.h"
 #include "ast/line.h"
 #include "ast/program.h"
