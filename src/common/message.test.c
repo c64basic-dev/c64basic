@@ -92,6 +92,28 @@ static void test_interactive(void)
 }
 
 
+// A line of the program is written even when interactive, as it is usually
+// not on the screen
+static void test_prog_line(void)
+{
+    common.interactive = true;
+    msg_begin(msg_class_warning, NULL);
+    msg_prog_line("40 PRINT A(1,2)", 9);
+    msg_print("Look here");
+    msg_report();
+    msg_begin(msg_class_warning, NULL);
+    msg_source("PRINT A", 6);
+    msg_print("And here");
+    msg_report();
+    common.interactive = false;
+    TEST(written_equals("40 PRINT A(1,2)\n"
+                        "         ^\n"
+                        "warning: Look here\n"
+                        "      ^\n"
+                        "warning: And here\n"));
+}
+
+
 // Handlers nest: an error goes to the innermost one, which can pass it on to
 // the one outside it
 static void test_nested(void)
@@ -247,6 +269,7 @@ void test_message(void)
     test_report();
     test_column();
     test_interactive();
+    test_prog_line();
     test_nested();
     test_warning_mode();
     test_shorthands();

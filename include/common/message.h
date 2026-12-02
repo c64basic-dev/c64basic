@@ -17,10 +17,12 @@
 // Messages to the user are built in steps: msg_begin() starts one, msg_print()
 // and the other msg_ functions add to it, and msg_report() writes it to
 // common.msg.out. Only one message is built at a time. When
-// common.interactive is set, the source line is already on the screen, so
-// only '^' is written under it, and after an error it goes on with longjmp()
-// to common.on_error. Otherwise the source line is written too, and an error
-// ends the program.
+// common.interactive is set, the line given by msg_source() is the one just
+// typed, which is already on the screen, so only '^' is written under it, and
+// after an error it goes on with longjmp() to common.on_error. A line given by
+// msg_prog_line() is a line of the program, which is usually not on the
+// screen, so it is written as when not interactive. When not interactive, the
+// source line is always written, and an error ends the program.
 //
 // Catching errors: common.on_error points to the jmp_buf of the innermost
 // handler, or is NULL. A handler saves the one outside it and puts it back
@@ -56,6 +58,7 @@ void msg_begin(msg_class cls, const location* loc);
 void msg_print(const char* format, ...);
 void msg_vprint(const char* format, va_list va);
 void msg_source(const char* source, size_t column);   // Copies the line
+void msg_prog_line(const char* source, size_t column);
 ostream* msg_stream(void);
 void msg_report(void);
 

@@ -12,7 +12,7 @@
 // NAME is found as by LOAD. The tree is written with a node per line, or with
 // -c in the compact form, a line per line of the program. With -a the program
 // is analysed as well, and the results are written too. The tree is checked
-// with ast_check_program() first
+// with ast_check_prog() first
 int main(int argc, char* argv[])
 {
     init_runtime(argc, argv);
@@ -45,25 +45,25 @@ int main(int argc, char* argv[])
     if (result != fspec_ok) {
         msg_error("$Z: $Z", name, fspec_problem(result));
     }
-    if (!parse_program(&spec, range_z(""), NULL)) {
+    if (!parse_prog(&spec, range_z(""), NULL)) {
         msg_error("Program not found: $Z", name);
     }
     if (analysis) {
         resolve_lines();
         collect_data();
     }
-    ast_check_program(ast.current, analysis);
+    ast_check_prog(ast.current, analysis);
 
     char_buffer out;
     cbuf_init(&out, 0);
     if (compact) {
-        ast_dump_program(&out, ast.current, analysis);
+        ast_dump_prog(&out, ast.current, analysis);
     } else {
-        ast_dump_program_tree(&out, ast.current, analysis);
+        ast_dump_prog_tree(&out, ast.current, analysis);
     }
     fputs(cbuf_getz(&out), stdout);
     cbuf_free(&out);
-    ast_free_program(ast.current);
+    ast_free_prog(ast.current);
     ast.current = NULL;
 
     return EXIT_SUCCESS;

@@ -233,7 +233,7 @@ RT_STATIC void ms_path_split(path_parts* parts, const char* path)
 
 
 // Get name of program (pathname without ".exe")
-RT_STATIC char_range ms_program_name(const char* path)
+RT_STATIC char_range ms_prog_name(const char* path)
 {
     path_parts parts;
     ms_path_split(&parts, path);
@@ -272,7 +272,7 @@ RT_STATIC void posix_path_split(path_parts* parts, const char* path)
 
 
 // Get name of program (same as 'path')
-RT_STATIC char_range posix_program_name(const char* path)
+RT_STATIC char_range posix_prog_name(const char* path)
 {
     return range_z(path);
 }

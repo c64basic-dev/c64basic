@@ -100,11 +100,13 @@ endif
 # Every module is a directory src/<module>/. A library module is archived into
 # a library from all its sources, except its tests (*.test.c) and programs.
 # USES lists the modules a module uses directly, nearest first; what they use
-# in turn follows from their own USES. PROGRAMS lists the sources in the module
-# that have a main(). A program named test_<module> is the test driver of the
-# module: it is also linked with the tests and the testing library.
+# in turn follows from their own USES. TEST_USES lists modules that only the
+# test driver of a module uses, besides those in USES. PROGRAMS lists the
+# sources in the module that have a main(). A program named test_<module> is
+# the test driver of the module: it is also linked with the tests, the
+# libraries of TEST_USES and the testing library.
 
-LIBRARIES := testing runtime common ast parser
+LIBRARIES := testing runtime common ast parser analysis
 MODULES   := $(LIBRARIES) standalone tools
 
 USES.testing     :=
@@ -112,14 +114,18 @@ USES.runtime     :=
 USES.common      := runtime
 USES.ast         := common runtime
 USES.parser      := ast common runtime
+USES.analysis    := ast common runtime
 USES.standalone  :=
 USES.tools       := common
+
+TEST_USES.analysis := parser
 
 PROGRAMS.testing :=
 PROGRAMS.runtime := test_runtime test_rtlink test_rtstatic
 PROGRAMS.common  := test_common
 PROGRAMS.ast     := test_ast
 PROGRAMS.parser  := test_parser parseln parseprg
+PROGRAMS.analysis := test_analysis
 PROGRAMS.standalone := $(notdir $(basename $(wildcard src/standalone/*.c)))
 PROGRAMS.tools   := $(notdir $(basename $(wildcard src/tools/*.c)))
 
@@ -159,8 +165,14 @@ tests.o   = $(call objects,$(call tests.c,$1))
 library.a = $(if $(filter $1,$(LIBRARIES)),$(OUT)/lib/$P$1$A)
 programs  = $(PROGRAMS.$1:%=$(OUT)/bin/%$X)
 
-# Libraries that a program in module $1 is linked with, in link order
-libraries = $(foreach m,$1 $(call uses,$1),$(call library.a,$m))
+# Modules that the test driver of module $1 uses, directly or not, in link
+# order: those of USES and TEST_USES
+test.uses = $(call uniq,$(call uses,$1) $(foreach m,$(TEST_USES.$1),$m $(call uses,$m)))
+
+# Libraries that a program in module $1 is linked with, in link order, and
+# those that its test driver is linked with
+libraries      = $(foreach m,$1 $(call uses,$1),$(call library.a,$m))
+test.libraries = $(foreach m,$1 $(call test.uses,$1),$(call library.a,$m))
 
 # Module of object file $1, and of program name $1
 module.of.object  = $(firstword $(subst /, ,$(patsubst $(OUT)/%,%,$1)))
@@ -168,15 +180,15 @@ module.of.program = $(firstword $(foreach m,$(MODULES),$(if $(filter $1,$(PROGRA
 
 # Headers that an object in module $1 with stem $2 depends on: all headers of
 # its module, the public headers of the modules it uses and, for the tests and
-# the test driver, those of the testing library
+# the test driver, those of the modules in TEST_USES and the testing library
+is.test        = $(filter %.test test_$1,$(notdir $2))
 object.headers = $(call public.h,$1) $(call private.h,$1) \
-                 $(foreach m,$(call uses,$1),$(call public.h,$m)) \
-                 $(if $(filter %.test test_$1,$(notdir $2)),$(call public.h,testing))
+                 $(foreach m,$(if $(call is.test,$1,$2),$(call test.uses,$1),$(call uses,$1)),$(call public.h,$m)) \
+                 $(if $(call is.test,$1,$2),$(call public.h,testing))
 
 # Prerequisites of program $1 in module $2
 program.inputs = $(OUT)/$2/$1$O \
-                 $(if $(filter test_$2,$1),$(call tests.o,$2)) \
-                 $(call libraries,$2) \
+                 $(if $(filter test_$2,$1),$(call tests.o,$2) $(call test.libraries,$2),$(call libraries,$2)) \
                  $(if $(filter test_$2,$1),$(call library.a,testing))
 
 # Extra compile flags for the object being built: the module's own flags,
@@ -201,8 +213,10 @@ define COMPILE
 	$(CC.COMPILE)
 endef
 
+# The library is made anew, as ar would keep members whose sources are gone
 define ARCHIVE
 	$(MKDIR)
+	rm -f $@
 	$(CC.ARCHIVE)
 endef
 

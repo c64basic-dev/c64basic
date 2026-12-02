@@ -1,5 +1,6 @@
 #include <ast/check.h>
 #include <ast/debug.h>
+#include <ast/expr.h>
 #include <ast/info.h>
 #include <ast/init.h>
 #include <ast/types.h>
@@ -13,28 +14,35 @@
 
 // What is being checked
 typedef struct {
-    const ast_program*  program;    // NULL when a line is checked alone
+    const ast_prog*     prog;       // NULL when a line is checked alone
     const ast_line*     line;
     bool                analysis;   // Check the results of analysis too
-    size_t*             references; // Jumps counted for each line of 'program',
-                                    // in ast.check, so it is not lost if the
+    size_t*             counts;     // Counted for each line of 'prog', in
+                                    // ast.check, so it is not lost if the
                                     // check stops with longjmp()
-    size_t              data_index; // Next DATA item in program->analysis.data
+    size_t              data_index; // Next DATA item in prog->analysis.data
 } checker;
 
 
-// Report a bad tree at 'pos' in the line being checked, and stop
+// Report a bad tree at 'pos' in the line being checked, if any, and stop
 NORETURN static void bad(const checker* c, size_t pos, const char* format, ...)
 {
     const ast_line* line = c->line;
     const char* file = NULL;
-    if (c->program && c->program->open_path) {
-        file = c->program->open_path->text.str;
+    if (c->prog && c->prog->open_path) {
+        file = c->prog->open_path->text.str;
     }
-    location loc = { file, line->lineno };
-    msg_begin(msg_class_error, line->lineno != NO_LINE_NUMBER ? &loc : NULL);
-    size_t len = strlen(line->source);
-    msg_source(line->source, pos <= len ? pos : len);
+    location loc = { file, line ? line->lineno : NO_LINE_NUMBER };
+    msg_begin(msg_class_error, loc.line != NO_LINE_NUMBER ? &loc : NULL);
+    if (line) {
+        size_t len = strlen(line->source);
+        // A line of a program is usually not on the screen
+        if (c->prog) {
+            msg_prog_line(line->source, pos <= len ? pos : len);
+        } else {
+            msg_source(line->source, pos <= len ? pos : len);
+        }
+    }
     msg_print("Bad syntax tree: ");
     va_list va;
     va_start(va, format);
@@ -267,6 +275,9 @@ static void check_varref(checker* c, const ast_expr* expr, const char* what)
     if (varref->type <= v_undefined || varref->type >= v_end_of_values) {
         bad(c, expr->source_pos, "$Z has the bad type $I", what, (integer)varref->type);
     }
+    if (varref->key != ast_varref_key(varref)) {
+        bad(c, expr->source_pos, "$Z does not have the key of its name and type", what);
+    }
 }
 
 
@@ -312,10 +323,16 @@ static void check_expr(checker* c, const ast_expr* expr)
     if (expr->tag != e_lineno && expr->analysis.target) {
         bad(c, expr->source_pos, "$Z has a target line", info->name);
     }
+    if (expr->tag != e_varref && expr->tag != e_FN && expr->analysis.symbol) {
+        bad(c, expr->source_pos, "$Z has a symbol", info->name);
+    }
 
     switch (expr->tag) {
         case e_varref:
             check_varref(c, expr, "a variable");
+            if (expr->src.varref.type == v_FN) {
+                bad(c, expr->source_pos, "a variable has the type of FN");
+            }
             if (is_array(expr->src.varref.type) != (expr->arguments.count > 0)) {
                 bad(c, expr->source_pos, is_array(expr->src.varref.type)
                     ? "an array has no indices" : "a simple variable has indices");
@@ -323,8 +340,8 @@ static void check_expr(checker* c, const ast_expr* expr)
             break;
         case e_FN:
             check_varref(c, expr, "FN");
-            if (expr->src.varref.type != v_float) {
-                bad(c, expr->source_pos, "the name of FN is not of a simple floating point variable");
+            if (expr->src.varref.type != v_FN) {
+                bad(c, expr->source_pos, "FN does not have the type of FN");
             }
             break;
         case e_lineno:
@@ -353,11 +370,11 @@ static void check_expr(checker* c, const ast_expr* expr)
 }
 
 
-static void check_list(checker* c, const ast_statement_list* list);
+static void check_list(checker* c, const ast_stmt_list* list);
 
 
 // Check the items of DATA in 'stmt'
-static void check_data(checker* c, const ast_statement* stmt)
+static void check_data(checker* c, const ast_stmt* stmt)
 {
     const ast_data_list* list = &stmt->src.data;
     if (list->count > list->cap || (list->count > 0 && !list->items)) {
@@ -380,9 +397,9 @@ static void check_data(checker* c, const ast_statement* stmt)
 
 
 // Check a statement and its parameters, and the body of IF
-static void check_statement(checker* c, const ast_statement* stmt)
+static void check_stmt(checker* c, const ast_stmt* stmt)
 {
-    const ast_statement_info* info = ast_statement_info_of(stmt->tag);
+    const ast_stmt_info* info = ast_stmt_info_of(stmt->tag);
     if (!info) {
         bad(c, stmt->source_pos, "a statement has the bad tag $I", (integer)stmt->tag);
     }
@@ -402,12 +419,12 @@ static void check_statement(checker* c, const ast_statement* stmt)
 
 
 // Check a list of statements and the statements in it
-static void check_list(checker* c, const ast_statement_list* list)
+static void check_list(checker* c, const ast_stmt_list* list)
 {
     size_t count = 0;
-    const ast_statement* last = NULL;
-    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
-        check_statement(c, stmt);
+    const ast_stmt* last = NULL;
+    for (const ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
+        check_stmt(c, stmt);
         last = stmt;
         if (++count > list->count) {
             break;
@@ -423,19 +440,19 @@ static void check_list(checker* c, const ast_statement_list* list)
 void ast_check_line(const ast_line* line)
 {
     checker c = { NULL, line, false, NULL, 0 };
-    check_list(&c, &line->statements);
+    check_list(&c, &line->stmts);
 }
 
 
-// The index of the line in 'program' with the line number, or the number of
+// The index of the line in 'prog' with the line number, or the number of
 // lines if there is none
-static size_t find_line(const ast_program* program, line_number lineno)
+static size_t find_line(const ast_prog* prog, line_number lineno)
 {
     size_t low = 0;
-    size_t high = program->lines.size;
+    size_t high = prog->lines.size;
     while (low < high) {
         size_t mid = low + (high - low) / 2;
-        line_number here = program->lines.array[mid]->lineno;
+        line_number here = prog->lines.array[mid]->lineno;
         if (here == lineno) {
             return mid;
         }
@@ -445,17 +462,17 @@ static size_t find_line(const ast_program* program, line_number lineno)
             high = mid;
         }
     }
-    return program->lines.size;
+    return prog->lines.size;
 }
 
 
 // Check what resolve_lines() and collect_data() found in a list of
 // statements, and count the jumps to each line
-static void check_list_analysis(checker* c, const ast_statement_list* list)
+static void check_list_analysis(checker* c, const ast_stmt_list* list)
 {
-    const ast_program* program = c->program;
-    const ast_data_ref_array* data = &program->analysis.data;
-    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
+    const ast_prog* prog = c->prog;
+    const ast_data_ref_array* data = &prog->analysis.data;
+    for (const ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
         for (size_t i = 0; i < stmt->param.count; ++i) {
             const ast_expr* expr = stmt->param.elements[i];
             if (expr->tag != e_lineno) {
@@ -467,13 +484,13 @@ static void check_list_analysis(checker* c, const ast_statement_list* list)
                 }
                 continue;
             }
-            size_t index = find_line(program, expr->src.lineno);
-            const ast_line* target = index < program->lines.size ? program->lines.array[index] : NULL;
+            size_t index = find_line(prog, expr->src.lineno);
+            const ast_line* target = index < prog->lines.size ? prog->lines.array[index] : NULL;
             if (expr->analysis.target != target) {
                 bad(c, expr->source_pos, "the target of line number $L is wrong", expr->src.lineno);
             }
             if (target) {
-                ++c->references[index];
+                ++c->counts[index];
             }
         }
         if (stmt->tag == s_IF) {
@@ -492,49 +509,62 @@ static void check_list_analysis(checker* c, const ast_statement_list* list)
 }
 
 
-// Check the results of analysis of c->program
-static void check_analysis(checker* c)
+// A zeroed array of 'size' counts, kept in ast.check
+static size_t* zeroed_counts(size_t size)
 {
-    const ast_program* program = c->program;
-    size_t size = program->lines.size;
     if (ast.check.cap < size) {
         xfree(ast.check.counts);
         ast.check.counts = xcalloc_array(size_t, size);
         ast.check.cap = size;
     }
-    c->references = ast.check.counts;
     if (size > 0) {
-        memset(c->references, 0, size * sizeof(size_t));
+        memset(ast.check.counts, 0, size * sizeof(size_t));
     }
-    c->data_index = 0;
-    for (size_t i = 0; i < program->lines.size; ++i) {
-        c->line = program->lines.array[i];
-        if (c->line->analysis.owner != program || c->line->analysis.index != i) {
-            bad(c, 0, "the line does not know its place in the program");
-        }
-        check_list_analysis(c, &c->line->statements);
-    }
-    for (size_t i = 0; i < program->lines.size; ++i) {
-        c->line = program->lines.array[i];
-        if (c->line->analysis.references != c->references[i]) {
-            bad(c, 0, "the line is jumped to $N times, but says $N",
-                c->references[i], c->line->analysis.references);
-        }
-    }
-    if (c->data_index != program->analysis.data.count) {
-        c->line = program->analysis.data.refs[c->data_index].line;
-        bad(c, 0, "the program has $N DATA items, not $N",
-            c->data_index, program->analysis.data.count);
-    }
-    c->references = NULL;
+    return ast.check.counts;
 }
 
 
-// Check all lines of 'program', and the results of analysis if 'analysis'
-void ast_check_program(const ast_program* program, bool analysis)
+// Check what resolve_lines() and collect_data() found in c->program
+static void check_lines_and_data(checker* c)
 {
-    checker c = { program, NULL, analysis, NULL, 0 };
-    const ast_line_array* lines = &program->lines;
+    const ast_prog* prog = c->prog;
+    c->counts = zeroed_counts(prog->lines.size);
+    c->data_index = 0;
+    for (size_t i = 0; i < prog->lines.size; ++i) {
+        c->line = prog->lines.array[i];
+        if (c->line->analysis.owner != prog || c->line->analysis.index != i) {
+            bad(c, 0, "the line does not know its place in the program");
+        }
+        check_list_analysis(c, &c->line->stmts);
+    }
+    for (size_t i = 0; i < prog->lines.size; ++i) {
+        c->line = prog->lines.array[i];
+        if (c->line->analysis.references != c->counts[i]) {
+            bad(c, 0, "the line is jumped to $N times, but says $N",
+                c->counts[i], c->line->analysis.references);
+        }
+    }
+    if (c->data_index != prog->analysis.data.count) {
+        c->line = prog->analysis.data.refs[c->data_index].line;
+        bad(c, 0, "the program has $N DATA items, not $N",
+            c->data_index, prog->analysis.data.count);
+    }
+}
+
+
+// Check the results of analysis of c->program
+static void check_analysis(checker* c)
+{
+    check_lines_and_data(c);
+    c->counts = NULL;
+}
+
+
+// Check all lines of 'prog', and the results of analysis if 'analysis'
+void ast_check_prog(const ast_prog* prog, bool analysis)
+{
+    checker c = { prog, NULL, analysis, NULL, 0 };
+    const ast_line_array* lines = &prog->lines;
     for (size_t i = 0; i < lines->size; ++i) {
         c.line = lines->array[i];
         if (c.line->lineno == NO_LINE_NUMBER) {
@@ -544,10 +574,10 @@ void ast_check_program(const ast_program* program, bool analysis)
             bad(&c, 0, "line $L comes after line $L", c.line->lineno,
                 lines->array[i - 1]->lineno);
         }
-        if (c.line->statements.count == 0) {
+        if (c.line->stmts.count == 0) {
             bad(&c, 0, "a line of the program has no statements");
         }
-        check_list(&c, &c.line->statements);
+        check_list(&c, &c.line->stmts);
     }
     if (analysis) {
         check_analysis(&c);

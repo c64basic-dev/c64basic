@@ -21,10 +21,11 @@
 void ast_check_line(const ast_line* line);
 
 
-// Check all lines of 'program', and that their line numbers increase. With
+// Check all lines of 'prog', and that their line numbers increase. With
 // 'analysis', also check the results of resolve_lines() and collect_data(),
-// which must have been run on it
-void ast_check_program(const ast_program* program, bool analysis);
+// which must both have been run on it. The analysis module checks what it
+// adds with analysis_check_prog()
+void ast_check_prog(const ast_prog* prog, bool analysis);
 
 
 #endif // AST_CHECK_H

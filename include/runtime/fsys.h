@@ -32,21 +32,21 @@ typedef struct {
 RT_EXTERN const char* ms_filename_begin(const char* path);
 RT_EXTERN const char* ms_filename_end(const char* begin);
 RT_EXTERN void ms_path_split(path_parts* parts, const char* path);
-RT_EXTERN char_range ms_program_name(const char* path);
+RT_EXTERN char_range ms_prog_name(const char* path);
 
 
 // POSIX-family (Linux, UNIX, Solaris, AIX...)
 RT_EXTERN const char* posix_filename_begin(const char* path);
 RT_EXTERN const char* posix_filename_end(const char* begin);
 RT_EXTERN void posix_path_split(path_parts* parts, const char* path);
-RT_EXTERN char_range posix_program_name(const char* path);
+RT_EXTERN char_range posix_prog_name(const char* path);
 
 
 // The ones we use on host platform
 #define filename_begin(path) FSYS_PREFIXED(filename_begin)(path)
 #define filename_end(begin) FSYS_PREFIXED(filename_end)(begin)
 #define path_split(parts, path) FSYS_PREFIXED(path_split)(parts, path)
-#define program_name(path) FSYS_PREFIXED(program_name)(path)
+#define prog_name(path) FSYS_PREFIXED(prog_name)(path)
 
 
 // Get components of a split pathname

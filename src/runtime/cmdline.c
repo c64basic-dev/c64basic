@@ -12,7 +12,7 @@ RT_STATIC char_range cmdline_ego(void)
     if (runtime.cmdline.ego.len == 0) {
         if (runtime.cmdline.argc) {
             const char* begin = filename_begin(runtime.cmdline.argv[0]);
-            runtime.cmdline.ego = program_name(begin);
+            runtime.cmdline.ego = prog_name(begin);
         }
         if (runtime.cmdline.ego.len == 0) {
             runtime.cmdline.ego = range_z("c64basic");

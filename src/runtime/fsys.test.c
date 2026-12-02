@@ -210,13 +210,13 @@ static void test_ms(void)
     TEST(end == begin + 4);
 
     char_range name;
-    name = ms_program_name("dir\\name.exe");
+    name = ms_prog_name("dir\\name.exe");
     TEST(equals_rz(name, "dir\\name"));
-    name = ms_program_name("dir\\name.other");
+    name = ms_prog_name("dir\\name.other");
     TEST(equals_rz(name, "dir\\name.other"));
-    name = ms_program_name("C:\\dir\\PROG.EXE..");
+    name = ms_prog_name("C:\\dir\\PROG.EXE..");
     TEST(equals_rz(name, "C:\\dir\\PROG"));
-    name = ms_program_name("dir.exe\\name");
+    name = ms_prog_name("dir.exe\\name");
     TEST(equals_rz(name, "dir.exe\\name"));
 }
 
@@ -276,11 +276,11 @@ static void test_posix(void)
     TEST(end == begin);
 
     char_range name;
-    name = posix_program_name("dir\\name.exe");
+    name = posix_prog_name("dir\\name.exe");
     TEST(equals_rz(name, "dir\\name.exe"));
-    name = posix_program_name("dir\\name.other");
+    name = posix_prog_name("dir\\name.other");
     TEST(equals_rz(name, "dir\\name.other"));
-    name = posix_program_name("dir/name.exe");
+    name = posix_prog_name("dir/name.exe");
     TEST(equals_rz(name, "dir/name.exe"));
 }
 

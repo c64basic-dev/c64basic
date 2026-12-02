@@ -21,10 +21,10 @@ typedef struct ast_known_number     ast_known_number;
 typedef struct ast_known_string     ast_known_string;
 typedef union  ast_expr_known       ast_expr_known;
 typedef struct ast_expr_analysis    ast_expr_analysis;
-typedef struct ast_statement        ast_statement;
-typedef struct ast_statement_list   ast_statement_list;
-typedef union  ast_statement_src    ast_statement_src;
-typedef struct ast_statement_analysis ast_statement_analysis;
+typedef struct ast_stmt             ast_stmt;
+typedef struct ast_stmt_list        ast_stmt_list;
+typedef union  ast_stmt_src         ast_stmt_src;
+typedef struct ast_stmt_analysis ast_stmt_analysis;
 typedef struct ast_data_item        ast_data_item;
 typedef struct ast_data_list        ast_data_list;
 typedef struct ast_data_ref         ast_data_ref;
@@ -32,8 +32,10 @@ typedef struct ast_data_ref_array   ast_data_ref_array;
 typedef struct ast_line             ast_line;
 typedef struct ast_line_analysis    ast_line_analysis;
 typedef struct ast_line_array       ast_line_array;
-typedef struct ast_program          ast_program;
-typedef struct ast_program_analysis ast_program_analysis;
+typedef struct ast_prog             ast_prog;
+typedef struct ast_symbol           ast_symbol;
+typedef struct ast_symbol_table     ast_symbol_table;
+typedef struct ast_prog_analysis ast_prog_analysis;
 typedef struct ast_complex          ast_complex;
 
 
@@ -54,6 +56,7 @@ typedef enum {
     v_float_array,
     v_integer_array,
     v_string_array,
+    v_FN,               // A function defined by DEF FN
     v_end_of_values,
 } varref_type;
 
@@ -161,14 +164,19 @@ typedef enum {
     s_VERIFY,
     s_WAIT,
     s_end_of_values,
-} statement_tag;
+} stmt_tag;
 
 
-// A variable as written in the program
+// A variable or a function defined by DEF FN, as written in the program.
+// Its key identifies it: the normalized name with the type written as in the
+// program, and "FN " before a function, so "AB", "AB%", "AB$", "AB(", "AB%(",
+// "AB$(" and "FN AB" are all different. As the key is interned, it can be
+// compared by pointer and used in a symtab
 struct ast_varref {
     ustring     used_name;  // As the program wrote it
-    ustring     normalized; // The name that identifies the variable
+    ustring     normalized; // As it counts: the first two characters
     varref_type type;
+    ustring     key;
 };
 
 
@@ -231,6 +239,7 @@ struct ast_expr_array {
 // Results of code analysis for an expression
 struct ast_expr_analysis {
     ast_line*   target;     // e_lineno: the line it refers to, NULL if none
+    ast_symbol* symbol;     // e_varref, e_FN: the variable or function
 };
 
 
@@ -250,9 +259,9 @@ struct ast_expr {
 
 
 // A list of statements
-struct ast_statement_list {
-    ast_statement* first;
-    ast_statement* last;
+struct ast_stmt_list {
+    ast_stmt* first;
+    ast_stmt* last;
     size_t         count;
 };
 
@@ -279,34 +288,34 @@ struct ast_data_list {
 
 
 // What the parser read for a statement, besides its parameters, by 'tag'
-union ast_statement_src {
-    ast_statement_list  body;   // s_IF: the rest of the line
+union ast_stmt_src {
+    ast_stmt_list       body;   // s_IF: the rest of the line
     ast_data_list       data;   // s_DATA: the items
 };
 
 
 // Results of code analysis for a statement
-struct ast_statement_analysis {
-    ast_statement* if_true;     // TODO: for the compiler's blocks
+struct ast_stmt_analysis {
+    ast_stmt* if_true;          // TODO: for the compiler's blocks
 };
 
 
 // A statement
-struct ast_statement {
-    ast_statement*          next;
-    statement_tag           tag;
+struct ast_stmt {
+    ast_stmt*               next;
+    stmt_tag                tag;
     ast_line*               line;       // The line it comes from, for messages
     size_t                  source_pos; // Offset in ast_line.source where it begins
     ast_expr_array          param;
-    ast_statement_src       src;
+    ast_stmt_src            src;
     // 'analysis' is not for parsing, but used by code analysis
-    ast_statement_analysis  analysis;
+    ast_stmt_analysis       analysis;
 };
 
 
 // Results of code analysis for a line
 struct ast_line_analysis {
-    ast_program*    owner;      // The program it belongs to
+    ast_prog*       owner;      // The program it belongs to
     size_t          index;      // Its place in owner->lines.array
     size_t          references; // Number of jumps to it
 };
@@ -318,7 +327,7 @@ struct ast_line {
     mem_region*         region;
     const char*         source;
     line_number         lineno;
-    ast_statement_list  statements;
+    ast_stmt_list       stmts;
     // 'analysis' is not for parsing, but used by code analysis
     ast_line_analysis   analysis;
 };
@@ -347,29 +356,57 @@ struct ast_data_ref_array {
 };
 
 
+// A variable or a function defined by DEF FN, as code analysis finds it,
+// with the key of its ast_varref
+struct ast_symbol {
+    ast_symbol*     next;       // The next in order of first use
+    ustring         key;
+    ustring         normalized;
+    varref_type     type;
+    size_t          index;      // 0, 1, ... in order of first use
+    const ast_expr* first_use;  // For messages
+    size_t          uses;       // Number of e_varref or e_FN nodes
+    size_t          dimensions; // Arrays: indices at the first use
+    size_t          definitions;// v_FN: number of DEF FN
+};
+
+
+// All symbols of a program, found by resolve_variables() in the analysis
+// module, which sets 'resolved'
+struct ast_symbol_table {
+    bool            resolved;
+    mem_region      region;     // The symbols are allocated here
+    symtab          table;      // Indexed by the key
+    ast_symbol*     first;      // In order of first use, linked by 'next'
+    ast_symbol*     last;
+    size_t          count;
+};
+
+
 // Results of code analysis for a program
-struct ast_program_analysis {
+struct ast_prog_analysis {
     ast_data_ref_array  data;
+    ast_symbol_table    symbols;
 };
 
 
 // A program, as loaded from one file or typed in
-struct ast_program {
-    ast_program*            next;       // The next in ast_complex.list
+struct ast_prog {
+    ast_prog*               next;       // The next in ast_complex.list
     ustring                 name;       // Name used in eg. LOAD
     ustring                 open_path;  // Pathname actually used to open file
     ast_line_array          lines;
     // 'analysis' is not for parsing, but used by code analysis
-    ast_program_analysis    analysis;
+    ast_prog_analysis       analysis;
 };
 
 
 // A program and the programs it loads
-// TODO: Use 'programs' to avoid parsing the same file multiple times.
+// TODO: Use 'progs' to avoid parsing the same file multiple times.
 struct ast_complex {
-    ast_program*    primary;
-    ast_program*    list;       // All programs, newest first, linked by 'next'
-    symtab          programs;   // Indexed by ast_program.open_path
+    ast_prog*       primary;
+    ast_prog*       list;       // All programs, newest first, linked by 'next'
+    symtab          progs;      // Indexed by ast_prog.open_path
 };
 
 

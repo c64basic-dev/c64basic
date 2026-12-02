@@ -35,8 +35,10 @@ typedef struct {
     ast_line*   line;
     mem_region* saved_region;   // ast.region before parse_line(), restored after
     ast_line*   saved_line;     // ast.line likewise
-    const char* file;           // In messages, while parse_program() runs
-    char_buffer text;           // The program parse_program() parses
+    const char* file;           // In messages, while parse_prog() runs
+    bool        prog_text;      // Lines come from a program text, not typed
+                                // in, so messages write them; see msg_prog_line()
+    char_buffer text;           // The program parse_prog() parses
     char_buffer scratch;        // For very local and careful use (and reuse)
 } parse_data;
 

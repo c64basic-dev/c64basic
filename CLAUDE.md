@@ -44,7 +44,8 @@ the reference.
 - `include/` - public headers: one `<module>.h` per module, with any further
   public headers of the module in `include/<module>/`.
 - `src/<module>/` - sources and private headers of a module. The modules are
-  `standalone`, `testing`, `common`, `tools`, `runtime`, `ast` and `parser`.
+  `standalone`, `testing`, `common`, `tools`, `runtime`, `ast`, `parser` and
+  `analysis`.
 - Files with the same name in different modules have the same purpose, such
   as `init.c`, `error.c` and `types.h`. A file in `common` with the same name
   as one in `runtime`, such as `char.h`, `chars.h` and `cmdline.h`, extends it
@@ -145,6 +146,10 @@ with functions and a few generic rules:
 - `USES.<module>` lists the modules a module uses directly, nearest first. What
   they use in turn follows from their own `USES`, so a module lists only its
   direct dependencies. Link order and header dependencies are derived from it.
+- `TEST_USES.<module>` lists modules that only the test driver of a module
+  uses, besides those in `USES`, such as `parser` for `analysis`, whose tests
+  parse their programs rather than build trees by hand. The library itself
+  does not use them.
 - `PROGRAMS.<module>` lists the sources of the module that have a `main()`. A
   new program must be added there. In `standalone` and `tools`, every source
   is a program, found by wildcard.
@@ -152,10 +157,12 @@ with functions and a few generic rules:
   library. Sources are found by wildcard.
 - An object depends on all headers of its module (public and private), on the
   public headers of the modules it uses, directly or not, and, for tests and the
-  test driver, on `<testing.h>`.
+  test driver, on those of `TEST_USES` and on `<testing.h>`.
 - A program in a module is linked with the libraries of the module and of the
   modules it uses, in link order. A test driver is also linked with the tests
-  of its module and the `testing` library.
+  of its module, the libraries of `TEST_USES` and the `testing` library.
+- A library is archived anew each time, so a member whose source is gone or
+  renamed does not stay in it.
 - Special cases are written as ordinary rules in the section of their module.
   Programs with rules of their own are listed in `SPECIAL`. A module can add
   objects, headers and compile flags with `OBJECTS.<module>`,
@@ -168,8 +175,8 @@ with functions and a few generic rules:
 The modules:
 
 - `standalone` and `testing` depend on no other module.
-- Each of `testing`, `common`, `runtime`, `ast` and `parser` is built into a
-  library in `out/<compiler>/lib/`.
+- Each of `testing`, `common`, `runtime`, `ast`, `parser` and `analysis` is
+  built into a library in `out/<compiler>/lib/`.
 - `common` uses `runtime`, so programs that link `common` also link the
   `runtime` library after it.
 - `ast` holds the syntax tree and uses `common` and `runtime`. The
@@ -177,13 +184,23 @@ The modules:
   described by tables in `src/ast/info.c` (see `<ast/info.h>`), the one
   place for them: the parser takes the types of built-in functions and
   simple statements from there, dumps take the names, and `ast_check_line()`
-  and `ast_check_program()` check a tree against them. Debug builds check
+  and `ast_check_prog()` check a tree against them. Debug builds check
   every line the parser builds, and so does `parseprg`; a tree that fails is
-  a bug.
+  a bug. `ast` also holds the analysis that the interpreter needs as well as
+  the compiler, in `<ast/resolve.h>`: `resolve_lines()` and `collect_data()`.
+  The types that analysis fills in, such as `ast_symbol` and the `known` and
+  `analysis` parts of nodes, are in `<ast/types.h>`, so `ast` can dump and
+  free them without using the modules that fill them in.
 - `parser` uses `ast`, `common` and `runtime`; `ast` never uses `parser`.
   Besides its test driver, the module holds the programs `parseln`, which
   parses one line given on the command line, and `parseprg`, which loads and
-  parses a whole program (`-a` analyses it too) and dumps it.
+  parses a whole program (`-a` runs the analysis in `ast` too) and dumps it.
+- `analysis` holds the analysis that only the compiler needs, such as
+  `resolve_variables()`, and later the analysis of integers and strings,
+  flow and blocks. It uses `ast`, `common` and `runtime`, and its test driver
+  also `parser`. `analysis_check_prog()` checks what it finds, after
+  `ast_check_prog()`. The editor may use it, for warnings, but does not
+  need it: the interpreter creates variables as the program runs.
 - `standalone` holds small, independent programs, one per `.c` file, that
   use no other module: tools that run during the build, such as `bin2c` and
   `amalgamate`, and tools meant to be run by hand while developing. As they
@@ -201,7 +218,8 @@ The modules:
   `src/runtime/rom/` into `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are
   compiled into the library. That is a build-time dependency only.
 - Modules to come follow the same pattern, possibly split into smaller
-  modules: among them the compiler (`compiler`, program `c64basicc`), an
+  modules: among them the compiler (`compiler`, program `c64basicc`), which
+  holds the code generation and uses `analysis` and `parser`, an
   interpreter and `editor`, the
   C64-like environment for writing, running and debugging programs (called
   the editor, not an IDE). `editor` holds both a library and the final
@@ -311,6 +329,10 @@ Follow the existing code. In short:
 - Opening brace on its own line for functions, on the same line for control
   statements. Always use braces.
 - `snake_case` for functions, variables and types (no `_t` suffix).
+- In identifiers and file names, "expression", "statement" and "program" are
+  shortened to `expr`, `stmt` and `prog`, as in `ast_stmt`, `parse_prog()`
+  and `ast/prog.h`. Comments, documentation and messages use the full words.
+  "analysis" is not shortened.
 - Function-like macros are meant to look like functions, so they are named
   like functions: `unused(var)`, `elements(arr)`. `UPPER_CASE` is for
   object-like macros and constants (`MAX_TESTS`). `TEST()` is the one
@@ -321,7 +343,7 @@ Follow the existing code. In short:
   functions `test_*`.
 - File-local functions are `static`.
 - All global state of a library is in its one global struct (`runtime`,
-  `common`, `ast`, `parser`), declared in its `init.h` together with the
+  `common`, `ast`, `parser`, `analysis`), declared in its `init.h` together with the
   types of its members, one struct per source file that needs state. No
   mutable `static` variables in a library, neither at file scope nor in
   functions: that keeps the state in view, keeps a library usable where the
@@ -372,7 +394,11 @@ Follow the existing code. In short:
   `msg_` functions in `common`, never directly to `std_error`. A message is
   built with `msg_begin()`, `msg_print()` and the other `msg_` functions and
   written by `msg_report()`, or written in one call by `msg_info()`,
-  `msg_warning()`, `msg_error()` and their `_at` variants. An error does not
+  `msg_warning()`, `msg_error()` and their `_at` variants. The source line
+  is given with `msg_source()` when it is the line just typed, which the
+  editor already shows, so only `^` is written under it, and with
+  `msg_prog_line()` when it is a line of a program, which is written in
+  full also in the editor. An error does not
   return: it goes on with `longjmp()` to `*common.on_error` when
   `common.interactive` is set, and otherwise ends the program. How to catch
   errors, nest handlers and avoid leaks is described in

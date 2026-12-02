@@ -55,6 +55,7 @@ int main(int argc, char* argv[])
 
     init_runtime(argc, argv);
     init_common();
+    init_ast();
     init_parser();
 
     while (cmdline_option()) {

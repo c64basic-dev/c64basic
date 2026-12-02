@@ -1,5 +1,5 @@
-#ifndef AST_ANALYSIS_H
-#define AST_ANALYSIS_H
+#ifndef AST_RESOLVE_H
+#define AST_RESOLVE_H
 
 // Outside the ast module, <ast.h> is included instead of this header
 #if !defined(AST_MODULE) && !defined(AST_H)
@@ -7,9 +7,11 @@
 #endif
 
 #include "types.h"
+#include <common.h>
 
 
-// Analysis of ast.current, shared by the interpreter and the compiler. Each
+// Analysis of ast.current, shared by the interpreter and the compiler; what
+// only the compiler needs is in the analysis module. Each
 // function only writes the 'analysis' parts of the tree, which it sets up
 // from scratch, so it can be run again whenever the program has changed
 
@@ -25,4 +27,4 @@ void resolve_lines(void);
 void collect_data(void);
 
 
-#endif // AST_ANALYSIS_H
+#endif // AST_RESOLVE_H

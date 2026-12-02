@@ -58,6 +58,7 @@ void msg_begin(msg_class cls, const location* loc)
         msg->loc = *loc;
     }
     msg->has_source = false;
+    msg->show_source = false;
     msg->column = 0;
     cbuf_clear(&msg->text);
     cbuf_ostream(&msg->stream, &msg->text);
@@ -91,7 +92,17 @@ void msg_source(const char* source, size_t column)
     cbuf_clear(&msg->source);
     cbuf_putn(&msg->source, source, (size_t)(skip_to_eol(source) - source));
     msg->has_source = true;
+    msg->show_source = false;
     msg->column = column;
+}
+
+
+// Add a line of the program and where in it the problem is, as
+// msg_source(), but the line is written even when interactive
+void msg_prog_line(const char* source, size_t column)
+{
+    msg_source(source, column);
+    common.msg.show_source = true;
 }
 
 
@@ -110,7 +121,7 @@ static void write_message(ostream* out)
     msg_data* msg = &common.msg;
     if (msg->has_source) {
         const char* source = cbuf_getz(&msg->source);
-        if (!common.interactive) {
+        if (!common.interactive || msg->show_source) {
             oputz(out, source);
             oputc(out, '\n');
         }

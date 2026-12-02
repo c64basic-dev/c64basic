@@ -7,6 +7,7 @@
 #endif
 
 #include "types.h"
+#include <common.h>
 #include <runtime.h>
 
 
@@ -14,11 +15,12 @@
 typedef struct {
     mem_region*  region;    // New nodes are allocated here ...
     ast_line*    line;      // ... and belong to this line
-    ast_program* current;
-    ast_program* primary;
+    ast_prog* current;
+    ast_prog* primary;
+    char_buffer  key;       // Built by ast_varref_key()
     struct {
         size_t   cap;           // Allocated size of 'counts'
-        size_t*  counts;        // Jumps counted for each line by ast_check_program()
+        size_t*  counts;        // Jumps counted for each line by ast_check_prog()
     } check;
 } ast_globals;
 

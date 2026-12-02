@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 #include "test_parser.h"
 
 
@@ -119,7 +120,7 @@ static const ast_expr* parsed_expr(const char* source)
     ast_free_line(kept_line);
     kept_line = parse_line(cbuf_getz(&line), NULL);
     cbuf_free(&line);
-    const ast_statement* stmt = kept_line->statements.first;
+    const ast_stmt* stmt = kept_line->stmts.first;
     return stmt->param.elements[1]->arguments.elements[0];
 }
 
@@ -156,7 +157,7 @@ static void test_lines(void)
 
 
 // Statements without parameters, and RUN and LIST with line numbers
-static void test_simple_statements(void)
+static void test_simple_stmts(void)
 {
     parse_check("CLR", "CLR");
     parse_check("CONT", "CONT");
@@ -245,7 +246,7 @@ static void test_input(void)
     parse_check("INPUT A:END", "INPUT(A): END");
 
     ast_line* line = parse_line("INPUT \"N\";A$", NULL);
-    const ast_statement* stmt = line->statements.first;
+    const ast_stmt* stmt = line->stmts.first;
     TEST(stmt->param.count == 2);
     TEST(stmt->param.elements[0]->tag == e_string);
     TEST(stmt->param.elements[0]->source_pos == 6);
@@ -299,7 +300,7 @@ static void test_print(void)
 
     // The array TA for "TAB (3)", as on the C64, and nodes without a value
     ast_line* line = parse_line("PRINT TAB (3);TAB(4)", NULL);
-    const ast_expr_array* param = &line->statements.first->param;
+    const ast_expr_array* param = &line->stmts.first->param;
     TEST(param->count == 3);
     TEST(param->elements[0]->tag == e_varref);
     TEST(param->elements[0]->src.varref.type == v_float_array);
@@ -377,7 +378,7 @@ static void test_def_fn(void)
 
 
 // Statements with a list of typed parameters
-static void test_typed_statements(void)
+static void test_typed_stmts(void)
 {
     parse_check("POKE 53280,0", "POKE(53280, 0)");
     parse_check("WAIT 198,1", "WAIT(198, 1)");
@@ -529,7 +530,7 @@ static void test_data(void)
     parse_check("IF A THEN IF B THEN :DATA 1", "IF(A) {IF(B) {DATA(\"1\"=1)}}");
 
     ast_line* line = parse_line("DATA \xC3\x86\xC3\x98 ,\"\xC3\xA5\"", NULL);
-    const ast_data_list* data = &line->statements.first->src.data;
+    const ast_data_list* data = &line->stmts.first->src.data;
     TEST(data->count == 2);
     TEST(data->items[0].codes == 3 && data->items[0].text.len == 5);
     TEST(data->items[1].codes == 1 && data->items[1].text.len == 2);
@@ -538,7 +539,7 @@ static void test_data(void)
 
     // The value of a number tells if it is an integer, as for a literal
     line = parse_line("DATA 1 2,1.5,-3,1E300,.", NULL);
-    data = &line->statements.first->src.data;
+    data = &line->stmts.first->src.data;
     TEST(data->count == 5);
     const ast_known_number* number = &data->items[0].number;
     TEST(number->value == 12.0 && number->int_val.good && number->int_val.got_value);
@@ -830,7 +831,7 @@ static void test_types(void)
         { v_string_array,  r_string, "A" },
     };
     ast_line* line = parse_line("DIM abc,ab%,AbX$,a(1),A%(1,2),a$(3)", NULL);
-    const ast_statement* stmt = line->statements.first;
+    const ast_stmt* stmt = line->stmts.first;
     TEST(stmt->param.count == elements(kinds));
     for (size_t i = 0; i < stmt->param.count && i < elements(kinds); ++i) {
         const ast_expr* var = stmt->param.elements[i];
@@ -871,10 +872,10 @@ static void test_error_position(void)
 static void test_positions(void)
 {
     ast_line* line = parse_line("10 PRINT 1: IF X THEN 20: GOTO 30", NULL);
-    const ast_statement* print = line->statements.first;
-    const ast_statement* if_stmt = print->next;
-    const ast_statement* then_goto = if_stmt->src.body.first;
-    const ast_statement* body_goto = then_goto->next;
+    const ast_stmt* print = line->stmts.first;
+    const ast_stmt* if_stmt = print->next;
+    const ast_stmt* then_goto = if_stmt->src.body.first;
+    const ast_stmt* body_goto = then_goto->next;
     TEST(print->line == line && print->source_pos == 3);
     TEST(print->param.elements[0]->line == line);
     TEST(print->param.elements[0]->source_pos == 9);
@@ -890,7 +891,7 @@ static void test_positions(void)
 
 
 // Dump the lines of ast.current, one per line
-static const char* dump_program(char_buffer* out)
+static const char* dump_prog(char_buffer* out)
 {
     cbuf_clear(out);
     for (size_t i = 0; i < ast.current->lines.size; ++i) {
@@ -909,7 +910,7 @@ static bool parse_lines_fails(const char* text, const char* expect)
     static ast_line* saved_line;
     saved_region = ast.region;
     saved_line = ast.line;
-    ast.current = ast_new_program(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
+    ast.current = ast_new_prog(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
     cbuf_clear(&written);
     jmp_buf here;
     jmp_buf* outer = common.on_error;
@@ -919,14 +920,15 @@ static bool parse_lines_fails(const char* text, const char* expect)
         parse_lines(text, NULL);
         common.interactive = false;
         common.on_error = outer;
-        ast_free_program(ast.current);
+        ast_free_prog(ast.current);
         return false;
     }
     common.interactive = false;
     common.on_error = outer;
     ast.region = saved_region;
     ast.line = saved_line;
-    ast_free_program(ast.current);
+    parser.parse.prog_text = false;
+    ast_free_prog(ast.current);
     ast.current = NULL;
     return report(text, expect, cbuf_getz(&written));
 }
@@ -934,26 +936,29 @@ static bool parse_lines_fails(const char* text, const char* expect)
 
 // Whole programs: lines may end with "\r\n", "\n" or "\r", empty lines are
 // skipped, and line numbers must increase
-static void test_program(void)
+static void test_prog(void)
 {
     char_buffer out;
     cbuf_init(&out, 0);
 
-    ast.current = ast_new_program(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
+    ast.current = ast_new_prog(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
     cbuf_clear(&written);
     parse_lines("10 GOTO 20\n\n20 PRINT\r\n   \n30 DATA 1,2\r40 END", NULL);
     TEST(equals_zz(cbuf_getz(&written), ""));
-    TEST(equals_zz(dump_program(&out),
+    TEST(equals_zz(dump_prog(&out),
         "10 GOTO(#20)\n20 PRINT\n30 DATA(\"1\"=1, \"2\"=2)\n40 END\n"));
-    ast_free_program(ast.current);
+    ast_free_prog(ast.current);
     ast.current = NULL;
 
+    // The lines are written with the messages, as they are not on the screen
     TEST(parse_lines_fails("10 END\n10 END",
-        "^\nprog.bas:10: error: Line 10 appears twice\n"));
+        "10 END\n^\nprog.bas:10: error: Line 10 appears twice\n"));
     TEST(parse_lines_fails("20 END\n10 END",
-        "^\nprog.bas:10: error: Line 10 comes after line 20; line numbers must increase\n"));
+        "10 END\n^\nprog.bas:10: error: Line 10 comes after line 20; line numbers must increase\n"));
     TEST(parse_lines_fails("10 END\nPRINT",
-        "^\nerror: Line number missing in prog.bas, after line 10\n"));
+        "PRINT\n^\nerror: Line number missing in prog.bas, after line 10\n"));
+    TEST(parse_lines_fails("10 END\n20 PRINT 1+",
+        "20 PRINT 1+\n           ^\nLINE 20: error: Syntax error\n"));
 
     cbuf_free(&out);
 }
@@ -978,22 +983,22 @@ static const char* write_test_file(char_buffer* path, const char* name,
 // Parse the program 'name' as LOAD would find it in TEST_DIR, analyse it if
 // 'analysis', and test that it dumps as 'expect' with exactly 'messages'
 // written. The program is left in ast.current
-static bool program_is(const char* name, bool analysis, const char* expect,
+static bool prog_is(const char* name, bool analysis, const char* expect,
                        const char* messages)
 {
     file_spec spec;
     TEST(fspec_parse(&spec, range_z(name)) == fspec_ok);
     cbuf_clear(&written);
-    TEST(parse_program(&spec, range_z(TEST_DIR), NULL) == ast.current);
+    TEST(parse_prog(&spec, range_z(TEST_DIR), NULL) == ast.current);
     TEST(ast.current != NULL);
     if (analysis) {
         resolve_lines();
         collect_data();
     }
-    ast_check_program(ast.current, analysis);
+    ast_check_prog(ast.current, analysis);
     char_buffer out;
     cbuf_init(&out, 0);
-    ast_dump_program(&out, ast.current, analysis);
+    ast_dump_prog(&out, ast.current, analysis);
     bool ok = report(name, expect, cbuf_getz(&out))
            && report(name, messages, cbuf_getz(&written));
     cbuf_free(&out);
@@ -1001,10 +1006,10 @@ static bool program_is(const char* name, bool analysis, const char* expect,
 }
 
 
-// A program from parse_program(), analysed: line numbers in ON, THEN, GOSUB
+// A program from parse_prog(), analysed: line numbers in ON, THEN, GOSUB
 // and RUN are resolved, those of LIST are not; DATA right after THEN is not
 // read, but DATA later in the body of IF is
-static void test_parse_program(void)
+static void test_parse_prog(void)
 {
     static const char text[] =
         "10 ON X GOTO 20,40\n"
@@ -1018,7 +1023,7 @@ static void test_parse_program(void)
     write_test_file(&path, "chain.bas", text, sizeof(text) - 1);
 
     // A CBM name is found in lower case with .bas
-    TEST(program_is("CHAIN", true,
+    TEST(prog_is("CHAIN", true,
         "PROGRAM CHAIN from " TEST_DIR "chain.bas\n"
         "10 ON_GOTO(X, #20, #40)  [jumped to 1 time]\n"
         "20 IF(X) {GOTO(#10)}  [jumped to 1 time]\n"
@@ -1035,7 +1040,7 @@ static void test_parse_program(void)
         TEST_DIR "chain.bas:50: warning: Line 99 does not exist\n"));
     TEST(equals_zz(ast.current->name->text.str, "CHAIN"));
     TEST(ast.current->lines.size == 6);
-    ast_free_program(ast.current);
+    ast_free_prog(ast.current);
     ast.current = NULL;
 
     io_remove(cbuf_getz(&path));
@@ -1056,27 +1061,27 @@ static void test_parse_prg(void)
     char_buffer path;
     cbuf_init(&path, 0);
     write_test_file(&path, "loop.prg", prg, sizeof(prg));
-    TEST(program_is("LOOP", true,
+    TEST(prog_is("LOOP", true,
         "PROGRAM LOOP from " TEST_DIR "loop.prg\n"
         "10 GOTO(#10)  [jumped to 1 time]\n"
         "DATA\n",
         ""));
-    ast_free_program(ast.current);
+    ast_free_prog(ast.current);
     ast.current = NULL;
     io_remove(cbuf_getz(&path));
 
-    ast_program* current = ast.current;
+    ast_prog* current = ast.current;
     file_spec spec;
     TEST(fspec_parse(&spec, range_z("NOTHERE")) == fspec_ok);
-    TEST(parse_program(&spec, range_z(TEST_DIR), NULL) == NULL);
+    TEST(parse_prog(&spec, range_z(TEST_DIR), NULL) == NULL);
     TEST(ast.current == current);
     cbuf_free(&path);
 }
 
 
-// An error in a program from parse_program() names the file. As it is
-// caught in interactive mode, the source line itself is not written
-static void test_parse_program_error(void)
+// An error in a program from parse_prog() names the file. Even in
+// interactive mode, the line is written, as it is not on the screen
+static void test_parse_prog_error(void)
 {
     static const char text[] = "20 END\n10 END\n";
     static char_buffer path;
@@ -1095,14 +1100,16 @@ static void test_parse_program_error(void)
     common.on_error = &here;
     common.interactive = true;
     if (setjmp(here) == 0) {
-        parse_program(&spec, range_z(TEST_DIR), NULL);
+        parse_prog(&spec, range_z(TEST_DIR), NULL);
         TEST(false);    // Not reached
     }
     common.interactive = false;
     common.on_error = outer;
     ast.region = saved_region;
     ast.line = saved_line;
+    parser.parse.prog_text = false;
     TEST(report("ORDER",
+        "10 END\n"
         "^\n"
         TEST_DIR "order.bas:10: error: Line 10 comes after line 20; line numbers must increase\n",
         cbuf_getz(&written)));
@@ -1111,7 +1118,7 @@ static void test_parse_program_error(void)
     TEST(ast.current != NULL);
     TEST(equals_zz(ast.current->name->text.str, "ORDER"));
     TEST(ast.current->lines.size == 1);
-    ast_free_program(ast.current);
+    ast_free_prog(ast.current);
     ast.current = NULL;
 
     io_remove(cbuf_getz(&path));
@@ -1125,14 +1132,14 @@ void test_parse(void)
     msg_capture(&written);
 
     test_lines();
-    test_simple_statements();
+    test_simple_stmts();
     test_assignment();
     test_variable_lists();
     test_input();
     test_print();
     test_for_next();
     test_def_fn();
-    test_typed_statements();
+    test_typed_stmts();
     test_jumps();
     test_if();
     test_data();
@@ -1145,10 +1152,10 @@ void test_parse(void)
     test_bad_characters();
     test_error_position();
     test_positions();
-    test_program();
-    test_parse_program();
+    test_prog();
+    test_parse_prog();
     test_parse_prg();
-    test_parse_program_error();
+    test_parse_prog_error();
 
     ast_free_line(kept_line);
     kept_line = NULL;

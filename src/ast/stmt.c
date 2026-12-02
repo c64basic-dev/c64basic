@@ -1,14 +1,14 @@
 #include <ast/init.h>
-#include <ast/statement.h>
+#include <ast/stmt.h>
 #include <ast/types.h>
 #include <runtime.h>
 #include <string.h>
 
 
 // Allocates a statement with the given tag
-ast_statement* ast_new_statement(statement_tag tag)
+ast_stmt* ast_new_stmt(stmt_tag tag)
 {
-    ast_statement* stmt = region_object(ast.region, ast_statement);
+    ast_stmt* stmt = region_object(ast.region, ast_stmt);
     stmt->tag = tag;
     stmt->line = ast.line;
     return stmt;
@@ -16,7 +16,7 @@ ast_statement* ast_new_statement(statement_tag tag)
 
 
 // Append statement to list
-void ast_add_statement(ast_statement_list* list, ast_statement* stmt)
+void ast_add_stmt(ast_stmt_list* list, ast_stmt* stmt)
 {
     if (stmt) {
         if (list->first) {

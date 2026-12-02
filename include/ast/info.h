@@ -34,10 +34,10 @@
 
 // A statement: its name, as in dumps, and its parameters
 typedef struct {
-    statement_tag   tag;
+    stmt_tag        tag;
     const char*     name;
     const char*     param;      // NULL for s_undefined
-} ast_statement_info;
+} ast_stmt_info;
 
 
 // An expression: its name, as in dumps, the type of its value and its
@@ -54,13 +54,13 @@ typedef struct {
 
 
 // The description of a tag, NULL if the tag is not valid in a tree
-const ast_statement_info* ast_statement_info_of(statement_tag tag);
+const ast_stmt_info* ast_stmt_info_of(stmt_tag tag);
 const ast_expr_info* ast_expr_info_of(expr_tag tag);
 
 
 // The name of a tag, "(undefined)" for the undefined tag and "(bad)" for one
 // out of range
-const char* ast_statement_name(statement_tag tag);
+const char* ast_stmt_name(stmt_tag tag);
 const char* ast_expr_name(expr_tag tag);
 
 

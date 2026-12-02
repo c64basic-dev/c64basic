@@ -7,7 +7,7 @@
 
 // All statements, indexed by tag. Each function that uses the table checks
 // that it has one row per tag
-static const ast_statement_info statement_info[] = {
+static const ast_stmt_info stmt_info[] = {
     { s_undefined,  "(undefined)", NULL },
     { s_fatal,      "fatal",    "" },
     { s_nop,        "nop",      "" },
@@ -107,13 +107,13 @@ static const ast_expr_info expr_info[] = {
 
 
 // The description of a statement tag, NULL if not valid in a tree
-const ast_statement_info* ast_statement_info_of(statement_tag tag)
+const ast_stmt_info* ast_stmt_info_of(stmt_tag tag)
 {
-    assert(elements(statement_info) == s_end_of_values);
-    if (tag == s_undefined || (size_t)tag >= elements(statement_info)) {
+    assert(elements(stmt_info) == s_end_of_values);
+    if (tag == s_undefined || (size_t)tag >= elements(stmt_info)) {
         return NULL;
     }
-    return &statement_info[tag];
+    return &stmt_info[tag];
 }
 
 
@@ -129,12 +129,12 @@ const ast_expr_info* ast_expr_info_of(expr_tag tag)
 
 
 // The name of a statement tag
-const char* ast_statement_name(statement_tag tag)
+const char* ast_stmt_name(stmt_tag tag)
 {
-    if ((size_t)tag >= elements(statement_info)) {
+    if ((size_t)tag >= elements(stmt_info)) {
         return "(bad)";
     }
-    return statement_info[tag].name;
+    return stmt_info[tag].name;
 }
 
 

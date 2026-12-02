@@ -18,7 +18,11 @@ NORETURN static void error_va(size_t source_pos, const char* format, va_list va)
     const ast_line* line = parser.parse.line;
     location loc = { parser.parse.file, line->lineno };
     msg_begin(msg_class_error, line->lineno == NO_LINE_NUMBER ? NULL : &loc);
-    msg_source(line->source, source_pos);
+    if (parser.parse.prog_text) {
+        msg_prog_line(line->source, source_pos);
+    } else {
+        msg_source(line->source, source_pos);
+    }
     msg_vprint(format, va);
     msg_report();
     die();
@@ -31,7 +35,11 @@ static void warning_va(size_t source_pos, const char* format, va_list va)
     const ast_line* line = parser.parse.line;
     location loc = { parser.parse.file, line->lineno };
     msg_begin(msg_class_warning, line->lineno == NO_LINE_NUMBER ? NULL : &loc);
-    msg_source(line->source, source_pos);
+    if (parser.parse.prog_text) {
+        msg_prog_line(line->source, source_pos);
+    } else {
+        msg_source(line->source, source_pos);
+    }
     msg_vprint(format, va);
     msg_report();
 }

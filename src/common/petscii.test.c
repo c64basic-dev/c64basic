@@ -131,7 +131,7 @@ static void test_unicode(void)
 //   20 REM PRINT
 //   30 A=pi:IF A THEN 10
 //   40 X=Y<byte 0xCC>
-static const unsigned char program[] = {
+static const unsigned char prog[] = {
     0x01, 0x08,
     0x10, 0x08, 10, 0, 0x99, '"', 0x93, 'H', 'I', '"', 0,
     0x18, 0x08, 20, 0, 0x8F, ' ', 0x99, 0,
@@ -143,19 +143,19 @@ static const unsigned char program[] = {
 
 
 // The program as text
-static const char program_text[] =
+static const char prog_text[] =
     "10 PRINT\"{CLR}HI\"\n"
     "20 REM PRINT\n"
     "30 A=\xcf\x80:IF A THEN 10\n"
     "40 X=Y{$CC}\n";
 
 
-// Test that decrunching 'size' bytes of 'program' gives 'expect'
+// Test that decrunching 'size' bytes of 'prog' gives 'expect'
 static bool decrunches_to(size_t size, const char* expect)
 {
     char_buffer buf;
     cbuf_init(&buf, 0);
-    petscii_decrunch(&buf, (const char*)program, size, "test");
+    petscii_decrunch(&buf, (const char*)prog, size, "test");
     bool equal = equals_zz(cbuf_getz(&buf), expect);
     cbuf_free(&buf);
     return equal;
@@ -165,14 +165,14 @@ static bool decrunches_to(size_t size, const char* expect)
 // Converting programs to text
 static void test_decrunch(void)
 {
-    TEST(petscii_is_crunched((const char*)program, sizeof(program)));
+    TEST(petscii_is_crunched((const char*)prog, sizeof(prog)));
     TEST(!petscii_is_crunched("10 PRINT", 8));
     TEST(!petscii_is_crunched("\x01", 1));
 
-    TEST(decrunches_to(sizeof(program), program_text));
+    TEST(decrunches_to(sizeof(prog), prog_text));
 
     // A missing end is accepted
-    TEST(decrunches_to(sizeof(program) - 2, program_text));
+    TEST(decrunches_to(sizeof(prog) - 2, prog_text));
     TEST(decrunches_to(2, ""));
 
     // Settings: names in lower case; letters in strings in lower case, but
@@ -197,7 +197,7 @@ static bool decrunch_fails(size_t size)
     cbuf_init(&buf, 0);
     failed = false;
     if (setjmp(*common.on_error) == 0) {
-        petscii_decrunch(&buf, (const char*)program, size, "test");
+        petscii_decrunch(&buf, (const char*)prog, size, "test");
     } else {
         failed = true;
     }

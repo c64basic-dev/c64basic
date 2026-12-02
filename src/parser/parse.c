@@ -22,7 +22,7 @@ static void next(void)
 
 
 // Checks end-of-statement is reached
-static void end_of_statement(void)
+static void end_of_stmt(void)
 {
     if (parser.lex.tag != t_colon && parser.lex.tag != t_eol) {
         parse_error("':' or end of line expected");
@@ -58,7 +58,7 @@ static line_number parse_optional_lineno(void)
 
 // Always adds two-parameter pair of from-to. As on the C64, a single line
 // number without '-' is a range of that line only
-static void parse_optional_lineno_range(ast_statement* stmt)
+static void parse_optional_lineno_range(ast_stmt* stmt)
 {
     static const line_number max_line_number = NO_LINE_NUMBER - 1;
     line_number from = parse_optional_lineno();
@@ -81,11 +81,11 @@ static void parse_optional_lineno_range(ast_statement* stmt)
 
 
 // Creates statement with no parameters, eg. END
-static ast_statement* parse_simple(statement_tag tag)
+static ast_stmt* parse_simple(stmt_tag tag)
 {
-    ast_statement* stmt = ast_new_statement(tag);
+    ast_stmt* stmt = ast_new_stmt(tag);
     next();
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
@@ -300,6 +300,7 @@ static ast_expr* parse_varref(void)
         parse_expr_list(&expr->arguments);
     }
     expr->src.varref.type = vtype;
+    expr->src.varref.key = ast_varref_key(&expr->src.varref);
 
     return expr;
 }
@@ -500,7 +501,8 @@ static ast_expr* parse_fn_name(void)
     expr->source_pos = pos;
     expr->src.varref.used_name = used_name;
     expr->src.varref.normalized = normalize(used_name);
-    expr->src.varref.type = v_float;
+    expr->src.varref.type = v_FN;
+    expr->src.varref.key = ast_varref_key(&expr->src.varref);
     return expr;
 }
 
@@ -692,10 +694,10 @@ static ast_expr* parse_expr(void)
 }
 
 
-static ast_statement* parse_assignment(void)
+static ast_stmt* parse_assignment(void)
 {
     assert(parser.lex.tag == t_identifier);
-    ast_statement* stmt = ast_new_statement(s_LET);
+    ast_stmt* stmt = ast_new_stmt(s_LET);
     ast_expr* destination = parse_varref();
     ast_add_expr(&stmt->param, destination);
     if (parser.lex.tag != t_eq) {
@@ -705,15 +707,15 @@ static ast_statement* parse_assignment(void)
     ast_expr* value = parse_expr();
     check_type(value, destination->result);
     ast_add_expr(&stmt->param, value);
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
 
 // RUN may have a single parameter with line number
-static ast_statement* parse_RUN(void)
+static ast_stmt* parse_RUN(void)
 {
-    ast_statement* stmt = ast_new_statement(s_RUN);
+    ast_stmt* stmt = ast_new_stmt(s_RUN);
     next();
     size_t pos = source_pos();
     line_number lineno = parse_optional_lineno();
@@ -722,23 +724,23 @@ static ast_statement* parse_RUN(void)
         expr->source_pos = pos;
         ast_add_expr(&stmt->param, expr);
     }
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
 
 // Create LIST statement
-static ast_statement* parse_LIST(void)
+static ast_stmt* parse_LIST(void)
 {
-    ast_statement* stmt = ast_new_statement(s_LIST);
+    ast_stmt* stmt = ast_new_stmt(s_LIST);
     next();
     parse_optional_lineno_range(stmt);
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
 
-static ast_statement* parse_LET(void)
+static ast_stmt* parse_LET(void)
 {
     next();
     if (parser.lex.tag != t_identifier) {
@@ -751,19 +753,19 @@ static ast_statement* parse_LET(void)
 // Statement whose parameters are a typed list as for parse_typed_list(),
 // without parentheses, eg. POKE. The types are in its description, see
 // <ast/info.h>
-static ast_statement* parse_typed_statement(statement_tag tag)
+static ast_stmt* parse_typed_stmt(stmt_tag tag)
 {
-    ast_statement* stmt = ast_new_statement(tag);
+    ast_stmt* stmt = ast_new_stmt(tag);
     next();
-    parse_typed_list(&stmt->param, ast_statement_info_of(tag)->param);
-    end_of_statement();
+    parse_typed_list(&stmt->param, ast_stmt_info_of(tag)->param);
+    end_of_stmt();
     return stmt;
 }
 
 
 // Adds a comma-separated list of variable references, at least one, to the
 // parameters of 'stmt'
-static void parse_varref_list(ast_statement* stmt)
+static void parse_varref_list(ast_stmt* stmt)
 {
     for (;;) {
         ast_add_expr(&stmt->param, parse_varref());
@@ -787,9 +789,9 @@ static void check_simple_float(const ast_expr* expr, const char* what)
 
 // DEF FN name(parameter) = number. The parameters are the e_FN node, with the
 // parameter as its argument as in a call, and the body
-static ast_statement* parse_DEF(void)
+static ast_stmt* parse_DEF(void)
 {
-    ast_statement* stmt = ast_new_statement(s_DEF);
+    ast_stmt* stmt = ast_new_stmt(s_DEF);
     next();
     if (parser.lex.tag != t_FN) {
         parse_error("FN expected after DEF");
@@ -811,7 +813,7 @@ static ast_statement* parse_DEF(void)
     check_type(body, r_number);
     ast_add_expr(&stmt->param, fn);
     ast_add_expr(&stmt->param, body);
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
@@ -850,10 +852,10 @@ static bool data_number(char_range text, ast_known_number* value)
 // as t_data_quoted and t_data_unquoted, with spaces before them skipped.
 // READ on the C64 only finds DATA at the start of a line or after ':', so
 // DATA right after THEN is never read; it becomes s_nop with a warning
-static ast_statement* parse_DATA(bool after_then)
+static ast_stmt* parse_DATA(bool after_then)
 {
     size_t pos = source_pos();
-    ast_statement* stmt = ast_new_statement(s_DATA);
+    ast_stmt* stmt = ast_new_stmt(s_DATA);
     next();
     for (;;) {
         ast_data_item* item = ast_add_data_item(&stmt->src.data);
@@ -883,27 +885,27 @@ static ast_statement* parse_DATA(bool after_then)
     }
     if (after_then) {
         parse_warning_at(pos, "DATA right after THEN is never read, as on the C64");
-        return ast_new_statement(s_nop);
+        return ast_new_stmt(s_nop);
     }
     return stmt;
 }
 
 
 // DIM with a list of variables. As on the C64, a simple variable is allowed
-static ast_statement* parse_DIM(void)
+static ast_stmt* parse_DIM(void)
 {
-    ast_statement* stmt = ast_new_statement(s_DIM);
+    ast_stmt* stmt = ast_new_stmt(s_DIM);
     next();
     parse_varref_list(stmt);
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
 
 // FOR variable = from TO to [STEP step]. Without STEP there are 3 parameters
-static ast_statement* parse_FOR(void)
+static ast_stmt* parse_FOR(void)
 {
-    ast_statement* stmt = ast_new_statement(s_FOR);
+    ast_stmt* stmt = ast_new_stmt(s_FOR);
     next();
     ast_expr* variable = parse_varref();
     check_simple_float(variable, "The variable of FOR");
@@ -928,23 +930,23 @@ static ast_statement* parse_FOR(void)
         check_type(step, r_number);
         ast_add_expr(&stmt->param, step);
     }
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
 
 // GET with a list of variables, or GET# file, variables with the file number
 // as the first parameter
-static ast_statement* parse_GET(void)
+static ast_stmt* parse_GET(void)
 {
     next();
     if (parser.lex.tag != t_hash) {
-        ast_statement* stmt = ast_new_statement(s_GET);
+        ast_stmt* stmt = ast_new_stmt(s_GET);
         parse_varref_list(stmt);
-        end_of_statement();
+        end_of_stmt();
         return stmt;
     }
-    ast_statement* stmt = ast_new_statement(s_GET_hash);
+    ast_stmt* stmt = ast_new_stmt(s_GET_hash);
     next();
     ast_expr* file = parse_expr();
     check_type(file, r_number);
@@ -954,7 +956,7 @@ static ast_statement* parse_GET(void)
     }
     next();
     parse_varref_list(stmt);
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
@@ -962,9 +964,9 @@ static ast_statement* parse_GET(void)
 // INPUT with an optional prompt and a list of variables. As on the C64, the
 // prompt can only be a string literal, followed by ';'. The prompt is the
 // first parameter, as e_string, so it cannot be mistaken for a variable
-static ast_statement* parse_INPUT(void)
+static ast_stmt* parse_INPUT(void)
 {
-    ast_statement* stmt = ast_new_statement(s_INPUT);
+    ast_stmt* stmt = ast_new_stmt(s_INPUT);
     next();
     if (parser.lex.tag == t_literal_str) {
         size_t pos = source_pos();
@@ -977,16 +979,16 @@ static ast_statement* parse_INPUT(void)
         next();
     }
     parse_varref_list(stmt);
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
 
 // INPUT# file, variables. As on the C64, "INPUT #" with a space is not this,
 // but INPUT followed by '#', which is an error
-static ast_statement* parse_INPUT_hash(void)
+static ast_stmt* parse_INPUT_hash(void)
 {
-    ast_statement* stmt = ast_new_statement(s_INPUT_hash);
+    ast_stmt* stmt = ast_new_stmt(s_INPUT_hash);
     next();
     ast_expr* file = parse_expr();
     check_type(file, r_number);
@@ -996,7 +998,7 @@ static ast_statement* parse_INPUT_hash(void)
     }
     next();
     parse_varref_list(stmt);
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
@@ -1054,9 +1056,9 @@ static void parse_print_list(ast_expr_array* param)
 
 
 // PRINT with its list, which may be empty
-static ast_statement* parse_PRINT(void)
+static ast_stmt* parse_PRINT(void)
 {
-    ast_statement* stmt = ast_new_statement(s_PRINT);
+    ast_stmt* stmt = ast_new_stmt(s_PRINT);
     next();
     parse_print_list(&stmt->param);
     return stmt;
@@ -1066,9 +1068,9 @@ static ast_statement* parse_PRINT(void)
 // PRINT# file and CMD file, optionally followed by ',' and a list as for
 // PRINT. As on the C64, "PRINT #" with a space is PRINT followed by '#',
 // which is an error
-static ast_statement* parse_file_print(statement_tag tag)
+static ast_stmt* parse_file_print(stmt_tag tag)
 {
-    ast_statement* stmt = ast_new_statement(tag);
+    ast_stmt* stmt = ast_new_stmt(tag);
     next();
     ast_expr* file = parse_expr();
     check_type(file, r_number);
@@ -1077,7 +1079,7 @@ static ast_statement* parse_file_print(statement_tag tag)
         next();
         parse_print_list(&stmt->param);
     }
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
@@ -1085,9 +1087,9 @@ static ast_statement* parse_file_print(statement_tag tag)
 // SYS address. On the C64, the machine code may read more from the line
 // itself, eg. SYS 49152,1,2, and BASIC goes on where it stops. That is not
 // supported: the rest of the statement is skipped with a warning
-static ast_statement* parse_SYS(void)
+static ast_stmt* parse_SYS(void)
 {
-    ast_statement* stmt = ast_new_statement(s_SYS);
+    ast_stmt* stmt = ast_new_stmt(s_SYS);
     next();
     ast_expr* address = parse_expr();
     check_type(address, r_number);
@@ -1104,9 +1106,9 @@ static ast_statement* parse_SYS(void)
 
 
 // NEXT with an optional list of variables: NEXT, NEXT I or NEXT J,I
-static ast_statement* parse_NEXT(void)
+static ast_stmt* parse_NEXT(void)
 {
-    ast_statement* stmt = ast_new_statement(s_NEXT);
+    ast_stmt* stmt = ast_new_stmt(s_NEXT);
     next();
     if (parser.lex.tag != t_colon && parser.lex.tag != t_eol) {
         parse_varref_list(stmt);
@@ -1114,18 +1116,18 @@ static ast_statement* parse_NEXT(void)
             check_simple_float(stmt->param.elements[i], "The variable of NEXT");
         }
     }
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
 
 // READ with a list of variables
-static ast_statement* parse_READ(void)
+static ast_stmt* parse_READ(void)
 {
-    ast_statement* stmt = ast_new_statement(s_READ);
+    ast_stmt* stmt = ast_new_stmt(s_READ);
     next();
     parse_varref_list(stmt);
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
@@ -1162,9 +1164,9 @@ static void skip_rest_of_jump(void)
 
 
 // GOTO or GOSUB with its line number, after the keyword
-static ast_statement* parse_jump(statement_tag tag)
+static ast_stmt* parse_jump(stmt_tag tag)
 {
-    ast_statement* stmt = ast_new_statement(tag);
+    ast_stmt* stmt = ast_new_stmt(tag);
     stmt->source_pos = source_pos();
     ast_add_expr(&stmt->param, parse_jump_target());
     skip_rest_of_jump();
@@ -1173,7 +1175,7 @@ static ast_statement* parse_jump(statement_tag tag)
 
 
 // GOTO line or GOSUB line
-static ast_statement* parse_GOTO_GOSUB(statement_tag tag)
+static ast_stmt* parse_GOTO_GOSUB(stmt_tag tag)
 {
     next();
     return parse_jump(tag);
@@ -1181,7 +1183,7 @@ static ast_statement* parse_GOTO_GOSUB(statement_tag tag)
 
 
 // GO TO line, the same as GOTO. There is no GO SUB
-static ast_statement* parse_GO(void)
+static ast_stmt* parse_GO(void)
 {
     next();
     if (parser.lex.tag != t_TO) {
@@ -1195,15 +1197,15 @@ static ast_statement* parse_GO(void)
 // ON number GOTO lines, or ON number GOSUB lines. As on the C64, an empty
 // line number is line 0. Unlike GOTO, anything after the line numbers is an
 // error, as it is on the C64 when the number is not among them
-static ast_statement* parse_ON(void)
+static ast_stmt* parse_ON(void)
 {
     next();
     ast_expr* number = parse_expr();
     check_type(number, r_number);
-    ast_statement* stmt = NULL;
+    ast_stmt* stmt = NULL;
     switch (parser.lex.tag) {
-        case t_GOTO : stmt = ast_new_statement(s_ON_GOTO); break;
-        case t_GOSUB: stmt = ast_new_statement(s_ON_GOSUB); break;
+        case t_GOTO : stmt = ast_new_stmt(s_ON_GOTO); break;
+        case t_GOSUB: stmt = ast_new_stmt(s_ON_GOSUB); break;
         default     : parse_error("GOTO or GOSUB expected"); break;
     }
     next();
@@ -1215,21 +1217,21 @@ static ast_statement* parse_ON(void)
         }
         next();
     }
-    end_of_statement();
+    end_of_stmt();
     return stmt;
 }
 
 
-static void parse_all_statements(ast_statement_list* list, bool after_then);
+static void parse_all_stmts(ast_stmt_list* list, bool after_then);
 
 
 // IF condition THEN line, IF condition GOTO line, or IF condition THEN
 // statements. The body is the rest of the line, which is skipped when the
 // condition is false, so a jump to a line becomes GOTO first in the body. As
 // on the C64, the condition may be a string, which is true if not empty
-static ast_statement* parse_IF(void)
+static ast_stmt* parse_IF(void)
 {
-    ast_statement* stmt = ast_new_statement(s_IF);
+    ast_stmt* stmt = ast_new_stmt(s_IF);
     next();
     ast_add_expr(&stmt->param, parse_expr());
     bool after_then = false;
@@ -1237,30 +1239,30 @@ static ast_statement* parse_IF(void)
         case t_THEN:
             next();
             if (parser.lex.tag == t_line_number) {
-                ast_add_statement(&stmt->src.body, parse_jump(s_GOTO));
+                ast_add_stmt(&stmt->src.body, parse_jump(s_GOTO));
             } else {
                 after_then = true;
             }
             break;
         case t_GOTO:
             next();
-            ast_add_statement(&stmt->src.body, parse_jump(s_GOTO));
+            ast_add_stmt(&stmt->src.body, parse_jump(s_GOTO));
             break;
         default:
             parse_error("THEN or GOTO expected");
             break;
     }
-    parse_all_statements(&stmt->src.body, after_then);
+    parse_all_stmts(&stmt->src.body, after_then);
     return stmt;
 }
 
 
 // Parses all statements to the end of the line into 'list'. If 'after_then',
 // the first statement comes right after THEN, which matters for DATA
-static void parse_all_statements(ast_statement_list* list, bool after_then)
+static void parse_all_stmts(ast_stmt_list* list, bool after_then)
 {
     for (bool first = true; parser.lex.tag != t_eol; first = false) {
-        ast_statement* stmt = NULL;
+        ast_stmt* stmt = NULL;
         size_t pos = source_pos();
         switch (parser.lex.tag) {
             case t_identifier:
@@ -1270,7 +1272,7 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 next();
                 break;
             case t_CLOSE:
-                stmt = parse_typed_statement(s_CLOSE);
+                stmt = parse_typed_stmt(s_CLOSE);
                 break;
             case t_CLR:
                 stmt = parse_simple(s_CLR);
@@ -1324,7 +1326,7 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 stmt = parse_LIST();
                 break;
             case t_LOAD:
-                stmt = parse_typed_statement(s_LOAD);
+                stmt = parse_typed_stmt(s_LOAD);
                 break;
             case t_NEW:
                 stmt = parse_simple(s_NEW);
@@ -1336,10 +1338,10 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 stmt = parse_ON();
                 break;
             case t_OPEN:
-                stmt = parse_typed_statement(s_OPEN);
+                stmt = parse_typed_stmt(s_OPEN);
                 break;
             case t_POKE:
-                stmt = parse_typed_statement(s_POKE);
+                stmt = parse_typed_stmt(s_POKE);
                 break;
             case t_PRINT:
                 stmt = parse_PRINT();
@@ -1362,7 +1364,7 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 stmt = parse_RUN();
                 break;
             case t_SAVE:
-                stmt = parse_typed_statement(s_SAVE);
+                stmt = parse_typed_stmt(s_SAVE);
                 break;
             case t_STOP:
                 stmt = parse_simple(s_STOP);
@@ -1371,10 +1373,10 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
                 stmt = parse_SYS();
                 break;
             case t_VERIFY:
-                stmt = parse_typed_statement(s_VERIFY);
+                stmt = parse_typed_stmt(s_VERIFY);
                 break;
             case t_WAIT:
-                stmt = parse_typed_statement(s_WAIT);
+                stmt = parse_typed_stmt(s_WAIT);
                 break;
             default:
                 parse_error_syntax();
@@ -1383,7 +1385,7 @@ static void parse_all_statements(ast_statement_list* list, bool after_then)
         if (stmt) {
             stmt->source_pos = pos;
         }
-        ast_add_statement(list, stmt);
+        ast_add_stmt(list, stmt);
     }
 }
 
@@ -1414,9 +1416,9 @@ ast_line* parse_line(const char* source, mem_region* region)
     // A line with something after the line number, but no statements, such as
     // only REM, gets s_nop; a line number alone deletes the line in the editor
     bool has_content = parser.lex.tag != t_eol;
-    parse_all_statements(&parser.parse.line->statements, false);
-    if (has_content && parser.parse.line->statements.count == 0) {
-        ast_add_statement(&parser.parse.line->statements, ast_new_statement(s_nop));
+    parse_all_stmts(&parser.parse.line->stmts, false);
+    if (has_content && parser.parse.line->stmts.count == 0) {
+        ast_add_stmt(&parser.parse.line->stmts, ast_new_stmt(s_nop));
     }
 #ifdef DEBUG
     // Debug builds check every line the parser builds
@@ -1433,13 +1435,16 @@ ast_line* parse_line(const char* source, mem_region* region)
 // Parse all lines of 'text' into ast.current
 void parse_lines(const char* text, mem_region* region)
 {
+    // TODO: Like ast.region, not set back if parsing stops with longjmp()
+    bool saved_prog_text = parser.parse.prog_text;
+    parser.parse.prog_text = true;
     const char* pos = text;
     while (*pos) {
         ast_line* line = parse_line(pos, region);
-        if (line->lineno == NO_LINE_NUMBER && line->statements.count == 0) {
+        if (line->lineno == NO_LINE_NUMBER && line->stmts.count == 0) {
             ast_free_line(line);
         } else {
-            ast_program_append(line);
+            ast_prog_append(line);
         }
         pos = skip_to_eol(pos);
         if (*pos == '\r') {
@@ -1451,12 +1456,13 @@ void parse_lines(const char* text, mem_region* region)
             ++pos;
         }
     }
+    parser.parse.prog_text = saved_prog_text;
 }
 
 
 // Load and parse a program, which becomes ast.current. It is put there
 // before any line is parsed, so a handler at common.on_error can free it
-ast_program* parse_program(const file_spec* spec, char_range dir, mem_region* region)
+ast_prog* parse_prog(const file_spec* spec, char_range dir, mem_region* region)
 {
     // The caller keeps or frees the program it had, as it would be lost here
     assert(ast.current == NULL);
@@ -1469,13 +1475,13 @@ ast_program* parse_program(const file_spec* spec, char_range dir, mem_region* re
     char_buffer* text = &parser.parse.text;
     cbuf_clear(text);
     const char* path;
-    if (!program_load(text, spec, dir, &path)) {
+    if (!prog_load(text, spec, dir, &path)) {
         return NULL;
     }
-    ast_program* program = ast_new_program(ustr_get_r(spec->name), ustr_get_z(path));
-    ast.current = program;
+    ast_prog* prog = ast_new_prog(ustr_get_r(spec->name), ustr_get_z(path));
+    ast.current = prog;
     // Only one program is parsed at a time, so it is not set back afterwards
-    parser.parse.file = program->open_path->text.str;
+    parser.parse.file = prog->open_path->text.str;
     parse_lines(cbuf_getz(text), region);
-    return program;
+    return prog;
 }

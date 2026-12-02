@@ -4,14 +4,14 @@
 #include <common/io.h>
 #include <common/message.h>
 #include <common/petscii.h>
-#include <common/program.h>
+#include <common/prog.h>
 #include <runtime.h>
 #include <stdbool.h>
 #include <stddef.h>
 
 
 // Read a BASIC program into 'buf'
-bool program_load(char_buffer* buf, const file_spec* spec, char_range dir,
+bool prog_load(char_buffer* buf, const file_spec* spec, char_range dir,
                   const char** path)
 {
     io_file file;
@@ -27,13 +27,13 @@ bool program_load(char_buffer* buf, const file_spec* spec, char_range dir,
     io_seek_end(&file);
     size_t size = io_tell(&file);
     io_seek_begin(&file);
-    cbuf_clear(&common.program.contents);
+    cbuf_clear(&common.prog.contents);
     if (size) {
-        io_read_exact(&file, cbuf_resize(&common.program.contents, size), size);
+        io_read_exact(&file, cbuf_resize(&common.prog.contents, size), size);
     }
     io_close(&file);
 
-    const char* data = cbuf_getz(&common.program.contents);
+    const char* data = cbuf_getz(&common.prog.contents);
     if (petscii_is_crunched(data, size)) {
         petscii_decrunch(buf, data, size, file.path);
     } else {

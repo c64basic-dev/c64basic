@@ -52,13 +52,13 @@ static bool valid_description(const char* description)
 // Every tag has a row of its own, with a name and a valid description
 static void test_tables(void)
 {
-    TEST(ast_statement_info_of(s_undefined) == NULL);
-    TEST(ast_statement_info_of(s_end_of_values) == NULL);
+    TEST(ast_stmt_info_of(s_undefined) == NULL);
+    TEST(ast_stmt_info_of(s_end_of_values) == NULL);
     for (int s = s_undefined + 1; s < s_end_of_values; ++s) {
-        const ast_statement_info* info = ast_statement_info_of((statement_tag)s);
+        const ast_stmt_info* info = ast_stmt_info_of((stmt_tag)s);
         TEST(info && (int)info->tag == s);
         TEST(info->param && valid_description(info->param));
-        TEST(equals_zz(ast_statement_name((statement_tag)s), info->name));
+        TEST(equals_zz(ast_stmt_name((stmt_tag)s), info->name));
     }
 
     TEST(ast_expr_info_of(e_undefined) == NULL);
@@ -76,14 +76,14 @@ static void test_tables(void)
 // Names of tags, also of those that are not valid in a tree
 static void test_names(void)
 {
-    TEST(equals_zz(ast_statement_name(s_undefined), "(undefined)"));
-    TEST(equals_zz(ast_statement_name(s_end_of_values), "(bad)"));
-    TEST(equals_zz(ast_statement_name(s_GET_hash), "GET#"));
+    TEST(equals_zz(ast_stmt_name(s_undefined), "(undefined)"));
+    TEST(equals_zz(ast_stmt_name(s_end_of_values), "(bad)"));
+    TEST(equals_zz(ast_stmt_name(s_GET_hash), "GET#"));
     TEST(equals_zz(ast_expr_name(e_undefined), "(undefined)"));
     TEST(equals_zz(ast_expr_name(e_end_of_values), "(bad)"));
     TEST(equals_zz(ast_expr_name(e_MID_dollar), "MID$"));
     for (int s = s_undefined + 1; s < s_end_of_values; ++s) {
-        const char* name = ast_statement_name((statement_tag)s);
+        const char* name = ast_stmt_name((stmt_tag)s);
         TEST(!equals_zz(name, "(undefined)") && !equals_zz(name, "(bad)"));
     }
     for (int e = e_undefined + 1; e < e_end_of_values; ++e) {

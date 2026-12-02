@@ -47,6 +47,7 @@ typedef struct {
     bool             has_loc;
     location         loc;
     bool             has_source;
+    bool             show_source;   // Written even when interactive
     char_buffer      source;        // Copy of the source line
     size_t           column;        // Offset in 'source'
     char_buffer      text;
@@ -90,10 +91,10 @@ typedef struct {
 } fspec_data;
 
 
-// Globals used by program.c
+// Globals used by prog.c
 typedef struct {
-    char_buffer contents;   // Contents of the file program_load() reads
-} program_data;
+    char_buffer contents;   // Contents of the file prog_load() reads
+} prog_data;
 
 
 // Global data ...
@@ -104,7 +105,7 @@ typedef struct {
     petscii_settings petscii;
     ustr_data        ustr;
     fspec_data       fspec;
-    program_data     program;
+    prog_data        prog;
 } common_globals;
 
 

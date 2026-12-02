@@ -110,14 +110,14 @@ static bool lex_matches(const char* line, const char* expected)
 }
 
 
-// Lex 'program' line by line, as when a whole program is loaded: after each
+// Lex 'prog' line by line, as when a whole program is loaded: after each
 // line, skip "\r\n", "\n" or "\r" and lex the next line from there. The lines
 // are compared with 'expected', where they are separated by " / "
-static bool lex_program_matches(const char* program, const char* expected)
+static bool lex_prog_matches(const char* prog, const char* expected)
 {
     char_buffer got;
     cbuf_init(&got, 0);
-    const char* line = program;
+    const char* line = prog;
     for (;;) {
         lex_line(&got, line);
         line = line_end(line);
@@ -131,7 +131,7 @@ static bool lex_program_matches(const char* program, const char* expected)
         }
         cbuf_putz(&got, " /");
     }
-    return report(program, expected, &got);
+    return report(prog, expected, &got);
 }
 
 
@@ -139,9 +139,9 @@ static bool lex_program_matches(const char* program, const char* expected)
 #define lex_check(line, expected) TEST(lex_matches(line, expected))
 
 
-// Check that 'program' lexes to 'expected', as lex_check() does
-#define lex_check_program(program, expected) \
-    TEST(lex_program_matches(program, expected))
+// Check that 'prog' lexes to 'expected', as lex_check() does
+#define lex_check_prog(prog, expected) \
+    TEST(lex_prog_matches(prog, expected))
 
 
 // Lines with no tokens
@@ -568,47 +568,47 @@ static void test_data(void)
 // from a C64). Each line ends in the
 // middle of something, which must not continue on the next line; a digit
 // first on the next line is a line number
-static void test_program(void)
+static void test_prog(void)
 {
-    lex_check_program("10 PRINT\n20 GOTO 10\n",
+    lex_check_prog("10 PRINT\n20 GOTO 10\n",
                       "line_number'10' PRINT'PRINT' / "
                       "line_number'20' GOTO'GOTO' line_number'10' /");
-    lex_check_program("10 PRINT\r\n20 GOTO 10",
+    lex_check_prog("10 PRINT\r\n20 GOTO 10",
                       "line_number'10' PRINT'PRINT' / "
                       "line_number'20' GOTO'GOTO' line_number'10'");
-    lex_check_program("10 PRINT\r20 GOTO 10\r",
+    lex_check_prog("10 PRINT\r20 GOTO 10\r",
                       "line_number'10' PRINT'PRINT' / "
                       "line_number'20' GOTO'GOTO' line_number'10' /");
-    lex_check_program("\n\r\n10 END", " / / line_number'10' END'END'");
-    lex_check_program("\r\r\n\n\r10 END", " / / / / line_number'10' END'END'");
-    lex_check_program("10 REM A\r20 DATA 1\r\"30 ?\"X",
+    lex_check_prog("\n\r\n10 END", " / / line_number'10' END'END'");
+    lex_check_prog("\r\r\n\n\r10 END", " / / / / line_number'10' END'END'");
+    lex_check_prog("10 REM A\r20 DATA 1\r\"30 ?\"X",
                       "line_number'10' REM'REM' / "
                       "line_number'20' DATA'DATA' data_unquoted'1' / "
                       "literal_str'\"30 ?\"' identifier'X'");
 
     // Names and numbers, with spaces before the end of the line
-    lex_check_program("A \nB", "identifier'A' / identifier'B'");
-    lex_check_program("D A\r\nTA", "identifier'D A'[DA] / identifier'TA'");
-    lex_check_program("?1 \n2", "PRINT'?' literal_int'1' / line_number'2'");
-    lex_check_program("?1.\n5", "PRINT'?' literal_int'1.' / line_number'5'");
-    lex_check_program("?1E\n3", "PRINT'?' literal_int'1E' / line_number'3'");
-    lex_check_program("?1E-\r\n3", "PRINT'?' literal_int'1E-' / line_number'3'");
-    lex_check_program("GOTO 1 \n0", "GOTO'GOTO' line_number'1' / line_number'0'");
-    lex_check_program("IF A THEN\n5", "IF'IF' identifier'A' THEN'THEN' / line_number'5'");
+    lex_check_prog("A \nB", "identifier'A' / identifier'B'");
+    lex_check_prog("D A\r\nTA", "identifier'D A'[DA] / identifier'TA'");
+    lex_check_prog("?1 \n2", "PRINT'?' literal_int'1' / line_number'2'");
+    lex_check_prog("?1.\n5", "PRINT'?' literal_int'1.' / line_number'5'");
+    lex_check_prog("?1E\n3", "PRINT'?' literal_int'1E' / line_number'3'");
+    lex_check_prog("?1E-\r\n3", "PRINT'?' literal_int'1E-' / line_number'3'");
+    lex_check_prog("GOTO 1 \n0", "GOTO'GOTO' line_number'1' / line_number'0'");
+    lex_check_prog("IF A THEN\n5", "IF'IF' identifier'A' THEN'THEN' / line_number'5'");
 
     // Strings, REM and DATA end with the line
-    lex_check_program("?\"OPEN\n?\"X\"",
+    lex_check_prog("?\"OPEN\n?\"X\"",
                       "PRINT'?' literal_str'\"OPEN' / PRINT'?' literal_str'\"X\"'");
-    lex_check_program("REM HELLO\r\nPRINT", "REM'REM' / PRINT'PRINT'");
-    lex_check_program("DATA 1,\n2", "DATA'DATA' data_unquoted'1' comma',' "
+    lex_check_prog("REM HELLO\r\nPRINT", "REM'REM' / PRINT'PRINT'");
+    lex_check_prog("DATA 1,\n2", "DATA'DATA' data_unquoted'1' comma',' "
                       "data_unquoted'' / line_number'2'");
-    lex_check_program("DATA \"A\n,B", "DATA'DATA' data_quoted'\"A' / "
+    lex_check_prog("DATA \"A\n,B", "DATA'DATA' data_quoted'\"A' / "
                       "comma',' identifier'B'");
 
     // UTF-8, also a bad sequence cut off by the end of the line
-    lex_check_program("?\xCF\x80\n?\xCF\x80", "PRINT'?' pi'\xCF\x80' / PRINT'?' pi'\xCF\x80'");
-    lex_check_program("\xCF\n\x80", "bad'\xCF' / bad'\x80'");
-    lex_check_program("\x80\x80\r\n\x80", "bad'\x80\x80' / bad'\x80'");
+    lex_check_prog("?\xCF\x80\n?\xCF\x80", "PRINT'?' pi'\xCF\x80' / PRINT'?' pi'\xCF\x80'");
+    lex_check_prog("\xCF\n\x80", "bad'\xCF' / bad'\x80'");
+    lex_check_prog("\x80\x80\r\n\x80", "bad'\x80\x80' / bad'\x80'");
 }
 
 
@@ -627,5 +627,5 @@ void test_lex(void)
     test_strings();
     test_rem();
     test_data();
-    test_program();
+    test_prog();
 }

@@ -43,7 +43,7 @@ static void test_dump(void)
     line->lineno = 10;
     TEST(dumps_as(line, "10"));
 
-    ast_statement* let = ast_new_statement(s_LET);
+    ast_stmt* let = ast_new_stmt(s_LET);
     ast_expr* var = ast_new_expr(e_varref, r_number);
     var->src.varref.used_name = ustr_get_z("ABC");
     var->src.varref.type = v_integer_array;
@@ -55,26 +55,26 @@ static void test_dump(void)
     half->known.number.value = 0.5;
     ast_add_expr(&add->arguments, half);
     ast_add_expr(&let->param, add);
-    ast_add_statement(&line->statements, let);
+    ast_add_stmt(&line->stmts, let);
     TEST(dumps_as(line, "10 LET(ABC%(1), add(-2, .5))"));
 
-    ast_statement* list = ast_new_statement(s_LIST);
+    ast_stmt* list = ast_new_stmt(s_LIST);
     ast_add_expr(&list->param, ast_new_lineno(0));
     ast_add_expr(&list->param, ast_new_lineno(NO_LINE_NUMBER - 1));
-    ast_add_statement(&line->statements, list);
-    ast_add_statement(&line->statements, ast_new_statement(s_END));
+    ast_add_stmt(&line->stmts, list);
+    ast_add_stmt(&line->stmts, ast_new_stmt(s_END));
     TEST(dumps_as(line, "10 LET(ABC%(1), add(-2, .5)): LIST(#0, #max): END"));
 
     line->lineno = NO_LINE_NUMBER;
     TEST(dumps_as(line, "LET(ABC%(1), add(-2, .5)): LIST(#0, #max): END"));
 
-    ast_statement* outer = ast_new_statement(s_IF);
+    ast_stmt* outer = ast_new_stmt(s_IF);
     ast_add_expr(&outer->param, new_int(1));
-    ast_statement* inner = ast_new_statement(s_IF);
+    ast_stmt* inner = ast_new_stmt(s_IF);
     ast_add_expr(&inner->param, new_int(0));
-    ast_add_statement(&outer->src.body, inner);
-    ast_add_statement(&outer->src.body, ast_new_statement(s_STOP));
-    ast_add_statement(&line->statements, outer);
+    ast_add_stmt(&outer->src.body, inner);
+    ast_add_stmt(&outer->src.body, ast_new_stmt(s_STOP));
+    ast_add_stmt(&line->stmts, outer);
     TEST(dumps_as(line, "LET(ABC%(1), add(-2, .5)): LIST(#0, #max): END: IF(1) {IF(0) {}: STOP}"));
 
 
@@ -92,29 +92,29 @@ static void append_goto(line_number lineno, line_number target)
     line->lineno = lineno;
     ast.region = line->region;
     ast.line = line;
-    ast_statement* stmt = ast_new_statement(s_GOTO);
+    ast_stmt* stmt = ast_new_stmt(s_GOTO);
     ast_add_expr(&stmt->param, ast_new_lineno(target));
-    ast_add_statement(&line->statements, stmt);
+    ast_add_stmt(&line->stmts, stmt);
     ast.region = saved_region;
     ast.line = saved_line;
-    ast_program_append(line);
+    ast_prog_append(line);
 }
 
 
 // Programs and complexes, with and without the results of analysis
-static void test_dump_program(void)
+static void test_dump_prog(void)
 {
-    ast_program* first = ast_new_program(ustr_get_z("FIRST"), ustr_get_z("first.bas"));
+    ast_prog* first = ast_new_prog(ustr_get_z("FIRST"), ustr_get_z("first.bas"));
     ast.current = first;
     append_goto(10, 20);
     append_goto(20, 30);
-    ast_program* second = ast_new_program(ustr_get_z("SECOND"), NULL);
+    ast_prog* second = ast_new_prog(ustr_get_z("SECOND"), NULL);
     ast.current = second;
     append_goto(5, 5);
 
     char_buffer out;
     cbuf_init(&out, 0);
-    ast_dump_program(&out, first, false);
+    ast_dump_prog(&out, first, false);
     TEST(equals_zz(cbuf_getz(&out),
         "PROGRAM FIRST from first.bas\n10 GOTO(#20)\n20 GOTO(#30)\n"));
 
@@ -134,7 +134,7 @@ static void test_dump_program(void)
     complex.primary = second;
     complex.list = first;
     first->next = second;
-    symtab_init(&complex.programs);
+    symtab_init(&complex.progs);
     cbuf_clear(&out);
     ast_dump_complex(&out, &complex, true);
     TEST(equals_zz(cbuf_getz(&out),
@@ -147,7 +147,7 @@ static void test_dump_program(void)
         "DATA\n"));
 
     cbuf_clear(&out);
-    ast_dump_program_tree(&out, first, false);
+    ast_dump_prog_tree(&out, first, false);
     TEST(equals_zz(cbuf_getz(&out),
         "PROGRAM FIRST from first.bas\n"
         "LINE 10\n"
@@ -173,10 +173,10 @@ static void test_dump_program(void)
         "    lineno: type=lineno 30 (missing)\n"
         "DATA\n"));
 
-    symtab_free(&complex.programs);
+    symtab_free(&complex.progs);
     cbuf_free(&out);
-    ast_free_program(first);
-    ast_free_program(second);
+    ast_free_prog(first);
+    ast_free_prog(second);
     ast.current = NULL;
 }
 
@@ -189,7 +189,7 @@ static void test_dump_tree(void)
     line->lineno = 10;
     ast.region = line->region;
 
-    ast_statement* let = ast_new_statement(s_LET);
+    ast_stmt* let = ast_new_stmt(s_LET);
     ast_expr* var = ast_new_expr(e_varref, r_string);
     var->src.varref.used_name = ustr_get_z("ABC");
     var->src.varref.normalized = ustr_get_z("AB");
@@ -206,17 +206,17 @@ static void test_dump_tree(void)
     str->known.string.min_codes = str->known.string.max_codes = 2;
     str->known.string.min_units = str->known.string.max_units = 2;
     ast_add_expr(&let->param, str);
-    ast_add_statement(&line->statements, let);
+    ast_add_stmt(&line->stmts, let);
 
-    ast_statement* outer = ast_new_statement(s_IF);
+    ast_stmt* outer = ast_new_stmt(s_IF);
     ast_expr* half = ast_new_expr(e_number, r_number);
     half->known.number.got_value = true;
     half->known.number.value = 0.5;
     ast_add_expr(&outer->param, half);
-    ast_statement* go = ast_new_statement(s_GOTO);
+    ast_stmt* go = ast_new_stmt(s_GOTO);
     ast_add_expr(&go->param, ast_new_lineno(20));
-    ast_add_statement(&outer->src.body, go);
-    ast_add_statement(&line->statements, outer);
+    ast_add_stmt(&outer->src.body, go);
+    ast_add_stmt(&line->stmts, outer);
 
     char_buffer out;
     cbuf_init(&out, 0);
@@ -244,7 +244,7 @@ void test_debug(void)
 {
     test_dump();
     test_dump_tree();
-    test_dump_program();
+    test_dump_prog();
 
     TEST(equals_zz(r_name(r_undefined), "(undefined)"));
     TEST(equals_zz(r_name(r_end_of_values), "(bad)"));

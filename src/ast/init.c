@@ -1,4 +1,5 @@
 #include <ast/init.h>
+#include <common.h>
 #include <runtime.h>
 
 
@@ -10,4 +11,5 @@
 void init_ast(void)
 {
     ast.region = &runtime.permanent;
+    cbuf_init(&ast.key, 0);
 }

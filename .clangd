@@ -43,3 +43,9 @@ If:
   PathMatch: (include|src)/parser/.*
 CompileFlags:
   Add: [-DPARSER_MODULE]
+
+---
+If:
+  PathMatch: (include|src)/analysis/.*
+CompileFlags:
+  Add: [-DANALYSIS_MODULE]

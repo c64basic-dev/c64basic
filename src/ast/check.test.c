@@ -1,10 +1,10 @@
-#include <ast/analysis.h>
+#include <ast/resolve.h>
 #include <ast/check.h>
-#include <ast/expression.h>
+#include <ast/expr.h>
 #include <ast/init.h>
 #include <ast/line.h>
-#include <ast/program.h>
-#include <ast/statement.h>
+#include <ast/prog.h>
+#include <ast/stmt.h>
 #include <ast/types.h>
 #include <common.h>
 #include <runtime.h>
@@ -87,6 +87,7 @@ static ast_expr* var(const char* name, varref_type type, size_t pos)
     expr->src.varref.used_name = ustr_get_z(name);
     expr->src.varref.normalized = ustr_get_z(name);
     expr->src.varref.type = type;
+    expr->src.varref.key = ast_varref_key(&expr->src.varref);
     return expr;
 }
 
@@ -115,24 +116,24 @@ static ast_expr* node(expr_tag tag, result_type result, size_t pos, ast_expr* fi
 
 
 // A statement at 'pos' with up to three parameters, added to 'list'
-static ast_statement* add(ast_statement_list* list, statement_tag tag, size_t pos,
+static ast_stmt* add(ast_stmt_list* list, stmt_tag tag, size_t pos,
                           ast_expr* first, ast_expr* second, ast_expr* third)
 {
-    ast_statement* stmt = ast_new_statement(tag);
+    ast_stmt* stmt = ast_new_stmt(tag);
     stmt->source_pos = pos;
     ast_expr* params[3] = { first, second, third };
     for (size_t i = 0; i < 3 && params[i]; ++i) {
         ast_add_expr(&stmt->param, params[i]);
     }
-    ast_add_statement(list, stmt);
+    ast_add_stmt(list, stmt);
     return stmt;
 }
 
 
-// Check 'line', or 'program' if not NULL, which must fail, and test that
-// exactly 'expect' is written. As in the IDE, only '^' is written under the
-// source line
-static bool fails(const ast_line* line, const ast_program* program, bool analysis,
+// Check 'line', or 'prog' if not NULL, which must fail, and test that
+// exactly 'expect' is written. As in the editor, only '^' is written under a
+// line checked alone, but a line of a program is written too
+static bool fails(const ast_line* line, const ast_prog* prog, bool analysis,
                   const char* expect)
 {
     cbuf_clear(&written);
@@ -142,8 +143,8 @@ static bool fails(const ast_line* line, const ast_program* program, bool analysi
     common.interactive = true;
     bool failed = false;
     if (setjmp(here) == 0) {
-        if (program) {
-            ast_check_program(program, analysis);
+        if (prog) {
+            ast_check_prog(prog, analysis);
         } else {
             ast_check_line(line);
         }
@@ -174,28 +175,28 @@ static bool line_fails(ast_line* line, const char* expect)
 static void test_good(void)
 {
     ast_line* line = begin_line(NO_LINE_NUMBER, "PRINT A$;\"X\":INPUT \"N\";A:INPUT B,C");
-    ast_statement* print = add(&line->statements, s_PRINT, 0, var("A", v_string, 6), NULL, NULL);
+    ast_stmt* print = add(&line->stmts, s_PRINT, 0, var("A", v_string, 6), NULL, NULL);
     ast_add_expr(&print->param, ast_new_expr(e_semicolon, r_undefined));
     ast_add_expr(&print->param, str("X", 9));
-    add(&line->statements, s_INPUT, 13, str("N", 19), var("A", v_float, 23), NULL);
-    add(&line->statements, s_INPUT, 25, var("B", v_float, 31), var("C", v_float, 33), NULL);
+    add(&line->stmts, s_INPUT, 13, str("N", 19), var("A", v_float, 23), NULL);
+    add(&line->stmts, s_INPUT, 25, var("B", v_float, 31), var("C", v_float, 33), NULL);
     end_line();
     ast_check_line(line);
     ast_free_line(line);
 
     line = begin_line(10, "10 FOR I=1 TO 9:DEF FNF(X)=X+1:A(I)=-I:IF A$=\"\" THEN 10");
-    add(&line->statements, s_FOR, 3, var("I", v_float, 7), num(1, 9), num(9, 14));
+    add(&line->stmts, s_FOR, 3, var("I", v_float, 7), num(1, 9), num(9, 14));
     ast_expr* fn = ast_new_expr(e_FN, r_number);
     fn->source_pos = 20;
-    fn->src.varref = var("F", v_float, 22)->src.varref;
+    fn->src.varref = var("F", v_FN, 22)->src.varref;
     ast_add_expr(&fn->arguments, var("X", v_float, 24));
-    add(&line->statements, s_DEF, 16, fn,
+    add(&line->stmts, s_DEF, 16, fn,
         node(e_add, r_number, 27, var("X", v_float, 27), num(1, 29)), NULL);
     ast_expr* element = var("A", v_float_array, 31);
     ast_add_expr(&element->arguments, var("I", v_float, 33));
-    add(&line->statements, s_LET, 31, element,
+    add(&line->stmts, s_LET, 31, element,
         node(e_unary_minus, r_number, 36, var("I", v_float, 37), NULL), NULL);
-    ast_statement* stmt = add(&line->statements, s_IF, 39,
+    ast_stmt* stmt = add(&line->stmts, s_IF, 39,
         node(e_eq, r_number, 42, var("A", v_string, 42), str("", 45)), NULL, NULL);
     add(&stmt->src.body, s_GOTO, 53, lineno(10, 53), NULL, NULL);
     end_line();
@@ -208,25 +209,25 @@ static void test_good(void)
 static void test_parameters(void)
 {
     ast_line* line = begin_line(NO_LINE_NUMBER, "GOTO A");
-    add(&line->statements, s_GOTO, 0, var("A", v_float, 5), NULL, NULL);
+    add(&line->stmts, s_GOTO, 0, var("A", v_float, 5), NULL, NULL);
     end_line();
     TEST(line_fails(line,
         "     ^\nerror: Bad syntax tree: parameter 1 of GOTO must be a line number, not varref\n"));
 
     line = begin_line(NO_LINE_NUMBER, "GOTO");
-    add(&line->statements, s_GOTO, 0, NULL, NULL, NULL);
+    add(&line->stmts, s_GOTO, 0, NULL, NULL, NULL);
     end_line();
     TEST(line_fails(line,
         "^\nerror: Bad syntax tree: GOTO has 0 parameters, but needs one more, a line number\n"));
 
     line = begin_line(NO_LINE_NUMBER, "POKE 1,2,3");
-    add(&line->statements, s_POKE, 0, num(1, 5), num(2, 7), num(3, 9));
+    add(&line->stmts, s_POKE, 0, num(1, 5), num(2, 7), num(3, 9));
     end_line();
     TEST(line_fails(line,
         "         ^\nerror: Bad syntax tree: parameter 3 of POKE is one too many: number\n"));
 
     line = begin_line(NO_LINE_NUMBER, "A=\"X\"");
-    add(&line->statements, s_LET, 0, var("A", v_float, 0), str("X", 2), NULL);
+    add(&line->stmts, s_LET, 0, var("A", v_float, 0), str("X", 2), NULL);
     end_line();
     TEST(line_fails(line,
         "  ^\nerror: Bad syntax tree: parameter 2 of LET must be of the same type as the "
@@ -234,20 +235,20 @@ static void test_parameters(void)
 
     // Of the alternatives, the one that matches the most is reported
     line = begin_line(NO_LINE_NUMBER, "INPUT \"N\";5");
-    add(&line->statements, s_INPUT, 0, str("N", 6), num(5, 10), NULL);
+    add(&line->stmts, s_INPUT, 0, str("N", 6), num(5, 10), NULL);
     end_line();
     TEST(line_fails(line,
         "          ^\nerror: Bad syntax tree: parameter 2 of INPUT must be a variable, not number\n"));
 
     // Optional parameters may only be left out at the end
     line = begin_line(NO_LINE_NUMBER, "OPEN 1,\"X\"");
-    add(&line->statements, s_OPEN, 0, num(1, 5), str("X", 7), NULL);
+    add(&line->stmts, s_OPEN, 0, num(1, 5), str("X", 7), NULL);
     end_line();
     TEST(line_fails(line,
         "       ^\nerror: Bad syntax tree: parameter 2 of OPEN must be a number, not string\n"));
 
     line = begin_line(NO_LINE_NUMBER, "PRINT 1+\"X\"");
-    add(&line->statements, s_PRINT, 0,
+    add(&line->stmts, s_PRINT, 0,
         node(e_add, r_number, 6, num(1, 6), str("X", 8)), NULL, NULL);
     end_line();
     TEST(line_fails(line,
@@ -256,9 +257,9 @@ static void test_parameters(void)
     line = begin_line(NO_LINE_NUMBER, "DEF FNF(X%)=1");
     ast_expr* fn = ast_new_expr(e_FN, r_number);
     fn->source_pos = 4;
-    fn->src.varref = var("F", v_float, 6)->src.varref;
+    fn->src.varref = var("F", v_FN, 6)->src.varref;
     ast_add_expr(&fn->arguments, var("X", v_integer, 8));
-    add(&line->statements, s_DEF, 0, fn, num(1, 12), NULL);
+    add(&line->stmts, s_DEF, 0, fn, num(1, 12), NULL);
     end_line();
     TEST(line_fails(line,
         "    ^\nerror: Bad syntax tree: parameter 1 of DEF must be FN with a simple floating "
@@ -270,26 +271,26 @@ static void test_parameters(void)
 static void test_nodes(void)
 {
     ast_line* line = begin_line(NO_LINE_NUMBER, "PRINT A");
-    add(&line->statements, s_PRINT, 0, var("A", v_float_array, 6), NULL, NULL);
+    add(&line->stmts, s_PRINT, 0, var("A", v_float_array, 6), NULL, NULL);
     end_line();
     TEST(line_fails(line, "      ^\nerror: Bad syntax tree: an array has no indices\n"));
 
     line = begin_line(NO_LINE_NUMBER, "PRINT 1");
     ast_expr* expr = num(1, 6);
     expr->known.number.got_value = false;
-    add(&line->statements, s_PRINT, 0, expr, NULL, NULL);
+    add(&line->stmts, s_PRINT, 0, expr, NULL, NULL);
     end_line();
     TEST(line_fails(line, "      ^\nerror: Bad syntax tree: a literal number has no value\n"));
 
     line = begin_line(NO_LINE_NUMBER, "PRINT 1");
     expr = num(1, 6);
     expr->known.number.int_val.min_value = 2;
-    add(&line->statements, s_PRINT, 0, expr, NULL, NULL);
+    add(&line->stmts, s_PRINT, 0, expr, NULL, NULL);
     end_line();
     TEST(line_fails(line, "      ^\nerror: Bad syntax tree: the integer range 2 to 1 is empty\n"));
 
     line = begin_line(NO_LINE_NUMBER, "PRINT 1+2");
-    add(&line->statements, s_PRINT, 0,
+    add(&line->stmts, s_PRINT, 0,
         node(e_add, r_string, 6, num(1, 6), num(2, 8)), NULL, NULL);
     end_line();
     TEST(line_fails(line,
@@ -298,7 +299,7 @@ static void test_nodes(void)
     line = begin_line(NO_LINE_NUMBER, "PRINT 1");
     expr = num(1, 6);
     expr->tag = e_end_of_values;
-    add(&line->statements, s_PRINT, 0, expr, NULL, NULL);
+    add(&line->stmts, s_PRINT, 0, expr, NULL, NULL);
     end_line();
     char expect[100];
     snprintf(expect, sizeof(expect), "      ^\nerror: Bad syntax tree: an expression has the bad tag %d\n",
@@ -309,14 +310,14 @@ static void test_nodes(void)
     expr = num(1, 6);
     end_line();
     line = begin_line(NO_LINE_NUMBER, "PRINT 1");
-    add(&line->statements, s_PRINT, 0, expr, NULL, NULL);
+    add(&line->stmts, s_PRINT, 0, expr, NULL, NULL);
     end_line();
     TEST(line_fails(line, "      ^\nerror: Bad syntax tree: number belongs to another line\n"));
     ast_free_line(other);
 
     line = begin_line(NO_LINE_NUMBER, "END");
-    add(&line->statements, s_END, 0, NULL, NULL, NULL);
-    ++line->statements.count;
+    add(&line->stmts, s_END, 0, NULL, NULL, NULL);
+    ++line->stmts.count;
     end_line();
     TEST(line_fails(line,
         "^\nerror: Bad syntax tree: a list of statements says it has 2, but has 1\n"));
@@ -326,59 +327,64 @@ static void test_nodes(void)
 // Builds this program in ast.current, with each line self-contained:
 //   10 GOSUB 20
 //   20 DATA 1
-static void build_program(void)
+//   30 A=A
+static void build_prog(void)
 {
-    ast.current = ast_new_program(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
+    ast.current = ast_new_prog(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
     ast_line* line = begin_line(10, "10 GOSUB 20");
-    add(&line->statements, s_GOSUB, 3, lineno(20, 9), NULL, NULL);
+    add(&line->stmts, s_GOSUB, 3, lineno(20, 9), NULL, NULL);
     end_line();
-    ast_program_append(line);
+    ast_prog_append(line);
     line = begin_line(20, "20 DATA 1");
-    ast_statement* stmt = add(&line->statements, s_DATA, 3, NULL, NULL, NULL);
+    ast_stmt* stmt = add(&line->stmts, s_DATA, 3, NULL, NULL, NULL);
     ast_data_item* item = ast_add_data_item(&stmt->src.data);
     item->text = range_z("1");
     item->codes = 1;
     end_line();
-    ast_program_append(line);
+    ast_prog_append(line);
+    line = begin_line(30, "30 A=A");
+    add(&line->stmts, s_LET, 3, var("A", v_float, 3), var("A", v_float, 5), NULL);
+    end_line();
+    ast_prog_append(line);
 }
 
 
 // Whole programs, and the results of analysis
-static void test_whole_program(void)
+static void test_whole_prog(void)
 {
-    build_program();
-    ast_program* program = ast.current;
-    ast_check_program(program, false);
+    build_prog();
+    ast_prog* prog = ast.current;
+    ast_check_prog(prog, false);
     resolve_lines();
     collect_data();
-    ast_check_program(program, true);
+    ast_check_prog(prog, true);
 
-    ast_line** lines = program->lines.array;
+    ast_line** lines = prog->lines.array;
     ++lines[1]->analysis.references;
-    TEST(fails(NULL, program, true,
-        "^\nprog.bas:20: error: Bad syntax tree: the line is jumped to 1 times, but says 2\n"));
+    TEST(fails(NULL, prog, true,
+        "20 DATA 1\n^\nprog.bas:20: error: Bad syntax tree: the line is jumped to 1 times, but says 2\n"));
     --lines[1]->analysis.references;
 
-    lines[0]->statements.first->param.elements[0]->analysis.target = lines[0];
-    TEST(fails(NULL, program, true,
-        "         ^\nprog.bas:10: error: Bad syntax tree: the target of line number 20 is wrong\n"));
-    lines[0]->statements.first->param.elements[0]->analysis.target = lines[1];
+    lines[0]->stmts.first->param.elements[0]->analysis.target = lines[0];
+    TEST(fails(NULL, prog, true,
+        "10 GOSUB 20\n         ^\nprog.bas:10: error: Bad syntax tree: the target of line number 20 is wrong\n"));
+    lines[0]->stmts.first->param.elements[0]->analysis.target = lines[1];
 
-    program->analysis.data.count = 0;
-    TEST(fails(NULL, program, true,
-        "   ^\nprog.bas:20: error: Bad syntax tree: item 1 of DATA is not number 1 of the program\n"));
-    program->analysis.data.count = 1;
-    ast_check_program(program, true);
+    prog->analysis.data.count = 0;
+    TEST(fails(NULL, prog, true,
+        "20 DATA 1\n   ^\nprog.bas:20: error: Bad syntax tree: item 1 of DATA is not number 1 of the program\n"));
+    prog->analysis.data.count = 1;
+    ast_check_prog(prog, true);
 
     ast_line* swap = lines[0];
     lines[0] = lines[1];
     lines[1] = swap;
-    TEST(fails(NULL, program, false,
-        "^\nprog.bas:10: error: Bad syntax tree: line 10 comes after line 20\n"));
+    TEST(fails(NULL, prog, false,
+        "10 GOSUB 20\n^\nprog.bas:10: error: Bad syntax tree: line 10 comes after line 20\n"));
     lines[1] = lines[0];
     lines[0] = swap;
 
-    ast_free_program(program);
+    ast_free_prog(prog);
     ast.current = NULL;
 }
 
@@ -392,7 +398,7 @@ void test_check(void)
     test_good();
     test_parameters();
     test_nodes();
-    test_whole_program();
+    test_whole_prog();
 
     msg_release();
     cbuf_free(&written);

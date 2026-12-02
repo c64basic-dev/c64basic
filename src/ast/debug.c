@@ -32,6 +32,7 @@ const char* v_name(varref_type type)
         case v_float_array  : return "float_array";
         case v_integer_array: return "integer_array";
         case v_string_array : return "string_array";
+        case v_FN           : return "FN";
         default             : return "(bad)";
     }
 }
@@ -158,17 +159,17 @@ static void dump_data(char_buffer* out, const ast_data_list* list)
 
 // Writes the statements of 'list' separated by ": ". The body of IF follows
 // it in "{...}", and the items of DATA as written by dump_data()
-static void dump_statements(char_buffer* out, const ast_statement_list* list)
+static void dump_stmts(char_buffer* out, const ast_stmt_list* list)
 {
-    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
+    for (const ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
         if (stmt != list->first) {
             cbuf_putz(out, ": ");
         }
-        cbuf_putz(out, ast_statement_name(stmt->tag));
+        cbuf_putz(out, ast_stmt_name(stmt->tag));
         dump_arguments(out, &stmt->param);
         if (stmt->tag == s_IF) {
             cbuf_putz(out, " {");
-            dump_statements(out, &stmt->src.body);
+            dump_stmts(out, &stmt->src.body);
             cbuf_putc(out, '}');
         } else if (stmt->tag == s_DATA) {
             dump_data(out, &stmt->src.data);
@@ -189,19 +190,19 @@ void ast_dump_line(char_buffer* out, const ast_line* line)
     if (line->lineno != NO_LINE_NUMBER) {
         digit_buffer buf;
         cbuf_putz(out, uint_to_dec(&buf, line->lineno));
-        if (line->statements.first) {
+        if (line->stmts.first) {
             cbuf_putc(out, ' ');
         }
     }
-    dump_statements(out, &line->statements);
+    dump_stmts(out, &line->stmts);
 }
 
 
 // Writes the line numbers in 'list' that a statement jumps to, and that do
 // not exist, each preceded by " #"
-static void dump_missing(char_buffer* out, const ast_statement_list* list)
+static void dump_missing(char_buffer* out, const ast_stmt_list* list)
 {
-    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
+    for (const ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
         if (stmt->tag != s_LIST) {
             for (size_t i = 0; i < stmt->param.count; ++i) {
                 const ast_expr* expr = stmt->param.elements[i];
@@ -224,7 +225,7 @@ static void dump_line_analysis(char_buffer* out, const ast_line* line)
 {
     char_buffer missing;
     cbuf_init(&missing, 0);
-    dump_missing(&missing, &line->statements);
+    dump_missing(&missing, &line->stmts);
     if (line->analysis.references > 0 || cbuf_len(&missing) > 0) {
         cbuf_putz(out, "  [");
         if (line->analysis.references > 0) {
@@ -246,21 +247,43 @@ static void dump_line_analysis(char_buffer* out, const ast_line* line)
 }
 
 
-// Writes 'program': a heading with its name and the path it was read from,
+// Writes a symbol as its key and how it is used, eg. "A%( used 2 with 1 index"
+// or "FN F used 3 defined 1"
+static void dump_symbol(char_buffer* out, const ast_symbol* symbol)
+{
+    digit_buffer buf;
+    cbuf_putr(out, symbol->key->text);
+    cbuf_putz(out, " used ");
+    cbuf_putz(out, uint_to_dec(&buf, symbol->uses));
+    if (symbol->type == v_float_array || symbol->type == v_integer_array
+        || symbol->type == v_string_array) {
+        cbuf_putz(out, " with ");
+        cbuf_putz(out, uint_to_dec(&buf, symbol->dimensions));
+        cbuf_putz(out, symbol->dimensions == 1 ? " index" : " indices");
+    } else if (symbol->type == v_FN) {
+        cbuf_putz(out, " defined ");
+        cbuf_putz(out, uint_to_dec(&buf, symbol->definitions));
+    }
+}
+
+
+// Writes 'prog': a heading with its name and the path it was read from,
 // then its lines as written by ast_dump_line(), each on a line of its own.
 // With 'analysis', each line is followed by what dump_line_analysis()
-// writes, and the program by its DATA items, each with the line it is on
-void ast_dump_program(char_buffer* out, const ast_program* program, bool analysis)
+// writes, and the program by its DATA items, each with the line it is on,
+// and, if resolve_variables() has found them, its symbols as written by
+// dump_symbol(), in order of first use
+void ast_dump_prog(char_buffer* out, const ast_prog* prog, bool analysis)
 {
     cbuf_putz(out, "PROGRAM ");
-    cbuf_putz(out, program->name ? program->name->text.str : "(no name)");
-    if (program->open_path) {
+    cbuf_putz(out, prog->name ? prog->name->text.str : "(no name)");
+    if (prog->open_path) {
         cbuf_putz(out, " from ");
-        cbuf_putz(out, program->open_path->text.str);
+        cbuf_putz(out, prog->open_path->text.str);
     }
     cbuf_putc(out, '\n');
-    for (size_t i = 0; i < program->lines.size; ++i) {
-        const ast_line* line = program->lines.array[i];
+    for (size_t i = 0; i < prog->lines.size; ++i) {
+        const ast_line* line = prog->lines.array[i];
         ast_dump_line(out, line);
         if (analysis) {
             dump_line_analysis(out, line);
@@ -270,28 +293,37 @@ void ast_dump_program(char_buffer* out, const ast_program* program, bool analysi
     if (analysis) {
         digit_buffer buf;
         cbuf_putz(out, "DATA");
-        for (size_t i = 0; i < program->analysis.data.count; ++i) {
-            const ast_data_ref* ref = &program->analysis.data.refs[i];
+        for (size_t i = 0; i < prog->analysis.data.count; ++i) {
+            const ast_data_ref* ref = &prog->analysis.data.refs[i];
             cbuf_putz(out, i == 0 ? " \"" : ", \"");
             cbuf_putr(out, ref->item->text);
             cbuf_putz(out, "\" in ");
             cbuf_putz(out, uint_to_dec(&buf, ref->line->lineno));
         }
         cbuf_putc(out, '\n');
+        const ast_symbol_table* symbols = &prog->analysis.symbols;
+        if (symbols->resolved) {
+            cbuf_putz(out, "SYMBOLS");
+            for (const ast_symbol* symbol = symbols->first; symbol; symbol = symbol->next) {
+                cbuf_putz(out, symbol == symbols->first ? " " : ", ");
+                dump_symbol(out, symbol);
+            }
+            cbuf_putc(out, '\n');
+        }
     }
 }
 
 
 // Writes 'complex': its primary program first, then the others in the order of
-// 'complex->list', each as written by ast_dump_program()
+// 'complex->list', each as written by ast_dump_prog()
 void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysis)
 {
     if (complex->primary) {
-        ast_dump_program(out, complex->primary, analysis);
+        ast_dump_prog(out, complex->primary, analysis);
     }
-    for (const ast_program* program = complex->list; program; program = program->next) {
-        if (program != complex->primary) {
-            ast_dump_program(out, program, analysis);
+    for (const ast_prog* prog = complex->list; prog; prog = prog->next) {
+        if (prog != complex->primary) {
+            ast_dump_prog(out, prog, analysis);
         }
     }
 }
@@ -407,6 +439,9 @@ static void tree_expr(tree_dump* t, const ast_expr* expr, bool jump)
             oprint(&t->out, " used_name=$R normalized_name=$R type=$Z",
                    expr->src.varref.used_name->text, expr->src.varref.normalized->text,
                    v_name(expr->src.varref.type));
+            if (t->analysis && expr->analysis.symbol) {
+                oprint(&t->out, " symbol=#$N", expr->analysis.symbol->index);
+            }
             break;
         default:
             if (expr->result == r_number) {
@@ -446,11 +481,11 @@ static void tree_data(tree_dump* t, const ast_data_list* list)
 
 // Writes the statements of 'list' at the current depth, the body of IF two
 // levels deeper
-static void tree_statements(tree_dump* t, const ast_statement_list* list)
+static void tree_stmts(tree_dump* t, const ast_stmt_list* list)
 {
-    for (const ast_statement* stmt = list->first; stmt; stmt = stmt->next) {
+    for (const ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
         tree_indent(t);
-        oprint(&t->out, "Statement $Z\n", ast_statement_name(stmt->tag));
+        oprint(&t->out, "Statement $Z\n", ast_stmt_name(stmt->tag));
         bool jump = stmt->tag != s_LIST;
         for (size_t i = 0; i < stmt->param.count; ++i) {
             tree_expr(t, stmt->param.elements[i], jump);
@@ -460,7 +495,7 @@ static void tree_statements(tree_dump* t, const ast_statement_list* list)
             tree_indent(t);
             oputz(&t->out, "Body\n");
             ++t->level;
-            tree_statements(t, &stmt->src.body);
+            tree_stmts(t, &stmt->src.body);
             t->level -= 2;
         } else if (stmt->tag == s_DATA) {
             tree_data(t, &stmt->src.data);
@@ -483,26 +518,38 @@ static void tree_line(tree_dump* t, const ast_line* line)
                line->analysis.references == 1 ? "time" : "times");
     }
     oputc(&t->out, '\n');
-    tree_statements(t, &line->statements);
+    tree_stmts(t, &line->stmts);
 }
 
 
 // Writes a program: a heading, its lines, and with analysis its DATA items
-static void tree_program(tree_dump* t, const ast_program* program)
+// and symbols
+static void tree_prog(tree_dump* t, const ast_prog* prog)
 {
-    oprint(&t->out, "PROGRAM $Z", program->name ? program->name->text.str : "(no name)");
-    if (program->open_path) {
-        oprint(&t->out, " from $Z", program->open_path->text.str);
+    oprint(&t->out, "PROGRAM $Z", prog->name ? prog->name->text.str : "(no name)");
+    if (prog->open_path) {
+        oprint(&t->out, " from $Z", prog->open_path->text.str);
     }
     oputc(&t->out, '\n');
-    for (size_t i = 0; i < program->lines.size; ++i) {
-        tree_line(t, program->lines.array[i]);
+    for (size_t i = 0; i < prog->lines.size; ++i) {
+        tree_line(t, prog->lines.array[i]);
     }
     if (t->analysis) {
         oputz(&t->out, "DATA\n");
-        for (size_t i = 0; i < program->analysis.data.count; ++i) {
-            const ast_data_ref* ref = &program->analysis.data.refs[i];
+        for (size_t i = 0; i < prog->analysis.data.count; ++i) {
+            const ast_data_ref* ref = &prog->analysis.data.refs[i];
             oprint(&t->out, "    '$R' in $L\n", ref->item->text, ref->line->lineno);
+        }
+        const ast_symbol_table* symbols = &prog->analysis.symbols;
+        if (symbols->resolved) {
+            oputz(&t->out, "SYMBOLS\n");
+        }
+        for (const ast_symbol* symbol = symbols->first; symbol; symbol = symbol->next) {
+            char_buffer text;
+            cbuf_init(&text, 0);
+            dump_symbol(&text, symbol);
+            oprint(&t->out, "    #$N $R\n", symbol->index, cbuf_getr(&text));
+            cbuf_free(&text);
         }
     }
 }
@@ -527,11 +574,11 @@ void ast_dump_line_tree(char_buffer* out, const ast_line* line, bool analysis)
 
 
 // Write a program as a tree
-void ast_dump_program_tree(char_buffer* out, const ast_program* program, bool analysis)
+void ast_dump_prog_tree(char_buffer* out, const ast_prog* prog, bool analysis)
 {
     tree_dump t;
     tree_begin(&t, out, analysis);
-    tree_program(&t, program);
+    tree_prog(&t, prog);
 }
 
 
@@ -542,11 +589,11 @@ void ast_dump_complex_tree(char_buffer* out, const ast_complex* complex, bool an
     tree_dump t;
     tree_begin(&t, out, analysis);
     if (complex->primary) {
-        tree_program(&t, complex->primary);
+        tree_prog(&t, complex->primary);
     }
-    for (const ast_program* program = complex->list; program; program = program->next) {
-        if (program != complex->primary) {
-            tree_program(&t, program);
+    for (const ast_prog* prog = complex->list; prog; prog = prog->next) {
+        if (prog != complex->primary) {
+            tree_prog(&t, prog);
         }
     }
 }

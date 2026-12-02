@@ -1,5 +1,5 @@
-#ifndef AST_EXPRESSION_H
-#define AST_EXPRESSION_H
+#ifndef AST_EXPR_H
+#define AST_EXPR_H
 
 // Outside the ast module, <ast.h> is included instead of this header
 #if !defined(AST_MODULE) && !defined(AST_H)
@@ -7,6 +7,7 @@
 #endif
 
 #include "types.h"
+#include <common.h>
 #include <runtime.h>
 
 
@@ -18,4 +19,9 @@ ast_expr* ast_new_expr(expr_tag tag, result_type result);
 ast_expr* ast_new_lineno(line_number lineno);
 
 
-#endif // AST_EXPRESSION_H
+// The key of a variable or function: its normalized name and type, see
+// ast_varref. The parser sets it in every e_varref and e_FN
+ustring ast_varref_key(const ast_varref* varref);
+
+
+#endif // AST_EXPR_H

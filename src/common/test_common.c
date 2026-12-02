@@ -32,7 +32,7 @@ int main(int argc, char* argv[])
     testing_add("io", test_io);
     testing_add("message", test_message);
     testing_add("petscii", test_petscii);
-    testing_add("program", test_program);
+    testing_add("prog", test_prog);
     testing_add("symtab", test_symtab);
     testing_add("ustring", test_ustring);
     return testing_go();

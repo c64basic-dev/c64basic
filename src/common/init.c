@@ -23,5 +23,5 @@ void init_common(void)
     common.ustr.capacity = 0;
     common.ustr.count = 0;
     cbuf_init(&common.fspec.tried, 0);
-    cbuf_init(&common.program.contents, 0);
+    cbuf_init(&common.prog.contents, 0);
 }

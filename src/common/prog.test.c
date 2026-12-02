@@ -2,7 +2,7 @@
 #include <common/filename.h>
 #include <common/init.h>
 #include <common/message.h>
-#include <common/program.h>
+#include <common/prog.h>
 #include <runtime.h>
 #include <testing.h>
 #include <setjmp.h>
@@ -21,7 +21,7 @@
 // A program saved on a Commodore 64:
 //   10 PRINT"{CLR}HI"
 //   20 END
-static const unsigned char program[] = {
+static const unsigned char prog[] = {
     0x01, 0x08,
     0x10, 0x08, 10, 0, 0x99, '"', 0x93, 'H', 'I', '"', 0,
     0x16, 0x08, 20, 0, 0x80, 0,
@@ -30,7 +30,7 @@ static const unsigned char program[] = {
 
 
 // The program as text
-static const char program_text[] =
+static const char prog_text[] =
     "10 PRINT\"{CLR}HI\"\n"
     "20 END\n";
 
@@ -55,7 +55,7 @@ static void write_file(const char* path, const void* data, size_t size)
 }
 
 
-// Load the file at 'path' with program_load(), and test that it gives
+// Load the file at 'path' with prog_load(), and test that it gives
 // 'expect'
 static bool loads_as(const char* path, const char* expect)
 {
@@ -65,7 +65,7 @@ static bool loads_as(const char* path, const char* expect)
     char_buffer buf;
     cbuf_init(&buf, 0);
     const char* found = NULL;
-    bool ok = program_load(&buf, &spec, range_n("", 0), &found)
+    bool ok = prog_load(&buf, &spec, range_n("", 0), &found)
            && equals_zz(found, path)
            && equals_zz(cbuf_getz(&buf), expect);
     cbuf_free(&buf);
@@ -82,8 +82,8 @@ static void test_load(void)
     const char* bas_path = test_file(&bas, "program.bas");
 
     // Saved on a Commodore 64
-    write_file(prg_path, program, sizeof(program));
-    TEST(loads_as(prg_path, program_text));
+    write_file(prg_path, prog, sizeof(prog));
+    TEST(loads_as(prg_path, prog_text));
 
     // Text, taken as it is
     write_file(bas_path, "10 PRINT 1\r\n", 12);
@@ -97,7 +97,7 @@ static void test_load(void)
     char_buffer buf;
     cbuf_init(&buf, 0);
     cbuf_putz(&buf, "5 REM\n");
-    TEST(program_load(&buf, &spec, range_n("", 0), NULL));
+    TEST(prog_load(&buf, &spec, range_n("", 0), NULL));
     TEST(equals_zz(cbuf_getz(&buf), "5 REM\n10 PRINT\"{CLR}HI\"\n20 END\n"));
     cbuf_free(&buf);
 
@@ -105,7 +105,7 @@ static void test_load(void)
     remove(bas_path);
     TEST(fspec_parse(&spec, range_z(bas_path)) == fspec_ok);
     cbuf_init(&buf, 0);
-    TEST(!program_load(&buf, &spec, range_n("", 0), NULL));
+    TEST(!prog_load(&buf, &spec, range_n("", 0), NULL));
     TEST(cbuf_len(&buf) == 0);
     cbuf_free(&buf);
 
@@ -137,7 +137,7 @@ static void test_errors(void)
     TEST(fspec_parse(&spec, range_z(cbuf_getz(&path))) == fspec_ok);
     cbuf_init(&buf, 0);
     if (setjmp(here) == 0) {
-        program_load(&buf, &spec, range_n("", 0), NULL);
+        prog_load(&buf, &spec, range_n("", 0), NULL);
         TEST(false);    // Not reached
     }
     TEST(cbuf_len(&written) > 0);
@@ -152,8 +152,8 @@ static void test_errors(void)
 }
 
 
-// Tests of program.c
-void test_program(void)
+// Tests of prog.c
+void test_prog(void)
 {
     test_load();
     test_errors();
