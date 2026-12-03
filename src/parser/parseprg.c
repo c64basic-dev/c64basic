@@ -7,12 +7,22 @@
 #include <stdlib.h>
 
 
-// Load and parse a BASIC program and write its syntax tree:
-//   parseprg [-a] [-c] NAME
-// NAME is found as by LOAD. The tree is written with a node per line, or with
-// -c in the compact form, a line per line of the program. With -a the program
-// is analysed as well, and the results are written too. The tree is checked
-// with ast_check_prog() first
+enum { opt_a, opt_c };
+
+static const cmdline_opt opts[] = {
+    { "-a", NULL, NULL, "Analyse the program as well, and write the results" },
+    { "-c", NULL, NULL, "Compact form: a line per line of the program" },
+};
+
+static const cmdline_spec spec = {
+    "[OPTION...] NAME",
+    "Load and parse the BASIC program NAME, found as by LOAD, and write its syntax\n"
+    "tree, with a node per line. The tree is checked first.\n",
+    opts, elements(opts)
+};
+
+
+// Parse a program and write its tree, as 'spec' says
 int main(int argc, char* argv[])
 {
     init_runtime(argc, argv);
@@ -23,17 +33,15 @@ int main(int argc, char* argv[])
     bool analysis = false;
     bool compact = false;
     while (cmdline_option()) {
-        const char* arg = cmdline_shift();
-        if (equals_zz(arg, "-a")) {
-            analysis = true;
-        } else if (equals_zz(arg, "-c")) {
-            compact = true;
-        } else {
-            msg_error("Bad option: $Z", arg);
+        const char* arg = NULL;
+        switch (cmdline_take(&spec, &arg)) {
+            case opt_a: analysis = true; break;
+            case opt_c: compact = true; break;
+            default:    break;
         }
     }
     if (!cmdline_more()) {
-        msg_error("Usage: parseprg [-a] [-c] NAME");
+        cmdline_bad(&spec);
     }
     const char* name = cmdline_shift();
     if (cmdline_more()) {

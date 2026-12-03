@@ -7,15 +7,22 @@
 #endif
 
 #include <ast.h>
+#include <stdbool.h>
 
 
 // Find the variables and functions defined by DEF FN in 'prog', set the
-// symbol of every e_varref and e_FN, and count how they are used. An array
-// used with another number of indices than at its first use, and FN without
-// DEF FN, get a warning, as they stop the program on the C64 when it gets
-// there. It can be run again whenever the program has changed. The
-// interpreter does not need it: it creates variables as the program runs
-void resolve_variables(ast_prog* prog);
+// symbol of every e_varref and e_FN, and count how they are used. It can be
+// run again whenever the program has changed. The interpreter does not need
+// it: it creates variables as the program runs.
+//
+// With 'warn', what stops the program on the C64 if it gets there gives a
+// warning: an array used with another number of indices than at its first
+// use, an array in DIM after it is used or dimensioned (REDIM'D ARRAY), and
+// FN without DEF FN. Uses are compared in the order of the text, not of the
+// flow, so a warning can be for something that never happens, as when two
+// DIM of the same array are on paths that exclude each other. Without
+// 'warn', as when the editor runs it after each change, nothing is written
+void resolve_variables(ast_prog* prog, bool warn);
 
 
 #endif // ANALYSIS_SYMBOLS_H

@@ -73,13 +73,6 @@ static result_type varref_result(varref_type type)
 }
 
 
-// Whether a variable of type 'type' is an array
-static bool is_array(varref_type type)
-{
-    return type == v_float_array || type == v_integer_array || type == v_string_array;
-}
-
-
 // Whether 'expr' is what 'letter' stands for, see <ast/info.h>. 'before' is
 // the element before it, NULL if none
 static bool is_kind(char letter, const ast_expr* expr, const ast_expr* before)
@@ -333,8 +326,8 @@ static void check_expr(checker* c, const ast_expr* expr)
             if (expr->src.varref.type == v_FN) {
                 bad(c, expr->source_pos, "a variable has the type of FN");
             }
-            if (is_array(expr->src.varref.type) != (expr->arguments.count > 0)) {
-                bad(c, expr->source_pos, is_array(expr->src.varref.type)
+            if (ast_is_array(expr->src.varref.type) != (expr->arguments.count > 0)) {
+                bad(c, expr->source_pos, ast_is_array(expr->src.varref.type)
                     ? "an array has no indices" : "a simple variable has indices");
             }
             break;

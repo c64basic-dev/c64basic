@@ -19,7 +19,8 @@ ast_line* parse_line(const char* source, mem_region* region);
 
 // Parse all lines of 'text' and add them to ast.current with
 // ast_prog_append(). Lines end with "\r\n", "\n" or "\r", and empty
-// lines are skipped. Lines are allocated as for parse_line()
+// lines are skipped. Lines are allocated as for parse_line(), and get their
+// line in 'text' as ast_line.text_line
 void parse_lines(const char* text, mem_region* region);
 
 

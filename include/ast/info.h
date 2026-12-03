@@ -7,6 +7,7 @@
 #endif
 
 #include "types.h"
+#include <stdbool.h>
 
 
 // The parameters of a statement and the arguments of an expression are
@@ -62,6 +63,15 @@ const ast_expr_info* ast_expr_info_of(expr_tag tag);
 // out of range
 const char* ast_stmt_name(stmt_tag tag);
 const char* ast_expr_name(expr_tag tag);
+
+
+// Whether a variable of type 'type' is an array
+bool ast_is_array(varref_type type);
+
+
+// The suffix of the name of a variable of type 'type': "%" for integers, "$"
+// for strings, and "" for floating point and FN
+const char* ast_type_suffix(varref_type type);
 
 
 #endif // AST_INFO_H

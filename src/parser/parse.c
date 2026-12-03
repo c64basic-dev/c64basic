@@ -1425,8 +1425,10 @@ void parse_lines(const char* text, mem_region* region)
     assert(!parser.parse.prog_text);
     parser.parse.prog_text = true;
     const char* pos = text;
+    size_t text_line = 0;
     while (*pos) {
         ast_line* line = parse_line(pos, region);
+        line->text_line = ++text_line;
         if (line->lineno == NO_LINE_NUMBER && line->stmts.count == 0) {
             ast_free_line(line);
         } else {

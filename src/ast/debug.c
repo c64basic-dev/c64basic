@@ -76,18 +76,7 @@ static void dump_lineno(char_buffer* out, line_number lineno)
 static void dump_varref(char_buffer* out, const ast_expr* expr)
 {
     cbuf_putr(out, expr->src.varref.used_name->text);
-    switch (expr->src.varref.type) {
-        case v_integer:
-        case v_integer_array:
-            cbuf_putc(out, '%');
-            break;
-        case v_string:
-        case v_string_array:
-            cbuf_putc(out, '$');
-            break;
-        default:
-            break;
-    }
+    cbuf_putz(out, ast_type_suffix(expr->src.varref.type));
 }
 
 
@@ -255,8 +244,7 @@ static void dump_symbol(char_buffer* out, const ast_symbol* symbol)
     cbuf_putr(out, symbol->key->text);
     cbuf_putz(out, " used ");
     cbuf_putz(out, uint_to_dec(&buf, symbol->uses));
-    if (symbol->type == v_float_array || symbol->type == v_integer_array
-        || symbol->type == v_string_array) {
+    if (ast_is_array(symbol->type)) {
         cbuf_putz(out, " with ");
         cbuf_putz(out, uint_to_dec(&buf, symbol->dimensions));
         cbuf_putz(out, symbol->dimensions == 1 ? " index" : " indices");

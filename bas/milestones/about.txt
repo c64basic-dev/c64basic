@@ -1,0 +1,30 @@
+Milestones
+==========
+
+Small programs that mark goals for the compiler, kept as a record of how the
+project develops. Files are numbered in the order the goals were set; each
+section below gives the purpose of the goal in short, the date it was set
+and, once it is, the date it was reached. A program with a file of its
+expected output (.out) is compiled, run and checked by 'make milestones',
+part of 'make test'.
+
+
+01-primes.bas
+-------------
+
+Purpose: Basic flow control and floating point
+Set:     2026-12-03
+Reached: 2026-12-03
+
+First goal for code generation: floating-point variables, arithmetic, INT,
+FOR/NEXT, IF ... THEN <line> and PRINT of numbers.
+
+It exercises the hard part of BASIC control flow: line 40 jumps out of the
+inner FOR loop straight to NEXT I, which must discard the frame of J. For
+I=3 the inner loop runs once although 2 > 1.5, as FOR always runs its body
+at least once.
+
+Expected output, also in 01-primes.out, which 'make milestones' compares
+with (note the trailing space before the newline):
+
+ 3  5  7  11  13  17  19  23  29  31  37  41  43  47 

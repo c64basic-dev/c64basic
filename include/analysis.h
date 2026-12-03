@@ -9,6 +9,7 @@
 
 
 // IWYU pragma: begin_exports
+#include "analysis/cfg.h"
 #include "analysis/check.h"
 #include "analysis/init.h"
 #include "analysis/symbols.h"

@@ -1,4 +1,5 @@
 #include <ast/expr.h>
+#include <ast/info.h>
 #include <ast/init.h>
 #include <ast/types.h>
 #include <common.h>
@@ -56,13 +57,6 @@ void ast_add_expr(ast_expr_array* array, ast_expr* expr)
 }
 
 
-// Whether a variable of type 'type' is an array
-static bool is_array(varref_type type)
-{
-    return type == v_float_array || type == v_integer_array || type == v_string_array;
-}
-
-
 // The key of a variable or function, see ast_varref
 ustring ast_varref_key(const ast_varref* varref)
 {
@@ -72,19 +66,8 @@ ustring ast_varref_key(const ast_varref* varref)
         cbuf_putz(key, "FN ");
     }
     cbuf_putr(key, varref->normalized->text);
-    switch (varref->type) {
-        case v_integer:
-        case v_integer_array:
-            cbuf_putc(key, '%');
-            break;
-        case v_string:
-        case v_string_array:
-            cbuf_putc(key, '$');
-            break;
-        default:
-            break;
-    }
-    if (is_array(varref->type)) {
+    cbuf_putz(key, ast_type_suffix(varref->type));
+    if (ast_is_array(varref->type)) {
         cbuf_putc(key, '(');
     }
     return ustr_get_r(cbuf_getr(key));

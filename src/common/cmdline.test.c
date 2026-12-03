@@ -145,12 +145,62 @@ static void test_complex(void)
 }
 
 
+// A program with options
+static const cmdline_opt test_opts[] = {
+    { "-o",          NULL,           "FILE", "Name of the result" },
+    { "-save-temps", "--save-temps", NULL,   "Keep the files between" },
+    { "--cc",        NULL,           "CMD",  "The C compiler" },
+};
+static const cmdline_spec test_spec = {
+    "[OPTION...] NAME", "Does something.\n", test_opts, elements(test_opts)
+};
+
+
+// Options are found in the table, with their arguments, also after '='
+static void test_take(void)
+{
+    static const char* argv[] = {
+        NULL, "-o", "x", "--save-temps", "--cc=gcc", "-save-temps", "--cc", "--", "name",
+    };
+    set_args(elements(argv), argv);
+    const char* arg = NULL;
+    TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 0 && equals_zz(arg, "x"));
+    TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 1 && !arg);
+    TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 2 && equals_zz(arg, "gcc"));
+    TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 1 && !arg);
+    TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 2 && equals_zz(arg, "--"));
+    TEST(!cmdline_option() && equals_zz(cmdline_shift(), "name"));
+}
+
+
+// The help lists the options, --help last
+static void test_help(void)
+{
+    runtime.cmdline.ego = range_z("prog");
+    char_buffer out;
+    cbuf_init(&out, 0);
+    cmdline_help(&out, &test_spec);
+    TEST(equals_zz(cbuf_getz(&out),
+        "Usage: prog [OPTION...] NAME\n"
+        "Does something.\n"
+        "\n"
+        "Options:\n"
+        "  -o FILE                     Name of the result\n"
+        "  -save-temps, --save-temps   Keep the files between\n"
+        "  --cc CMD                    The C compiler\n"
+        "  --help                      Write this help and stop\n"));
+    cbuf_free(&out);
+}
+
+
 void test_cmdline(void)
 {
     runtime_cmdline old = runtime.cmdline;
     test_simple();
     test_complex();
     test_rest();
+    test_take();
+    test_help();
     runtime.cmdline = old;
 }
 

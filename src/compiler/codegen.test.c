@@ -1,0 +1,366 @@
+#include <analysis.h>
+#include <ast.h>
+#include <common.h>
+#include <compiler/codegen.h>
+#include <parser.h>
+#include <runtime.h>
+#include <testing.h>
+#include <setjmp.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+#include "test_compiler.h"
+
+
+// Messages are written here during the tests
+static char_buffer written;
+
+
+// The generated code is written here
+static char_buffer code;
+
+
+// Parse 'source' as the program ast.current, freeing any before it, and run
+// all analysis
+static void build(const char* source)
+{
+    if (ast.current) {
+        ast_free_prog(ast.current);
+    }
+    ast.current = ast_new_prog(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
+    parse_lines(source, NULL);
+    resolve_lines(ast.current);
+    collect_data(ast.current);
+    resolve_variables(ast.current, false);
+    build_cfg(ast.current);
+    analysis_check_prog(ast.current);
+}
+
+
+// Whether the code generated for 'source' with 'options' is 'expect'
+static bool generates_with(const char* source, const codegen_options* options,
+                           const char* expect)
+{
+    build(source);
+    cbuf_clear(&code);
+    generate_c(&code, ast.current, options);
+    const char* got = cbuf_getz(&code);
+    if (!equals_zz(got, expect)) {
+        fprintf(stderr, "expected:\n%sgot:\n%s", expect, got);
+        return false;
+    }
+    return true;
+}
+
+
+// Whether the code generated for 'source' is 'expect'
+static bool generates(const char* source, const char* expect)
+{
+    return generates_with(source, NULL, expect);
+}
+
+
+// Whether generating code for 'source' fails with exactly 'expect'
+static bool fails(const char* source, const char* expect)
+{
+    build(source);
+    cbuf_clear(&code);
+    cbuf_clear(&written);
+    jmp_buf here;
+    jmp_buf* outer = common.on_error;
+    common.on_error = &here;
+    common.interactive = true;
+    bool failed = false;
+    if (setjmp(here) == 0) {
+        generate_c(&code, ast.current, NULL);
+    } else {
+        failed = true;
+    }
+    common.interactive = false;
+    common.on_error = outer;
+    const char* got = cbuf_getz(&written);
+    bool ok = failed && equals_zz(got, expect) && cbuf_getr(&code).len == 0;
+    if (!ok) {
+        fprintf(stderr, "expected: %s\ngot:      %s\n", expect, failed ? got : "no error");
+    }
+    return ok;
+}
+
+
+// The first milestone: FOR loops, a jump out of the inner one, IF and PRINT
+static void test_milestone(void)
+{
+    TEST(generates(
+        "10 FOR I=3 TO 50\n"
+        "20 UP = I / 2\n"
+        "30 FOR J=2 TO UP\n"
+        "40 IF I/J=INT(I/J) THEN 70\n"
+        "50 NEXT J\n"
+        "60 PRINT I;\n"
+        "70 NEXT I\n"
+        "80 PRINT\n",
+
+        "\n\n// The program prog.bas\n\n"
+        "static floating b_f_I;\n"
+        "static floating b_f_UP;\n"
+        "static floating b_f_J;\n"
+        "\n\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    int b_point;\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 FOR I=3 TO 50\n"
+        "    b_f_I = 3.0;\n"
+        "    {\n"
+        "        floating b_limit = 50.0;\n"
+        "        floating b_step = 1.0;\n"
+        "        rt_for(&b_f_I, b_limit, b_step, 1);\n"
+        "    }\n"
+        "    // on to the next block\n"
+        "\n"
+        "b_B1:\n"
+        "    // 20 UP = I / 2\n"
+        "    b_f_UP = (b_f_I / 2.0);\n"
+        "    // 30 FOR J=2 TO UP\n"
+        "    b_f_J = 2.0;\n"
+        "    {\n"
+        "        floating b_limit = b_f_UP;\n"
+        "        floating b_step = 1.0;\n"
+        "        rt_for(&b_f_J, b_limit, b_step, 2);\n"
+        "    }\n"
+        "    // on to the next block\n"
+        "\n"
+        "b_B2:\n"
+        "    // 40 IF I/J=INT(I/J) THEN 70\n"
+        "    if (!((b_f_I / b_f_J) == floor((b_f_I / b_f_J)))) goto b_B4;\n"
+        "\n"
+        "    // 40 IF I/J=INT(I/J) THEN 70\n"
+        "    goto b_B6;\n"
+        "\n"
+        "b_B4:\n"
+        "    // 50 NEXT J\n"
+        "    b_point = rt_next(&b_f_J, 50);\n"
+        "    if (b_point >= 0) goto b_dispatch;\n"
+        "    // on to the next block\n"
+        "\n"
+        "    // 60 PRINT I;\n"
+        "    print_number(&std_output, b_f_I);\n"
+        "    // on to the next block\n"
+        "\n"
+        "b_B6:\n"
+        "    // 70 NEXT I\n"
+        "    b_point = rt_next(&b_f_I, 70);\n"
+        "    if (b_point >= 0) goto b_dispatch;\n"
+        "    // on to the next block\n"
+        "\n"
+        "    // 80 PRINT\n"
+        "    print_newline(&std_output);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_dispatch:\n"
+        "    switch (b_point) {\n"
+        "        case 1: goto b_B1;\n"
+        "        case 2: goto b_B2;\n"
+        "    }\n"
+        "    rt_error(NO_LINE_NUMBER, \"Bad point in the dispatch\");\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// GOSUB and RETURN, a FOR at the end that NEXT may take back to the end,
+// STEP, NEXT without a variable, IF with a body of its own, operators,
+// functions and string literals
+static void test_statements(void)
+{
+    TEST(generates(
+        "10 GOSUB 30:PRINT \"A\\?\";-X^2:END\n"
+        "30 IF X<>1 THEN X=SGN(-X)+(X>=2):RETURN\n"
+        "40 FOR K=10 TO 1 STEP -1:NEXT:FOR L=1 TO 2\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_X;\n"
+        "static floating b_f_K;\n"
+        "static floating b_f_L;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    int b_point;\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 GOSUB 30:PRINT \"A\\?\";-X^2:END\n"
+        "    rt_gosub(1);\n"
+        "    goto b_B2;\n"
+        "\n"
+        "b_B1:\n"
+        "    // 10 GOSUB 30:PRINT \"A\\?\";-X^2:END\n"
+        "    oputz(&std_output, \"A\\\\\\?\");\n"
+        "    print_number(&std_output, (-pow(b_f_X, 2.0)));\n"
+        "    print_newline(&std_output);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_B2:\n"
+        "    // 30 IF X<>1 THEN X=SGN(-X)+(X>=2):RETURN\n"
+        "    if (!(b_f_X != 1.0)) goto b_B4;\n"
+        "\n"
+        "    // 30 IF X<>1 THEN X=SGN(-X)+(X>=2):RETURN\n"
+        "    b_f_X = (rt_sgn((-b_f_X)) + (b_f_X >= 2.0 ? -1.0 : 0.0));\n"
+        "    b_point = rt_return(30);\n"
+        "    goto b_dispatch;\n"
+        "\n"
+        "b_B4:\n"
+        "    // 40 FOR K=10 TO 1 STEP -1:NEXT:FOR L=1 TO 2\n"
+        "    b_f_K = 10.0;\n"
+        "    {\n"
+        "        floating b_limit = 1.0;\n"
+        "        floating b_step = (-1.0);\n"
+        "        rt_for(&b_f_K, b_limit, b_step, 5);\n"
+        "    }\n"
+        "    // on to the next block\n"
+        "\n"
+        "b_B5:\n"
+        "    // 40 FOR K=10 TO 1 STEP -1:NEXT:FOR L=1 TO 2\n"
+        "    b_point = rt_next(NULL, 40);\n"
+        "    if (b_point >= 0) goto b_dispatch;\n"
+        "    // on to the next block\n"
+        "\n"
+        "    // 40 FOR K=10 TO 1 STEP -1:NEXT:FOR L=1 TO 2\n"
+        "    b_f_L = 1.0;\n"
+        "    {\n"
+        "        floating b_limit = 2.0;\n"
+        "        floating b_step = 1.0;\n"
+        "        rt_for(&b_f_L, b_limit, b_step, 7);\n"
+        "    }\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_dispatch:\n"
+        "    switch (b_point) {\n"
+        "        case 1: goto b_B1;\n"
+        "        case 5: goto b_B5;\n"
+        "        case 7: goto b_end;\n"
+        "    }\n"
+        "    rt_error(NO_LINE_NUMBER, \"Bad point in the dispatch\");\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// A program without lines, a comment that must not join the next line, and
+// a program that never ends
+static void test_small(void)
+{
+    TEST(generates("",
+        "\n\n// The program prog.bas\n\n"
+        "\n\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    return rt_end();\n"
+        "}\n"));
+
+    TEST(generates("10 GOTO 10:REM \\\n",
+        "\n\n// The program prog.bas\n\n"
+        "\n\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "b_B0:\n"
+        "    // 10 GOTO 10:REM \\.\n"
+        "    goto b_B0;\n"
+        "\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// #line: the code begins at the line given in the C file, the code of the
+// program refers to its lines in the text, and what follows to the C file
+// again. Here the C file begins with 99 lines of prelude
+static void test_line_directives(void)
+{
+    codegen_options options = { "p\\x.c", 100, "prog.bas" };
+    TEST(generates_with("\n10 A=1\n20 RETURN\n", &options,
+        "\n\n"
+        "#line 103 \"p\\\\x.c\"\n"
+        "// The program prog.bas\n\n"
+        "static floating b_f_A;\n"
+        "\n\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    int b_point;\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 A=1\n"
+        "#line 2 \"prog.bas\"\n"
+        "    b_f_A = 1.0;\n"
+        "    // 20 RETURN\n"
+        "#line 3 \"prog.bas\"\n"
+        "    b_point = rt_return(20);\n"
+        "#line 3 \"prog.bas\"\n"
+        "    goto b_dispatch;\n"
+        "\n"
+        "#line 123 \"p\\\\x.c\"\n"
+        "b_dispatch:\n"
+        "    switch (b_point) {\n"
+        "    }\n"
+        "    rt_error(NO_LINE_NUMBER, \"Bad point in the dispatch\");\n"
+        "\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// What cannot be compiled is an error at its place, and nothing is written
+static void test_errors(void)
+{
+    TEST(fails("10 INPUT A\n",
+               "10 INPUT A\n"
+               "   ^\n"
+               "prog.bas:10: error: INPUT is not supported by the compiler yet\n"));
+    TEST(fails("10 PRINT 1:A$=\"X\"\n",
+               "10 PRINT 1:A$=\"X\"\n"
+               "           ^\n"
+               "prog.bas:10: error: A$ is not supported by the compiler yet: only simple "
+               "floating point variables are\n"));
+    TEST(fails("10 PRINT 1 AND 2\n",
+               "10 PRINT 1 AND 2\n"
+               "         ^\n"
+               "prog.bas:10: error: AND is not supported by the compiler yet\n"));
+    TEST(fails("10 GOTO 20\n",
+               "10 GOTO 20\n"
+               "        ^\n"
+               "prog.bas:10: error: Line 20 does not exist\n"));
+}
+
+
+// Tests of codegen.c
+void test_codegen(void)
+{
+    cbuf_init(&written, 0);
+    cbuf_init(&code, 0);
+    msg_capture(&written);
+    test_milestone();
+    test_statements();
+    test_small();
+    test_line_directives();
+    cbuf_clear(&written);
+    test_errors();
+    if (ast.current) {
+        ast_free_prog(ast.current);
+        ast.current = NULL;
+    }
+    msg_release();
+    cbuf_free(&code);
+    cbuf_free(&written);
+}

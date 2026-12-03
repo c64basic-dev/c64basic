@@ -37,6 +37,9 @@ typedef struct ast_line_array       ast_line_array;
 typedef struct ast_prog             ast_prog;
 typedef struct ast_symbol           ast_symbol;
 typedef struct ast_symbol_table     ast_symbol_table;
+typedef struct ast_edge             ast_edge;
+typedef struct ast_basic_block      ast_basic_block;
+typedef struct ast_cfg              ast_cfg;
 typedef struct ast_prog_analysis ast_prog_analysis;
 typedef struct ast_complex          ast_complex;
 
@@ -298,7 +301,7 @@ union ast_stmt_src {
 
 // Results of code analysis for a statement
 struct ast_stmt_analysis {
-    ast_stmt* if_true;          // TODO: for the compiler's blocks
+    ast_basic_block* block;     // The basic block it is in
 };
 
 
@@ -329,6 +332,9 @@ struct ast_line {
     mem_region*         region;
     const char*         source;
     line_number         lineno;
+    size_t              text_line;  // Its line in the text of the program it
+                                    // was parsed from, counted from 1; 0 if
+                                    // none
     ast_stmt_list       stmts;
     // 'analysis' is not for parsing, but used by code analysis
     ast_line_analysis   analysis;
@@ -369,6 +375,8 @@ struct ast_symbol {
     const ast_expr* first_use;  // For messages
     size_t          uses;       // Number of e_varref or e_FN nodes
     size_t          dimensions; // Arrays: indices at the first use
+    const ast_expr* dim;        // Arrays: the array in the first DIM in the
+                                // text, NULL if none
     size_t          definitions;// v_FN: number of DEF FN
 };
 
@@ -385,10 +393,73 @@ struct ast_symbol_table {
 };
 
 
+// How control goes on from the end of a basic block, and the statements
+// that do it
+typedef enum {
+    edge_undefined = 0,
+    edge_fall,          // On to the next statement; also ON when the number
+                        // is not among its line numbers
+    edge_goto,          // GOTO, also in the body of IF, and ON ... GOTO
+    edge_true,          // IF: the condition is true: the body
+    edge_false,         // IF: the condition is false: the next line
+    edge_loop,          // NEXT: the loop goes on, after its FOR
+    edge_done,          // NEXT: the loop is done
+    edge_call,          // GOSUB and ON ... GOSUB: to the subroutine
+    edge_resume,        // GOSUB and ON ... GOSUB: on after the statement when
+                        // the subroutine returns, and ON as for edge_fall
+    edge_return,        // RETURN: after the GOSUB that called
+    edge_run,           // RUN: start again from a line or from the beginning
+    edge_exit,          // The program ends: END, STOP, the end of the last
+                        // line and others
+    edge_error,         // The program stops with an error, as at a jump to a
+                        // line that does not exist
+    edge_end_of_values,
+} edge_kind;
+
+
+// An edge from the end of a basic block. 'target' is NULL where it is not a
+// block: for edge_exit and edge_error, and for edge_loop and edge_return
+// while it is not known where they go, so they must go through a dispatch
+// at run time. Otherwise it is never NULL
+struct ast_edge {
+    edge_kind           kind;
+    ast_basic_block*    target;
+};
+
+
+// A basic block: statements that always run together, one after the other.
+// Control only comes in before the first and only leaves after the last,
+// through the edges. 'stmts' are in program order, the order of
+// ast_visit_stmts()
+struct ast_basic_block {
+    size_t              index;          // Its place in ast_cfg.blocks
+    size_t              count;          // Number of statements
+    ast_stmt**          stmts;
+    size_t              edge_count;
+    ast_edge*           edges;
+    size_t              predecessors;   // Number of edges to it
+    const ast_stmt*     return_point_of;// The FOR, GOSUB or ON ... GOSUB
+                                        // right before it, where NEXT or
+                                        // RETURN goes on; NULL if none
+};
+
+
+// The control flow graph of a program, found by build_cfg() in the analysis
+// module, which sets 'built'. The blocks are in program order, and the
+// program starts with the first, if any
+struct ast_cfg {
+    bool                built;
+    mem_region          region;     // The blocks and their arrays are allocated here
+    size_t              count;
+    ast_basic_block**   blocks;
+};
+
+
 // Results of code analysis for a program
 struct ast_prog_analysis {
     ast_data_ref_array  data;
     ast_symbol_table    symbols;
+    ast_cfg             cfg;
 };
 
 

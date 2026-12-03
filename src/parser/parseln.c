@@ -49,6 +49,21 @@ typedef enum {
 } main_mode;
 
 
+enum { opt_l };
+
+static const cmdline_opt opts[] = {
+    { "-l", NULL, NULL, "Only split the line into tokens, and write them" },
+};
+
+static const cmdline_spec spec = {
+    "[OPTION...] [LINE...]",
+    "Parse the arguments, joined by spaces, as one line of BASIC, and write its\n"
+    "syntax tree.\n",
+    opts, elements(opts)
+};
+
+
+// Parse a line, as 'spec' says
 int main(int argc, char* argv[])
 {
     main_mode mode = main_parse;
@@ -59,11 +74,9 @@ int main(int argc, char* argv[])
     init_parser();
 
     while (cmdline_option()) {
-        const char* arg = cmdline_shift();
-        if (equals_zz(arg, "-l")) {
+        const char* arg = NULL;
+        if (cmdline_take(&spec, &arg) == opt_l) {
             mode = main_lex;
-        } else {
-            panic("Bad option: $Z", arg);
         }
     }
 

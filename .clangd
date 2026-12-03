@@ -49,3 +49,9 @@ If:
   PathMatch: (include|src)/analysis/.*
 CompileFlags:
   Add: [-DANALYSIS_MODULE]
+
+---
+If:
+  PathMatch: (include|src)/compiler/.*
+CompileFlags:
+  Add: [-DCOMPILER_MODULE, -Iout/clang/src/compiler]

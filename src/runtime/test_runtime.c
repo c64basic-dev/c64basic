@@ -39,6 +39,7 @@ int main(int argc, char* argv[])
     testing_add("cmdline", test_cmdline);
     testing_add("error", test_error);
     testing_add("ostream", test_ostream);
+    testing_add("print", test_print);
     testing_add("bstring", test_bstring);
     testing_add("pool", test_pool);
     testing_add("region", test_region);

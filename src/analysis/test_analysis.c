@@ -17,6 +17,7 @@ int main(int argc, char* argv[])
     init_analysis();
     testing_add("init", test_init);
     testing_add("symbols", test_symbols);
+    testing_add("cfg", test_cfg);
     testing_add("check", test_check);
     return testing_go();
 }

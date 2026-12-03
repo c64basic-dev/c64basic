@@ -18,6 +18,7 @@
 #include "common/io.h"
 #include "common/message.h"
 #include "common/petscii.h"
+#include "common/process.h"
 #include "common/prog.h"
 #include "common/symtab.h"
 #include "common/ustring.h"

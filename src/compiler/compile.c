@@ -1,0 +1,132 @@
+#include <compiler/codegen.h>
+#include <compiler/compile.h>
+#include <analysis.h>
+#include <ast.h>
+#include <common.h>
+#include <parser.h>
+#include <runtime.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
+
+
+// Load and analyse a program
+void compile_load(const char* name)
+{
+    file_spec spec;
+    fspec_result result = fspec_parse(&spec, range_z(name));
+    if (result != fspec_ok) {
+        msg_error("$Z: $Z", name, fspec_problem(result));
+    }
+    if (!parse_prog(&spec, range_z(""), NULL)) {
+        msg_error("Program not found: $Z", name);
+    }
+    resolve_lines(ast.current);
+    collect_data(ast.current);
+    resolve_variables(ast.current, true);
+    build_cfg(ast.current);
+    analysis_check_prog(ast.current);
+}
+
+
+// The default name of what is made from the program
+void compile_default_name(char_buffer* out, const char* suffix)
+{
+    path_parts parts;
+    path_split(&parts, ast_prog_file(ast.current));
+    cbuf_clear(out);
+    cbuf_putr(out, path_basename(&parts));
+    cbuf_putz(out, suffix);
+}
+
+
+// The name of the C program for a program
+void compile_c_name(char_buffer* out, const char* exe_path)
+{
+    size_t len = strlen(exe_path);
+    size_t ext = strlen(PROGRAM_EXT);
+    if (ext > 0 && len > ext && iequals_zz(exe_path + len - ext, PROGRAM_EXT)) {
+        len -= ext;
+    }
+    cbuf_clear(out);
+    cbuf_putn(out, exe_path, len);
+    cbuf_putz(out, ".c");
+}
+
+
+// Write the C program
+void compile_write_c(const char* c_path, const compile_options* options)
+{
+    char_range prelude = compiler_prelude();
+    size_t lines = 1;
+    for (size_t i = 0; i < prelude.len; ++i) {
+        lines += prelude.str[i] == '\n';
+    }
+    codegen_options codegen;
+    codegen.c_file = c_path;
+    codegen.first_line = lines;
+    // A program loaded from an original .prg file has no text to refer to
+    const char* bas_file = ast_prog_file(ast.current);
+    path_parts parts;
+    path_split(&parts, bas_file);
+    bool prg = iequals_rz(path_extension(&parts), ".prg");
+    codegen.bas_file = options->debug && !prg ? bas_file : NULL;
+
+    char_buffer code;
+    cbuf_init(&code, 0);
+    generate_c(&code, ast.current, &codegen);
+    io_file file;
+    io_open(&file, c_path, io_write_bin);
+    io_write(&file, prelude.str, prelude.len);
+    char_range text = cbuf_getr(&code);
+    io_write(&file, text.str, text.len);
+    io_close(&file);
+    cbuf_free(&code);
+}
+
+
+// Whether the C compiler 'cc' takes the options of Microsoft's compiler: its
+// name, without directory and extension, is cl or clang-cl
+static bool is_msc(const char* cc)
+{
+    path_parts parts;
+    path_split(&parts, cc);
+    char_range name = path_basename(&parts);
+    return iequals_rz(name, "cl") || iequals_rz(name, "clang-cl");
+}
+
+
+// Compile the C program
+void compile_c(const char* c_path, const char* exe_path, const compile_options* options)
+{
+    const char* cc = options->cc ? options->cc : DEFAULT_CC;
+    char_buffer fe;
+    cbuf_init(&fe, 0);
+    const char* argv[8];
+    size_t argc = 0;
+    argv[argc++] = cc;
+    if (is_msc(cc)) {
+        cbuf_putz(&fe, "-Fe:");
+        cbuf_putz(&fe, exe_path);
+        argv[argc++] = "-nologo";
+        argv[argc++] = options->debug ? "-Zi" : "-O2";
+        argv[argc++] = cbuf_getz(&fe);
+        argv[argc++] = c_path;
+    } else {
+        argv[argc++] = options->debug ? "-g" : "-O2";
+        argv[argc++] = "-o";
+        argv[argc++] = exe_path;
+        argv[argc++] = c_path;
+        argv[argc++] = "-lm";
+    }
+    argv[argc] = NULL;
+
+    int status = process_run(argv);
+    cbuf_free(&fe);
+    if (status != 0) {
+        msg_error("The C compiler $Z failed; the C program is kept in $Z", cc, c_path);
+    }
+    if (!options->save_temps) {
+        io_remove(c_path);
+    }
+}

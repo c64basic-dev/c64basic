@@ -1,0 +1,62 @@
+Rugg/Feldman Benchmarks
+=======================
+
+Seven short BASIC programs by Tom Rugg and Phil Feldman, published in
+Kilobaud, June 1977, to compare the speed of BASIC implementations, plus an
+eighth (BM8) added later by Personal Computer World, where the whole set
+became known as the PCW benchmarks. Each program prints START, runs a loop
+and prints END; the time between the two is the result.
+
+They are here as a first performance yardstick for the compiler: run times
+can be compared directly with those of a real Commodore 64.
+
+
+Programs
+--------
+
+bm1.bas   empty FOR loop, 1000 times
+bm2.bas   the same loop made with IF ... THEN
+bm3.bas   adds arithmetic on a variable
+bm4.bas   the same arithmetic on constants
+bm5.bas   adds a GOSUB
+bm6.bas   adds DIM and an inner FOR loop
+bm7.bas   adds an array assignment in the inner loop
+bm8.bas   ^, LOG and SIN, 1000 times
+
+BM1-BM5 and BM8 need neither strings nor arrays; BM6 and BM7 need DIM.
+
+
+Source
+------
+
+The listings are taken from the Wikipedia article "Rugg/Feldman
+benchmarks", checked against https://www.cpcwiki.eu/index.php/BASIC_Benchmark
+(3 December 2026). Each file is the complete program; in the original
+articles each benchmark was given as changes to the one before.
+
+Where the sources differ:
+
+- Wikipedia prints "S" and "E"; an OCR copy of the Kilobaud article shows
+  PRINT"START" and PRINT"END", which are used here.
+- Wikipedia gives BM8 with IF K<100; cpcwiki uses K<1000, as here. The
+  published BM8 times (around two minutes on a C64) only make sense with
+  1000 iterations.
+
+
+Commodore 64 times
+------------------
+
+Seconds, from the table in the Wikipedia article, which gives no source for
+this row; worth checking in an emulator running at real speed.
+
+    BM1   BM2   BM3   BM4   BM5   BM6   BM7   BM8
+    1.2   9.3  17.6  19.5  21.0  29.5  47.5 119.3
+
+
+Notes
+-----
+
+The loops compute values that are never used (A, B, C), and BM1's loop does
+nothing at all. An optimizing C compiler may therefore remove most of the
+work in compiled programs, so measured times for these can be close to zero
+and say little; they mainly show that the loop machinery has no overhead.

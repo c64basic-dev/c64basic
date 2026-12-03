@@ -19,6 +19,7 @@
 #include "runtime/init.h"
 #include "runtime/ostream.h"
 #include "runtime/pool.h"
+#include "runtime/print.h"
 #include "runtime/region.h"
 #include "runtime/stats.h"
 #include "runtime/types.h"

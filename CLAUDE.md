@@ -61,6 +61,11 @@ the reference.
   commit anything in it.
 - `etc/` - Martin's notes and reference material, and documentation for users
   of the project (see Documentation).
+- `bas/` - BASIC programs for testing and measuring, one subdirectory per
+  source or purpose, each with an `about.txt` saying what the programs are and
+  where they come from: `ahl/` (BASIC Computer Games), `rugg-feldman/`
+  (speed benchmarks with Commodore 64 times) and `milestones/` (small programs
+  marking goals for the compiler, with expected output).
 - `claude/` - Claude's own work: drafts, alternative implementations and
   experiments. Not part of the build, though parts of it may come under version
   control.
@@ -148,19 +153,22 @@ with functions and a few generic rules:
   direct dependencies. Link order and header dependencies are derived from it.
 - `TEST_USES.<module>` lists modules that only the test driver of a module
   uses, besides those in `USES`, such as `parser` for `analysis`, whose tests
-  parse their programs rather than build trees by hand. The library itself
-  does not use them.
+  parse their programs rather than build trees by hand. `PROGRAM_USES.<module>`
+  does the same for the other programs of the module, such as `parser` for
+  `analyzeprg`. The library itself uses neither.
 - `PROGRAMS.<module>` lists the sources of the module that have a `main()`. A
   new program must be added there. In `standalone` and `tools`, every source
   is a program, found by wildcard.
 - Every other source of a library module, except `*.test.c`, goes into its
   library. Sources are found by wildcard.
 - An object depends on all headers of its module (public and private), on the
-  public headers of the modules it uses, directly or not, and, for tests and the
-  test driver, on those of `TEST_USES` and on `<testing.h>`.
+  public headers of the modules it uses, directly or not, for tests and the
+  test driver on those of `TEST_USES` and on `<testing.h>`, and for other
+  programs on those of `PROGRAM_USES`.
 - A program in a module is linked with the libraries of the module and of the
-  modules it uses, in link order. A test driver is also linked with the tests
-  of its module, the libraries of `TEST_USES` and the `testing` library.
+  modules it uses, in link order, and those of `PROGRAM_USES`. A test driver
+  is instead linked with the tests of its module, the libraries of the module,
+  of the modules it uses and of `TEST_USES`, and the `testing` library.
 - A library is archived anew each time, so a member whose source is gone or
   renamed does not stay in it.
 - Special cases are written as ordinary rules in the section of their module.
@@ -188,8 +196,8 @@ The modules:
   every line the parser builds, and so does `parseprg`; a tree that fails is
   a bug. `ast` also holds the analysis that the interpreter needs as well as
   the compiler, in `<ast/resolve.h>`: `resolve_lines()` and `collect_data()`.
-  The types that analysis fills in, such as `ast_symbol` and the `known` and
-  `analysis` parts of nodes, are in `<ast/types.h>`, so `ast` can dump and
+  The types that analysis fills in, such as `ast_symbol`, `ast_basic_block`
+  and the `known` and `analysis` parts of nodes, are in `<ast/types.h>`, so `ast` can dump and
   free them without using the modules that fill them in. Analysis walks a program with `ast_visit_stmts()` and `ast_visit_expr()`,
   which take a `user` pointer for the state of the walk, as `ostream` does;
   what depends on the kind of statement is up to the caller.
@@ -198,11 +206,62 @@ The modules:
   parses one line given on the command line, and `parseprg`, which loads and
   parses a whole program (`-a` runs the analysis in `ast` too) and dumps it.
 - `analysis` holds the analysis that only the compiler needs, such as
-  `resolve_variables()`, and later the analysis of integers and strings,
-  flow and blocks. It uses `ast`, `common` and `runtime`, and its test driver
-  also `parser`. `analysis_check_prog()` checks what it finds, after
-  `ast_check_prog()`. The editor may use it, for warnings, but does not
-  need it: the interpreter creates variables as the program runs.
+  `resolve_variables()` and `build_cfg()`, and later the analysis of
+  integers and strings. It uses `ast`, `common` and `runtime`, and its test
+  driver and its programs also `parser`: `analyzeprg`, which loads a
+  program, analyses it with warnings and dumps it, and `flow`, which loads a
+  program and writes its control flow graph with `dump_cfg()`.
+  `analysis_check_prog()` checks what it finds, after `ast_check_prog()`,
+  and requires all of it to have been run. Warnings are optional
+  (`resolve_variables(prog, warn)`): the editor must not write them after
+  every change, but may run the analysis with warnings on request, as an
+  immediate command like `ANALYZE` alongside `COMPILE`. It does not need the
+  module otherwise: the interpreter creates variables as the program runs.
+  Warnings follow the order of the text, not the flow, so they can be for
+  something that never happens.
+- `build_cfg()` (`analysis/cfg.c`) divides a program into basic blocks:
+  statements that always run together, entered only at the first and left
+  only after the last, through edges of a kind such as `edge_goto` or
+  `edge_loop` (`ast_basic_block` and `ast_edge` in `<ast/types.h>`). A block
+  can span lines, and the body of IF is a block of its own. GOSUB is taken
+  to return. Where NEXT and RETURN go is not known yet: those edges have no
+  target and must go through a dispatch at run time, until an analysis of
+  the FOR and GOSUB stack can resolve them. That analysis need not handle a
+  stack that grows without bound, as with GOSUB in a loop without RETURN:
+  the program crashes on the C64 too, and it may get a warning. Larger units of blocks, which
+  the compiler may move into functions of their own, are to be called
+  chunks.
+- `compiler` holds the compiler. `generate_c()` (`codegen.c`) writes a
+  program as C, and `compile.c` has the steps around it: load and analyse
+  with warnings, write the C program (the prelude first, then the generated
+  code) and run the C compiler on it. The program `c64basicc` compiles a
+  program (options `-o`, `-g` for debugging with `#line` into the BASIC
+  program, `-S` to stop after the C program, `-save-temps` to keep it,
+  `--cc` for the C compiler, default `cc`), and with `-run` also runs it,
+  passing on the arguments after the name; the name `c64basic` is kept for
+  the editor. A compiled program takes options of the runtime first, such
+  as `--stopwatch`, up to `--` or the first argument that is not an option;
+  the rest is for the BASIC program. Other programs are run through
+  `process_run()` in `common`,
+  which quotes the arguments for the shell of the host. It uses `analysis`, `ast`, `common` and `runtime`, and
+  its test driver and programs also `parser`. The prelude is the runtime and
+  the run-time support for compiled programs in `src/compiler/support/`,
+  joined by `amalgamate` and embedded by `bin2c`, so everything in it is
+  static; the support code is never compiled on its own. The generated code
+  is one `main()` with a label for every basic block that is jumped to, and
+  a dispatch, a `switch` on the number of a block, for NEXT and RETURN. The
+  compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
+  point variable, `b_B<n>` for the label of block n as in `flow`), the
+  support code uses `rt_`, and nothing in the runtime or the support code may
+  define a global name or a macro that begins with `b_`. What cannot be
+  compiled yet is an error: "... is not supported by the compiler yet". The
+  buffers of `generate_c()` are kept in `compiler_globals`, so an error that
+  goes on at `common.on_error` leaks nothing.
+- `make milestones`, part of `make test` for C compilers, compiles every
+  program in `bas/milestones/` that has a file of its expected output
+  (`.out`) with `c64basicc` and then with the C compiler, with warnings as
+  errors, runs it and compares its output. Generated programs are C only and
+  need the math library (`-lm`).
 - `standalone` holds small, independent programs, one per `.c` file, that
   use no other module: tools that run during the build, such as `bin2c` and
   `amalgamate`, and tools meant to be run by hand while developing. As they
@@ -238,8 +297,9 @@ The modules:
   specific to the C64, such as the screen, control codes and `POKE` to
   special addresses, is in `runtime`, which stays one module if possible.
 - Order of work: code generation comes first, so there is something to run
-  as early as possible, before arrays and perhaps strings. Before that, the
-  analysis of integers must go far enough to generate integer `FOR` loops.
+  as early as possible, before arrays and perhaps strings. The first goal is
+  floating point, `PRINT` and the basic flow control, with integers later
+  (`bas/milestones/`).
   A numeric variable becomes an integer when every value it is ever given
   is one. Integer arithmetic is checked for overflow (in standard C) as one
   of the run-time checks; without them, overflow gives whatever C gives.
@@ -289,6 +349,21 @@ The modules:
 - The `standalone` programs that run during the build come from `HOST`: the
   selected compiler, or `clang` when the `msc` family is cross-compiled. They
   are then built in `out/clang/` on demand.
+
+## Command lines
+
+- Programs describe their options in a table of `cmdline_opt` with a
+  `cmdline_spec` (`common/cmdline.h`) and take them with `cmdline_take()`,
+  so `--help` and the usage come from the same place. Every program has
+  `--help`. A wrong command line gives an error with the usage
+  (`cmdline_bad()`), or names the bad option and points to `--help`.
+- Options of one letter are written with one `-` (`-o`, `-g`, `-S`), others
+  with two (`--cc`, `--stopwatch`, `--help`). Options that the C compiler
+  has keep its spelling, as `-save-temps` (also `--save-temps`) and `-run`
+  (as in tcc). A long option may have its argument after `=`.
+- Compiled programs cannot use `common`, so the run-time support in
+  `src/compiler/support/` reads its few options itself, in the same style.
+
 
 ## Testing
 

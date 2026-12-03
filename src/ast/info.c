@@ -146,3 +146,26 @@ const char* ast_expr_name(expr_tag tag)
     }
     return expr_info[tag].name;
 }
+
+
+// Whether a variable of type 'type' is an array
+bool ast_is_array(varref_type type)
+{
+    return type == v_float_array || type == v_integer_array || type == v_string_array;
+}
+
+
+// The suffix of the name of a variable of type 'type'
+const char* ast_type_suffix(varref_type type)
+{
+    switch (type) {
+        case v_integer:
+        case v_integer_array:
+            return "%";
+        case v_string:
+        case v_string_array:
+            return "$";
+        default:
+            return "";
+    }
+}

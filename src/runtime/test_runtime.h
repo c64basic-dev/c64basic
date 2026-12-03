@@ -17,6 +17,7 @@ void test_fsys(void);
 void test_init(void);
 void test_ostream(void);
 void test_pool(void);
+void test_print(void);
 void test_region(void);
 void test_stats(void);
 void test_unicode(void);

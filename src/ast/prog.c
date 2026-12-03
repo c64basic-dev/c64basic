@@ -30,6 +30,7 @@ void ast_free_prog(ast_prog* prog)
         xfree(prog->analysis.data.items);
         symtab_free(&prog->analysis.symbols.table);
         region_free_all(&prog->analysis.symbols.region);
+        region_free_all(&prog->analysis.cfg.region);
         xfree(prog);
     }
 }
