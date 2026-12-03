@@ -28,21 +28,36 @@ void ast_prog_modify(ast_line* line);
 void ast_prog_append(ast_line* line);
 
 
-// The line in ast.current with the line number, NULL if none
-ast_line* ast_find_line(line_number lineno);
+// The line in 'prog' with the line number, NULL if none
+ast_line* ast_find_line(const ast_prog* prog, line_number lineno);
 
 
-// Function called for each statement by ast_visit_stmts()
-typedef void ast_visit_fn(ast_stmt* stmt);
+// Function called by ast_visit_stmts() for each statement, with the 'user'
+// given to it
+typedef void ast_visit_stmt_fn(void* user, ast_stmt* stmt);
 
 
-// Call 'visit' for each statement of ast.current in program order, also for
-// those in the body of IF, right after the IF
-void ast_visit_stmts(ast_visit_fn* visit);
+// Call 'visit' for each statement of 'prog' in program order, also for those
+// in the body of IF, right after the IF. What depends on the kind of
+// statement, such as the meaning of its parameters, is up to 'visit'
+void ast_visit_stmts(const ast_prog* prog, ast_visit_stmt_fn* visit, void* user);
 
 
-// Name of the file of ast.current for messages, NULL if none
-const char* ast_prog_file(void);
+// Function called by ast_visit_expr() for each node of an expression, with
+// the 'user' given to it
+typedef void ast_visit_expr_fn(void* user, ast_expr* expr);
+
+
+// Visit 'expr' and all its sub-expressions, depth first: 'pre' is called for
+// a node before its sub-expressions, as when nodes are wanted in the order
+// they are read, and 'post' after them, as when the values of the
+// sub-expressions are needed first. Either may be NULL
+void ast_visit_expr(ast_expr* expr, ast_visit_expr_fn* pre, ast_visit_expr_fn* post,
+                    void* user);
+
+
+// Name of the file of 'prog' for messages, NULL if none
+const char* ast_prog_file(const ast_prog* prog);
 
 
 #endif // AST_PROG_H

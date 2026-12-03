@@ -2,9 +2,11 @@
 #include <ast/types.h>
 #include <common.h>
 #include <runtime.h>
+#include <assert.h>
 #include <stddef.h>
 
 
+// Copy of 'str' up to the end of its first line, in 'region'
 static char* copy_first_line(mem_region* region, const char* str)
 {
     const char* end = skip_to_eol(str);
@@ -13,7 +15,7 @@ static char* copy_first_line(mem_region* region, const char* str)
 }
 
 
-// Deallocate everything if self-contained
+// Free a line and all its nodes, if it has its own region
 void ast_free_line(ast_line* line)
 {
     if (line && line->region == &line->internal) {
@@ -24,11 +26,10 @@ void ast_free_line(ast_line* line)
 }
 
 
-// Construct new 'ast_line'. Use region==NULL to make it completely self-contained
+// Create a line in 'region', or, if it is NULL, in a region of its own
 ast_line* ast_new_line(mem_region* region, const char* source)
 {
     ast_line* line;
-    
     if (region == NULL) {
         mem_region internal;
         region_init(&internal, 1024);
@@ -43,4 +44,23 @@ ast_line* ast_new_line(mem_region* region, const char* source)
     line->source = copy_first_line(line->region, source);
 
     return line;
+}
+
+
+// Start building 'line'
+void ast_begin_line(ast_line* line)
+{
+    assert(line);
+    assert(!ast.build.line);    // Building a line already, or not recovered
+    ast.build.region = line->region;
+    ast.build.line = line;
+}
+
+
+// Stop building the line from ast_begin_line()
+void ast_end_line(void)
+{
+    assert(ast.build.line);
+    ast.build.region = NULL;
+    ast.build.line = NULL;
 }

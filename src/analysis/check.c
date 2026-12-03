@@ -55,10 +55,11 @@ static size_t* zeroed_counts(size_t size)
 }
 
 
-// Check the symbol of 'expr' and its sub-expressions, and count their uses.
-// 'definition' is set for the head of DEF FN
-static void check_expr_symbols(checker* c, const ast_expr* expr, bool definition)
+// Check the symbol of a node of an expression, if it is a variable or FN, and
+// count the use; 'user' is the checker
+static void check_expr_symbol(void* user, ast_expr* expr)
 {
+    checker* c = (checker*)user;
     const ast_symbol_table* symbols = &c->prog->analysis.symbols;
     if (expr->tag == e_varref || expr->tag == e_FN) {
         const ast_symbol* symbol = expr->analysis.symbol;
@@ -67,26 +68,22 @@ static void check_expr_symbols(checker* c, const ast_expr* expr, bool definition
                 expr->src.varref.used_name->text);
         }
         ++c->counts[symbol->index];
-        if (definition) {
-            ++c->counts[symbols->count + symbol->index];
-        }
-    }
-    for (size_t i = 0; i < expr->arguments.count; ++i) {
-        check_expr_symbols(c, expr->arguments.elements[i], false);
     }
 }
 
 
-// Check the symbols in a list of statements, and count their uses
-static void check_list_symbols(checker* c, const ast_stmt_list* list)
+// Check the symbols in the parameters of a statement, and count their uses;
+// the head of DEF FN also counts as a definition. 'user' is the checker
+static void check_stmt_symbols(void* user, ast_stmt* stmt)
 {
-    for (const ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
-        for (size_t i = 0; i < stmt->param.count; ++i) {
-            check_expr_symbols(c, stmt->param.elements[i], stmt->tag == s_DEF && i == 0);
-        }
-        if (stmt->tag == s_IF) {
-            check_list_symbols(c, &stmt->src.body);
-        }
+    checker* c = (checker*)user;
+    c->line = stmt->line;
+    for (size_t i = 0; i < stmt->param.count; ++i) {
+        ast_visit_expr(stmt->param.items[i], check_expr_symbol, NULL, c);
+    }
+    if (stmt->tag == s_DEF) {
+        const ast_symbol* symbol = stmt->param.items[0]->analysis.symbol;
+        ++c->counts[c->prog->analysis.symbols.count + symbol->index];
     }
 }
 
@@ -117,10 +114,7 @@ static void check_symbols(checker* c)
     }
 
     c->counts = zeroed_counts(2 * count);
-    for (size_t i = 0; i < prog->lines.size; ++i) {
-        c->line = prog->lines.array[i];
-        check_list_symbols(c, &c->line->stmts);
-    }
+    ast_visit_stmts(prog, check_stmt_symbols, c);
     for (const ast_symbol* symbol = symbols->first; symbol; symbol = symbol->next) {
         const ast_expr* first = symbol->first_use;
         c->line = first->line;

@@ -9,12 +9,17 @@
 #include "types.h"
 
 
-// Allocates a statement with the given tag
+// Create a statement in the line being built, see ast_begin_line(), with no
+// parameters
 ast_stmt* ast_new_stmt(stmt_tag tag);
+
+
+// Append 'stmt', if not NULL, to 'list'
 void ast_add_stmt(ast_stmt_list* list, ast_stmt* stmt);
 
 
-// Appends an item, all zero, to 'list' and returns it
+// Append an item, all zero, to 'list', which grows in the region of the line
+// being built, and return it
 ast_data_item* ast_add_data_item(ast_data_list* list);
 
 

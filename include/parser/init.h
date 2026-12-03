@@ -32,9 +32,8 @@ typedef struct {
 
 // Globals used by parse.c
 typedef struct {
-    ast_line*   line;
-    mem_region* saved_region;   // ast.region before parse_line(), restored after
-    ast_line*   saved_line;     // ast.line likewise
+    ast_line*   line;           // Being parsed by parse_line(), NULL otherwise
+    ast_prog*   prog;           // Being loaded by parse_prog(), NULL otherwise
     const char* file;           // In messages, while parse_prog() runs
     bool        prog_text;      // Lines come from a program text, not typed
                                 // in, so messages write them; see msg_prog_line()
@@ -56,6 +55,12 @@ extern parser_globals parser;
 
 // Initialize module
 void init_parser(void);
+
+
+// Bring the module, and the ast module, back to rest after an error went on
+// with longjmp() to common.on_error: the line being parsed is freed, and so
+// is a program being loaded, which then is no longer ast.current
+void parser_recover(void);
 
 
 #endif // PARSER_INIT_H

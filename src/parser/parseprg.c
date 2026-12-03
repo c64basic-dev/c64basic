@@ -49,8 +49,8 @@ int main(int argc, char* argv[])
         msg_error("Program not found: $Z", name);
     }
     if (analysis) {
-        resolve_lines();
-        collect_data();
+        resolve_lines(ast.current);
+        collect_data(ast.current);
     }
     ast_check_prog(ast.current, analysis);
 

@@ -53,7 +53,7 @@ static void dump_arguments(char_buffer* out, const ast_expr_array* array)
         if (i > 0) {
             cbuf_putz(out, ", ");
         }
-        dump_expr(out, array->elements[i]);
+        dump_expr(out, array->items[i]);
     }
     cbuf_putc(out, ')');
 }
@@ -205,7 +205,7 @@ static void dump_missing(char_buffer* out, const ast_stmt_list* list)
     for (const ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
         if (stmt->tag != s_LIST) {
             for (size_t i = 0; i < stmt->param.count; ++i) {
-                const ast_expr* expr = stmt->param.elements[i];
+                const ast_expr* expr = stmt->param.items[i];
                 if (expr->tag == e_lineno && !expr->analysis.target) {
                     cbuf_putc(out, ' ');
                     dump_lineno(out, expr->src.lineno);
@@ -282,8 +282,8 @@ void ast_dump_prog(char_buffer* out, const ast_prog* prog, bool analysis)
         cbuf_putz(out, prog->open_path->text.str);
     }
     cbuf_putc(out, '\n');
-    for (size_t i = 0; i < prog->lines.size; ++i) {
-        const ast_line* line = prog->lines.array[i];
+    for (size_t i = 0; i < prog->lines.count; ++i) {
+        const ast_line* line = prog->lines.items[i];
         ast_dump_line(out, line);
         if (analysis) {
             dump_line_analysis(out, line);
@@ -294,7 +294,7 @@ void ast_dump_prog(char_buffer* out, const ast_prog* prog, bool analysis)
         digit_buffer buf;
         cbuf_putz(out, "DATA");
         for (size_t i = 0; i < prog->analysis.data.count; ++i) {
-            const ast_data_ref* ref = &prog->analysis.data.refs[i];
+            const ast_data_ref* ref = &prog->analysis.data.items[i];
             cbuf_putz(out, i == 0 ? " \"" : ", \"");
             cbuf_putr(out, ref->item->text);
             cbuf_putz(out, "\" in ");
@@ -453,7 +453,7 @@ static void tree_expr(tree_dump* t, const ast_expr* expr, bool jump)
     }
     oputc(&t->out, '\n');
     for (size_t i = 0; i < expr->arguments.count; ++i) {
-        tree_expr(t, expr->arguments.elements[i], false);
+        tree_expr(t, expr->arguments.items[i], false);
     }
     --t->level;
 }
@@ -488,7 +488,7 @@ static void tree_stmts(tree_dump* t, const ast_stmt_list* list)
         oprint(&t->out, "Statement $Z\n", ast_stmt_name(stmt->tag));
         bool jump = stmt->tag != s_LIST;
         for (size_t i = 0; i < stmt->param.count; ++i) {
-            tree_expr(t, stmt->param.elements[i], jump);
+            tree_expr(t, stmt->param.items[i], jump);
         }
         if (stmt->tag == s_IF) {
             ++t->level;
@@ -531,13 +531,13 @@ static void tree_prog(tree_dump* t, const ast_prog* prog)
         oprint(&t->out, " from $Z", prog->open_path->text.str);
     }
     oputc(&t->out, '\n');
-    for (size_t i = 0; i < prog->lines.size; ++i) {
-        tree_line(t, prog->lines.array[i]);
+    for (size_t i = 0; i < prog->lines.count; ++i) {
+        tree_line(t, prog->lines.items[i]);
     }
     if (t->analysis) {
         oputz(&t->out, "DATA\n");
         for (size_t i = 0; i < prog->analysis.data.count; ++i) {
-            const ast_data_ref* ref = &prog->analysis.data.refs[i];
+            const ast_data_ref* ref = &prog->analysis.data.items[i];
             oprint(&t->out, "    '$R' in $L\n", ref->item->text, ref->line->lineno);
         }
         const ast_symbol_table* symbols = &prog->analysis.symbols;

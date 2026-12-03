@@ -16,11 +16,11 @@ static bool is_array(varref_type type)
 
 // Warn about 'expr', an array used with another number of indices than at
 // the first use of 'symbol'
-static void warn_indices(const ast_expr* expr, const ast_symbol* symbol)
+static void warn_indices(const ast_prog* prog, const ast_expr* expr, const ast_symbol* symbol)
 {
     const ast_expr* first = symbol->first_use;
     size_t count = expr->arguments.count;
-    location loc = { ast_prog_file(), expr->line->lineno };
+    location loc = { ast_prog_file(prog), expr->line->lineno };
     msg_begin(msg_class_warning, &loc);
     msg_prog_line(expr->line->source, expr->source_pos);
     const char* suffix = "";
@@ -36,10 +36,10 @@ static void warn_indices(const ast_expr* expr, const ast_symbol* symbol)
 }
 
 
-// The symbol of 'expr', an e_varref or e_FN, added to ast.current if new
-static ast_symbol* find_symbol(const ast_expr* expr)
+// The symbol of 'expr', an e_varref or e_FN, added to 'prog' if new
+static ast_symbol* find_symbol(ast_prog* prog, const ast_expr* expr)
 {
-    ast_symbol_table* symbols = &ast.current->analysis.symbols;
+    ast_symbol_table* symbols = &prog->analysis.symbols;
     ustring key = expr->src.varref.key;
     void** value = symtab_find_or_insert(&symbols->table, key);
     if (*value) {
@@ -63,53 +63,52 @@ static ast_symbol* find_symbol(const ast_expr* expr)
 }
 
 
-// Set the symbols of 'expr' and its sub-expressions. 'definition' is set for
-// the head of DEF FN
-static void resolve_expr(ast_expr* expr, bool definition)
+// Set the symbol of a node of an expression in the program 'user', if it is
+// a variable or FN, and count the use. Called before its sub-expressions, so
+// symbols come in the order they are read
+static void resolve_expr(void* user, ast_expr* expr)
 {
+    ast_prog* prog = (ast_prog*)user;
     if (expr->tag == e_varref || expr->tag == e_FN) {
-        ast_symbol* symbol = find_symbol(expr);
+        ast_symbol* symbol = find_symbol(prog, expr);
         expr->analysis.symbol = symbol;
         ++symbol->uses;
-        if (definition) {
-            ++symbol->definitions;
-        }
         if (is_array(symbol->type) && expr->arguments.count != symbol->dimensions) {
-            warn_indices(expr, symbol);
+            warn_indices(prog, expr, symbol);
         }
-    }
-    for (size_t i = 0; i < expr->arguments.count; ++i) {
-        resolve_expr(expr->arguments.elements[i], false);
     }
 }
 
 
-// Set the symbols in the parameters of a statement
-static void resolve_variables_stmt(ast_stmt* stmt)
+// Set the symbols in the parameters of a statement in the program 'user'.
+// The head of DEF FN defines its function
+static void resolve_variables_stmt(void* user, ast_stmt* stmt)
 {
     for (size_t i = 0; i < stmt->param.count; ++i) {
-        resolve_expr(stmt->param.elements[i], stmt->tag == s_DEF && i == 0);
+        ast_visit_expr(stmt->param.items[i], resolve_expr, NULL, user);
+    }
+    if (stmt->tag == s_DEF) {
+        ++stmt->param.items[0]->analysis.symbol->definitions;
     }
 }
 
 
-// Find all symbols of ast.current
-void resolve_variables(void)
+// Find all symbols of 'prog'
+void resolve_variables(ast_prog* prog)
 {
-    assert(ast.current);
-    ast_symbol_table* symbols = &ast.current->analysis.symbols;
+    ast_symbol_table* symbols = &prog->analysis.symbols;
     symtab_free(&symbols->table);
     region_free_all(&symbols->region);
     symbols->first = NULL;
     symbols->last = NULL;
     symbols->count = 0;
     symbols->resolved = true;
-    ast_visit_stmts(resolve_variables_stmt);
+    ast_visit_stmts(prog, resolve_variables_stmt, prog);
 
     for (const ast_symbol* symbol = symbols->first; symbol; symbol = symbol->next) {
         if (symbol->type == v_FN && symbol->definitions == 0) {
             const ast_expr* expr = symbol->first_use;
-            location loc = { ast_prog_file(), expr->line->lineno };
+            location loc = { ast_prog_file(prog), expr->line->lineno };
             msg_begin(msg_class_warning, &loc);
             msg_prog_line(expr->line->source, expr->source_pos);
             msg_print("FN $R is not defined by DEF FN anywhere", expr->src.varref.used_name->text);

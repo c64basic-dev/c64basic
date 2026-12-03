@@ -12,6 +12,8 @@
 #include <stddef.h>
 
 
+// All types of the tree. An array that grows has the members 'count', 'cap'
+// and 'items'
 typedef struct ast_expr             ast_expr;
 typedef struct ast_expr_array       ast_expr_array;
 typedef struct ast_varref           ast_varref;
@@ -24,7 +26,7 @@ typedef struct ast_expr_analysis    ast_expr_analysis;
 typedef struct ast_stmt             ast_stmt;
 typedef struct ast_stmt_list        ast_stmt_list;
 typedef union  ast_stmt_src         ast_stmt_src;
-typedef struct ast_stmt_analysis ast_stmt_analysis;
+typedef struct ast_stmt_analysis    ast_stmt_analysis;
 typedef struct ast_data_item        ast_data_item;
 typedef struct ast_data_list        ast_data_list;
 typedef struct ast_data_ref         ast_data_ref;
@@ -232,7 +234,7 @@ union ast_expr_known {
 struct ast_expr_array {
     size_t      count;
     size_t      cap;
-    ast_expr**  elements;
+    ast_expr**  items;
 };
 
 
@@ -316,7 +318,7 @@ struct ast_stmt {
 // Results of code analysis for a line
 struct ast_line_analysis {
     ast_prog*       owner;      // The program it belongs to
-    size_t          index;      // Its place in owner->lines.array
+    size_t          index;      // Its place in owner->lines.items
     size_t          references; // Number of jumps to it
 };
 
@@ -335,9 +337,9 @@ struct ast_line {
 
 // The lines of a program
 struct ast_line_array {
-    size_t      cap;        // Allocated size of 'array'
-    size_t      size;       // Number of lines in 'array'
-    ast_line**  array;      // Sorted by line number
+    size_t      count;
+    size_t      cap;
+    ast_line**  items;      // Sorted by line number
 };
 
 
@@ -350,9 +352,9 @@ struct ast_data_ref {
 
 // All DATA items of a program
 struct ast_data_ref_array {
-    size_t          cap;
     size_t          count;
-    ast_data_ref*   refs;   // In the order READ takes them
+    size_t          cap;
+    ast_data_ref*   items;  // In the order READ takes them
 };
 
 

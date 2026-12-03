@@ -23,11 +23,11 @@ ast_prog* ast_new_prog(ustring name, ustring open_path)
 void ast_free_prog(ast_prog* prog)
 {
     if (prog) {
-        for (size_t i = 0; i < prog->lines.size; ++i) {
-            ast_free_line(prog->lines.array[i]);
+        for (size_t i = 0; i < prog->lines.count; ++i) {
+            ast_free_line(prog->lines.items[i]);
         }
-        xfree(prog->lines.array);
-        xfree(prog->analysis.data.refs);
+        xfree(prog->lines.items);
+        xfree(prog->analysis.data.items);
         symtab_free(&prog->analysis.symbols.table);
         region_free_all(&prog->analysis.symbols.region);
         xfree(prog);
@@ -40,10 +40,10 @@ void ast_free_prog(ast_prog* prog)
 static size_t lower_bound(const ast_prog* prog, line_number lineno)
 {
     size_t low = 0;
-    size_t high = prog->lines.size;
+    size_t high = prog->lines.count;
     while (low < high) {
         size_t mid = low + (high - low) / 2;
-        if (prog->lines.array[mid]->lineno < lineno) {
+        if (prog->lines.items[mid]->lineno < lineno) {
             low = mid + 1;
         } else {
             high = mid;
@@ -56,9 +56,9 @@ static size_t lower_bound(const ast_prog* prog, line_number lineno)
 // Make room for one more line
 static void grow(ast_prog* prog)
 {
-    if (prog->lines.size == prog->lines.cap) {
+    if (prog->lines.count == prog->lines.cap) {
         size_t cap = prog->lines.cap == 0 ? 64 : prog->lines.cap * 2;
-        prog->lines.array = (ast_line**)xrealloc(prog->lines.array,
+        prog->lines.items = (ast_line**)xrealloc(prog->lines.items,
             alloc_mul(cap, sizeof(ast_line*)));
         prog->lines.cap = cap;
     }
@@ -72,26 +72,26 @@ void ast_prog_modify(ast_line* line)
     assert(prog);
     assert(line->lineno != NO_LINE_NUMBER);
     size_t index = lower_bound(prog, line->lineno);
-    ast_line** array = prog->lines.array;
-    bool found = index < prog->lines.size && array[index]->lineno == line->lineno;
+    ast_line** array = prog->lines.items;
+    bool found = index < prog->lines.count && array[index]->lineno == line->lineno;
     bool empty = line->stmts.count == 0;
 
     if (found) {
         ast_free_line(array[index]);
         if (empty) {
             memmove(&array[index], &array[index + 1],
-                (prog->lines.size - index - 1) * sizeof(ast_line*));
-            --prog->lines.size;
+                (prog->lines.count - index - 1) * sizeof(ast_line*));
+            --prog->lines.count;
         } else {
             array[index] = line;
         }
     } else if (!empty) {
         grow(prog);
-        array = prog->lines.array;
+        array = prog->lines.items;
         memmove(&array[index + 1], &array[index],
-            (prog->lines.size - index) * sizeof(ast_line*));
+            (prog->lines.count - index) * sizeof(ast_line*));
         array[index] = line;
-        ++prog->lines.size;
+        ++prog->lines.count;
     }
     if (empty) {
         ast_free_line(line);
@@ -105,8 +105,8 @@ void ast_prog_append(ast_line* line)
     ast_prog* prog = ast.current;
     assert(prog);
     const char* file = prog->open_path ? prog->open_path->text.str : NULL;
-    size_t size = prog->lines.size;
-    line_number last = size > 0 ? prog->lines.array[size - 1]->lineno : 0;
+    size_t size = prog->lines.count;
+    line_number last = size > 0 ? prog->lines.items[size - 1]->lineno : 0;
     if (line->lineno == NO_LINE_NUMBER) {
         msg_begin(msg_class_error, NULL);
         msg_prog_line(line->source, 0);
@@ -142,18 +142,16 @@ void ast_prog_append(ast_line* line)
         die();
     }
     grow(prog);
-    prog->lines.array[prog->lines.size++] = line;
+    prog->lines.items[prog->lines.count++] = line;
 }
 
 
-// Find a line in ast.current
-ast_line* ast_find_line(line_number lineno)
+// Find a line in 'prog'
+ast_line* ast_find_line(const ast_prog* prog, line_number lineno)
 {
-    const ast_prog* prog = ast.current;
-    assert(prog);
     size_t index = lower_bound(prog, lineno);
-    if (index < prog->lines.size && prog->lines.array[index]->lineno == lineno) {
-        return prog->lines.array[index];
+    if (index < prog->lines.count && prog->lines.items[index]->lineno == lineno) {
+        return prog->lines.items[index];
     }
     return NULL;
 }
@@ -161,30 +159,44 @@ ast_line* ast_find_line(line_number lineno)
 
 // Call 'visit' for each statement of the list, also those in the body of IF,
 // in the order they appear
-static void visit_list(const ast_stmt_list* list, ast_visit_fn* visit)
+static void visit_list(const ast_stmt_list* list, ast_visit_stmt_fn* visit, void* user)
 {
     for (ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
-        visit(stmt);
+        visit(user, stmt);
         if (stmt->tag == s_IF) {
-            visit_list(&stmt->src.body, visit);
+            visit_list(&stmt->src.body, visit, user);
         }
     }
 }
 
 
-// Call 'visit' for each statement of ast.current, in program order
-void ast_visit_stmts(ast_visit_fn* visit)
+// Call 'visit' for each statement of 'prog', in program order
+void ast_visit_stmts(const ast_prog* prog, ast_visit_stmt_fn* visit, void* user)
 {
-    const ast_prog* prog = ast.current;
-    for (size_t i = 0; i < prog->lines.size; ++i) {
-        visit_list(&prog->lines.array[i]->stmts, visit);
+    for (size_t i = 0; i < prog->lines.count; ++i) {
+        visit_list(&prog->lines.items[i]->stmts, visit, user);
     }
 }
 
 
-// Name of the file of ast.current for messages, NULL if none
-const char* ast_prog_file(void)
+// Visit 'expr' and its sub-expressions, depth first
+void ast_visit_expr(ast_expr* expr, ast_visit_expr_fn* pre, ast_visit_expr_fn* post,
+                    void* user)
 {
-    const ast_prog* prog = ast.current;
+    if (pre) {
+        pre(user, expr);
+    }
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        ast_visit_expr(expr->arguments.items[i], pre, post, user);
+    }
+    if (post) {
+        post(user, expr);
+    }
+}
+
+
+// Name of the file of 'prog' for messages, NULL if none
+const char* ast_prog_file(const ast_prog* prog)
+{
     return prog->open_path ? prog->open_path->text.str : NULL;
 }

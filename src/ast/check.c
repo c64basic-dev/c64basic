@@ -97,7 +97,7 @@ static bool is_kind(char letter, const ast_expr* expr, const ast_expr* before)
         case 'P': return has_value || expr->tag == e_semicolon || expr->tag == e_comma
                       || expr->tag == e_TAB || expr->tag == e_SPC;
         case 'D': return expr->tag == e_FN && expr->arguments.count == 1
-                      && is_kind('F', expr->arguments.elements[0], NULL);
+                      && is_kind('F', expr->arguments.items[0], NULL);
         default : return false;
     }
 }
@@ -141,12 +141,12 @@ static match match_alternative(const char* begin, const char* end, const ast_exp
             optional = true;
             continue;
         }
-        const ast_expr* before = m.index > 0 ? array->elements[m.index - 1] : NULL;
+        const ast_expr* before = m.index > 0 ? array->items[m.index - 1] : NULL;
         if (p + 1 < end && p[1] == '*') {
             ++p;
             while (m.index < array->count
-                   && is_kind(letter, array->elements[m.index], before)) {
-                before = array->elements[m.index++];
+                   && is_kind(letter, array->items[m.index], before)) {
+                before = array->items[m.index++];
             }
             continue;
         }
@@ -155,7 +155,7 @@ static match match_alternative(const char* begin, const char* end, const ast_exp
             m.letter = letter;
             return m;
         }
-        if (!is_kind(letter, array->elements[m.index], before)) {
+        if (!is_kind(letter, array->items[m.index], before)) {
             m.letter = letter;
             return m;
         }
@@ -174,11 +174,11 @@ static void check_expr(checker* c, const ast_expr* expr);
 static void check_array(checker* c, const char* what, const char* owner, size_t pos,
                         const char* description, const ast_expr_array* array)
 {
-    if (array->count > array->cap || (array->count > 0 && !array->elements)) {
+    if (array->count > array->cap || (array->count > 0 && !array->items)) {
         bad(c, pos, "the $Zs of $Z are not a valid array", what, owner);
     }
     for (size_t i = 0; i < array->count; ++i) {
-        if (!array->elements[i]) {
+        if (!array->items[i]) {
             bad(c, pos, "$Z $N of $Z is missing", what, i + 1, owner);
         }
     }
@@ -211,7 +211,7 @@ static void check_array(checker* c, const char* what, const char* owner, size_t 
             bad(c, pos, "$Z has $N $Zs, but needs one more, $Z", owner, array->count,
                 what, kind_name(best.letter));
         }
-        const ast_expr* expr = array->elements[best.index];
+        const ast_expr* expr = array->items[best.index];
         if (best.letter == '\0') {
             bad(c, expr->source_pos, "$Z $N of $Z is one too many: $Z",
                 what, best.index + 1, owner, ast_expr_name(expr->tag));
@@ -221,7 +221,7 @@ static void check_array(checker* c, const char* what, const char* owner, size_t 
     }
 
     for (size_t i = 0; i < array->count; ++i) {
-        check_expr(c, array->elements[i]);
+        check_expr(c, array->items[i]);
     }
 }
 
@@ -294,7 +294,7 @@ static void check_result(checker* c, const ast_expr* expr, const ast_expr_info* 
             if (expr->tag == e_varref) {
                 expected = varref_result(expr->src.varref.type);
             } else {
-                expected = expr->arguments.elements[0]->result;
+                expected = expr->arguments.items[0]->result;
             }
             break;
         default:
@@ -449,10 +449,10 @@ void ast_check_line(const ast_line* line)
 static size_t find_line(const ast_prog* prog, line_number lineno)
 {
     size_t low = 0;
-    size_t high = prog->lines.size;
+    size_t high = prog->lines.count;
     while (low < high) {
         size_t mid = low + (high - low) / 2;
-        line_number here = prog->lines.array[mid]->lineno;
+        line_number here = prog->lines.items[mid]->lineno;
         if (here == lineno) {
             return mid;
         }
@@ -462,7 +462,7 @@ static size_t find_line(const ast_prog* prog, line_number lineno)
             high = mid;
         }
     }
-    return prog->lines.size;
+    return prog->lines.count;
 }
 
 
@@ -474,7 +474,7 @@ static void check_list_analysis(checker* c, const ast_stmt_list* list)
     const ast_data_ref_array* data = &prog->analysis.data;
     for (const ast_stmt* stmt = list->first; stmt; stmt = stmt->next) {
         for (size_t i = 0; i < stmt->param.count; ++i) {
-            const ast_expr* expr = stmt->param.elements[i];
+            const ast_expr* expr = stmt->param.items[i];
             if (expr->tag != e_lineno) {
                 continue;
             }
@@ -485,7 +485,7 @@ static void check_list_analysis(checker* c, const ast_stmt_list* list)
                 continue;
             }
             size_t index = find_line(prog, expr->src.lineno);
-            const ast_line* target = index < prog->lines.size ? prog->lines.array[index] : NULL;
+            const ast_line* target = index < prog->lines.count ? prog->lines.items[index] : NULL;
             if (expr->analysis.target != target) {
                 bad(c, expr->source_pos, "the target of line number $L is wrong", expr->src.lineno);
             }
@@ -498,8 +498,8 @@ static void check_list_analysis(checker* c, const ast_stmt_list* list)
         } else if (stmt->tag == s_DATA) {
             for (size_t i = 0; i < stmt->src.data.count; ++i, ++c->data_index) {
                 if (c->data_index >= data->count
-                    || data->refs[c->data_index].item != &stmt->src.data.items[i]
-                    || data->refs[c->data_index].line != c->line) {
+                    || data->items[c->data_index].item != &stmt->src.data.items[i]
+                    || data->items[c->data_index].line != c->line) {
                     bad(c, stmt->source_pos, "item $N of DATA is not number $N of the program",
                         i + 1, c->data_index + 1);
                 }
@@ -528,24 +528,24 @@ static size_t* zeroed_counts(size_t size)
 static void check_lines_and_data(checker* c)
 {
     const ast_prog* prog = c->prog;
-    c->counts = zeroed_counts(prog->lines.size);
+    c->counts = zeroed_counts(prog->lines.count);
     c->data_index = 0;
-    for (size_t i = 0; i < prog->lines.size; ++i) {
-        c->line = prog->lines.array[i];
+    for (size_t i = 0; i < prog->lines.count; ++i) {
+        c->line = prog->lines.items[i];
         if (c->line->analysis.owner != prog || c->line->analysis.index != i) {
             bad(c, 0, "the line does not know its place in the program");
         }
         check_list_analysis(c, &c->line->stmts);
     }
-    for (size_t i = 0; i < prog->lines.size; ++i) {
-        c->line = prog->lines.array[i];
+    for (size_t i = 0; i < prog->lines.count; ++i) {
+        c->line = prog->lines.items[i];
         if (c->line->analysis.references != c->counts[i]) {
             bad(c, 0, "the line is jumped to $N times, but says $N",
                 c->counts[i], c->line->analysis.references);
         }
     }
     if (c->data_index != prog->analysis.data.count) {
-        c->line = prog->analysis.data.refs[c->data_index].line;
+        c->line = prog->analysis.data.items[c->data_index].line;
         bad(c, 0, "the program has $N DATA items, not $N",
             c->data_index, prog->analysis.data.count);
     }
@@ -565,14 +565,14 @@ void ast_check_prog(const ast_prog* prog, bool analysis)
 {
     checker c = { prog, NULL, analysis, NULL, 0 };
     const ast_line_array* lines = &prog->lines;
-    for (size_t i = 0; i < lines->size; ++i) {
-        c.line = lines->array[i];
+    for (size_t i = 0; i < lines->count; ++i) {
+        c.line = lines->items[i];
         if (c.line->lineno == NO_LINE_NUMBER) {
             bad(&c, 0, "a line of the program has no line number");
         }
-        if (i > 0 && c.line->lineno <= lines->array[i - 1]->lineno) {
+        if (i > 0 && c.line->lineno <= lines->items[i - 1]->lineno) {
             bad(&c, 0, "line $L comes after line $L", c.line->lineno,
-                lines->array[i - 1]->lineno);
+                lines->items[i - 1]->lineno);
         }
         if (c.line->stmts.count == 0) {
             bad(&c, 0, "a line of the program has no statements");

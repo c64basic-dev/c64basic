@@ -46,12 +46,12 @@ static void test_bad_symbols(void)
 {
     ast.current = ast_new_prog(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
     parse_lines("10 A=A\n20 DEF FN F(X)=X\n", NULL);
-    resolve_lines();
-    collect_data();
+    resolve_lines(ast.current);
+    collect_data(ast.current);
 
     // Before resolve_variables()
     TEST(fails("error: Bad syntax tree: resolve_variables() has not been run\n"));
-    resolve_variables();
+    resolve_variables(ast.current);
     analysis_check_prog(ast.current);
 
     ast_symbol* symbol = ast.current->analysis.symbols.first;
@@ -61,7 +61,7 @@ static void test_bad_symbols(void)
                "defined 0, but says 3 and 0\n"));
     --symbol->uses;
 
-    ast_expr* second = ast.current->lines.array[0]->stmts.first->param.elements[1];
+    ast_expr* second = ast.current->lines.items[0]->stmts.first->param.items[1];
     second->analysis.symbol = NULL;
     TEST(fails("10 A=A\n     ^\nprog.bas:10: error: Bad syntax tree: A does not have its "
                "own symbol\n"));

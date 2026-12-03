@@ -66,14 +66,10 @@ static bool parse_matches(const char* line, const char* expected)
 
 
 // Parse 'line', which must fail, and compare what is written with 'expected'.
-// As in the IDE, the source line itself is not written, only the '^' under it
+// As in the editor, the source line itself is not written, only the '^' under
+// it. As the one who catches the error, it calls parser_recover()
 static bool parse_fails(const char* line, const char* expected)
 {
-    // The parser does not restore these when it stops with longjmp()
-    static mem_region* saved_region;
-    static ast_line* saved_line;
-    saved_region = ast.region;
-    saved_line = ast.line;
     cbuf_clear(&written);
     jmp_buf here;
     jmp_buf* outer = common.on_error;
@@ -89,8 +85,7 @@ static bool parse_fails(const char* line, const char* expected)
     }
     common.interactive = false;
     common.on_error = outer;
-    ast.region = saved_region;
-    ast.line = saved_line;
+    parser_recover();
     return report(line, expected, cbuf_getz(&written));
 }
 
@@ -121,7 +116,7 @@ static const ast_expr* parsed_expr(const char* source)
     kept_line = parse_line(cbuf_getz(&line), NULL);
     cbuf_free(&line);
     const ast_stmt* stmt = kept_line->stmts.first;
-    return stmt->param.elements[1]->arguments.elements[0];
+    return stmt->param.items[1]->arguments.items[0];
 }
 
 
@@ -248,9 +243,9 @@ static void test_input(void)
     ast_line* line = parse_line("INPUT \"N\";A$", NULL);
     const ast_stmt* stmt = line->stmts.first;
     TEST(stmt->param.count == 2);
-    TEST(stmt->param.elements[0]->tag == e_string);
-    TEST(stmt->param.elements[0]->source_pos == 6);
-    TEST(stmt->param.elements[1]->tag == e_varref);
+    TEST(stmt->param.items[0]->tag == e_string);
+    TEST(stmt->param.items[0]->source_pos == 6);
+    TEST(stmt->param.items[1]->tag == e_varref);
     ast_free_line(line);
 
     parse_error_check("INPUT", "     ^\nerror: Syntax error\n");
@@ -302,11 +297,11 @@ static void test_print(void)
     ast_line* line = parse_line("PRINT TAB (3);TAB(4)", NULL);
     const ast_expr_array* param = &line->stmts.first->param;
     TEST(param->count == 3);
-    TEST(param->elements[0]->tag == e_varref);
-    TEST(param->elements[0]->src.varref.type == v_float_array);
-    TEST(param->elements[1]->tag == e_semicolon && param->elements[1]->result == r_undefined);
-    TEST(param->elements[2]->tag == e_TAB && param->elements[2]->result == r_undefined);
-    TEST(param->elements[2]->source_pos == 14);
+    TEST(param->items[0]->tag == e_varref);
+    TEST(param->items[0]->src.varref.type == v_float_array);
+    TEST(param->items[1]->tag == e_semicolon && param->items[1]->result == r_undefined);
+    TEST(param->items[2]->tag == e_TAB && param->items[2]->result == r_undefined);
+    TEST(param->items[2]->source_pos == 14);
     ast_free_line(line);
 
     parse_error_check("PRINT )", "      ^\nerror: Syntax error\n");
@@ -834,14 +829,14 @@ static void test_types(void)
     const ast_stmt* stmt = line->stmts.first;
     TEST(stmt->param.count == elements(kinds));
     for (size_t i = 0; i < stmt->param.count && i < elements(kinds); ++i) {
-        const ast_expr* var = stmt->param.elements[i];
+        const ast_expr* var = stmt->param.items[i];
         TEST(var->tag == e_varref);
         TEST(var->src.varref.type == kinds[i].type);
         TEST(var->result == kinds[i].result);
         TEST(equals_rz(var->src.varref.normalized->text, kinds[i].normalized));
     }
-    TEST(equals_rz(stmt->param.elements[0]->src.varref.used_name->text, "abc"));
-    TEST(stmt->param.elements[4]->arguments.count == 2);
+    TEST(equals_rz(stmt->param.items[0]->src.varref.used_name->text, "abc"));
+    TEST(stmt->param.items[4]->arguments.count == 2);
     ast_free_line(line);
 }
 
@@ -877,16 +872,16 @@ static void test_positions(void)
     const ast_stmt* then_goto = if_stmt->src.body.first;
     const ast_stmt* body_goto = then_goto->next;
     TEST(print->line == line && print->source_pos == 3);
-    TEST(print->param.elements[0]->line == line);
-    TEST(print->param.elements[0]->source_pos == 9);
+    TEST(print->param.items[0]->line == line);
+    TEST(print->param.items[0]->source_pos == 9);
     TEST(if_stmt->line == line && if_stmt->source_pos == 12);
-    TEST(if_stmt->param.elements[0]->source_pos == 15);
+    TEST(if_stmt->param.items[0]->source_pos == 15);
     TEST(then_goto->line == line && then_goto->source_pos == 22);
-    TEST(then_goto->param.elements[0]->source_pos == 22);
+    TEST(then_goto->param.items[0]->source_pos == 22);
     TEST(body_goto->source_pos == 26);
-    TEST(body_goto->param.elements[0]->source_pos == 31);
+    TEST(body_goto->param.items[0]->source_pos == 31);
     ast_free_line(line);
-    TEST(ast.line == NULL);
+    TEST(ast.build.line == NULL);
 }
 
 
@@ -894,8 +889,8 @@ static void test_positions(void)
 static const char* dump_prog(char_buffer* out)
 {
     cbuf_clear(out);
-    for (size_t i = 0; i < ast.current->lines.size; ++i) {
-        ast_dump_line(out, ast.current->lines.array[i]);
+    for (size_t i = 0; i < ast.current->lines.count; ++i) {
+        ast_dump_line(out, ast.current->lines.items[i]);
         cbuf_putc(out, '\n');
     }
     return cbuf_getz(out);
@@ -906,10 +901,6 @@ static const char* dump_prog(char_buffer* out)
 // 'expect' is written
 static bool parse_lines_fails(const char* text, const char* expect)
 {
-    static mem_region* saved_region;
-    static ast_line* saved_line;
-    saved_region = ast.region;
-    saved_line = ast.line;
     ast.current = ast_new_prog(ustr_get_z("PROG"), ustr_get_z("prog.bas"));
     cbuf_clear(&written);
     jmp_buf here;
@@ -925,9 +916,7 @@ static bool parse_lines_fails(const char* text, const char* expect)
     }
     common.interactive = false;
     common.on_error = outer;
-    ast.region = saved_region;
-    ast.line = saved_line;
-    parser.parse.prog_text = false;
+    parser_recover();
     ast_free_prog(ast.current);
     ast.current = NULL;
     return report(text, expect, cbuf_getz(&written));
@@ -992,8 +981,8 @@ static bool prog_is(const char* name, bool analysis, const char* expect,
     TEST(parse_prog(&spec, range_z(TEST_DIR), NULL) == ast.current);
     TEST(ast.current != NULL);
     if (analysis) {
-        resolve_lines();
-        collect_data();
+        resolve_lines(ast.current);
+        collect_data(ast.current);
     }
     ast_check_prog(ast.current, analysis);
     char_buffer out;
@@ -1039,7 +1028,7 @@ static void test_parse_prog(void)
         "         ^\n"
         TEST_DIR "chain.bas:50: warning: Line 99 does not exist\n"));
     TEST(equals_zz(ast.current->name->text.str, "CHAIN"));
-    TEST(ast.current->lines.size == 6);
+    TEST(ast.current->lines.count == 6);
     ast_free_prog(ast.current);
     ast.current = NULL;
 
@@ -1080,7 +1069,8 @@ static void test_parse_prg(void)
 
 
 // An error in a program from parse_prog() names the file. Even in
-// interactive mode, the line is written, as it is not on the screen
+// interactive mode, the line is written, as it is not on the screen. The
+// program loaded so far is ast.current until parser_recover() frees it
 static void test_parse_prog_error(void)
 {
     static const char text[] = "20 END\n10 END\n";
@@ -1090,10 +1080,6 @@ static void test_parse_prog_error(void)
 
     static file_spec spec;
     TEST(fspec_parse(&spec, range_z("ORDER")) == fspec_ok);
-    static mem_region* saved_region;
-    static ast_line* saved_line;
-    saved_region = ast.region;
-    saved_line = ast.line;
     cbuf_clear(&written);
     jmp_buf here;
     jmp_buf* outer = common.on_error;
@@ -1105,21 +1091,16 @@ static void test_parse_prog_error(void)
     }
     common.interactive = false;
     common.on_error = outer;
-    ast.region = saved_region;
-    ast.line = saved_line;
-    parser.parse.prog_text = false;
+    TEST(parser.parse.prog == ast.current && ast.current != NULL);
+    TEST(equals_zz(ast.current->name->text.str, "ORDER"));
+    TEST(ast.current->lines.count == 1);
+    parser_recover();
+    TEST(ast.current == NULL && parser.parse.prog == NULL && !parser.parse.prog_text);
     TEST(report("ORDER",
         "10 END\n"
         "^\n"
         TEST_DIR "order.bas:10: error: Line 10 comes after line 20; line numbers must increase\n",
         cbuf_getz(&written)));
-
-    // The program parsed so far is in ast.current, where the handler frees it
-    TEST(ast.current != NULL);
-    TEST(equals_zz(ast.current->name->text.str, "ORDER"));
-    TEST(ast.current->lines.size == 1);
-    ast_free_prog(ast.current);
-    ast.current = NULL;
 
     io_remove(cbuf_getz(&path));
     cbuf_free(&path);

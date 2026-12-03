@@ -1,4 +1,11 @@
-#include <ast.h>
+#include <ast/debug.h>
+#include <ast/expr.h>
+#include <ast/init.h>
+#include <ast/line.h>
+#include <ast/prog.h>
+#include <ast/resolve.h>
+#include <ast/stmt.h>
+#include <ast/types.h>
 #include <common.h>
 #include <runtime.h>
 #include <testing.h>
@@ -20,24 +27,10 @@ static bool dumps_as(const ast_line* line, const char* expect)
 }
 
 
-// Creates a number node with an integer value
-static ast_expr* new_int(integer value)
-{
-    ast_expr* expr = ast_new_expr(e_number, r_number);
-    expr->known.number.value = (floating)value;
-    expr->known.number.int_val.good = true;
-    expr->known.number.int_val.got_value = true;
-    expr->known.number.int_val.value = value;
-    return expr;
-}
-
-
 // The compact form written by ast_dump_line()
 static void test_dump(void)
 {
-    mem_region* saved = ast.region;
-    ast_line* line = ast_new_line(NULL, "");
-    ast.region = line->region;
+    ast_line* line = build_line(NO_LINE_NUMBER, "");
     TEST(dumps_as(line, ""));
 
     line->lineno = 10;
@@ -47,10 +40,10 @@ static void test_dump(void)
     ast_expr* var = ast_new_expr(e_varref, r_number);
     var->src.varref.used_name = ustr_get_z("ABC");
     var->src.varref.type = v_integer_array;
-    ast_add_expr(&var->arguments, new_int(1));
+    ast_add_expr(&var->arguments, build_num(1, 0));
     ast_add_expr(&let->param, var);
     ast_expr* add = ast_new_expr(e_add, r_number);
-    ast_add_expr(&add->arguments, new_int(-2));
+    ast_add_expr(&add->arguments, build_num(-2, 0));
     ast_expr* half = ast_new_expr(e_number, r_number);
     half->known.number.value = 0.5;
     ast_add_expr(&add->arguments, half);
@@ -69,16 +62,15 @@ static void test_dump(void)
     TEST(dumps_as(line, "LET(ABC%(1), add(-2, .5)): LIST(#0, #max): END"));
 
     ast_stmt* outer = ast_new_stmt(s_IF);
-    ast_add_expr(&outer->param, new_int(1));
+    ast_add_expr(&outer->param, build_num(1, 0));
     ast_stmt* inner = ast_new_stmt(s_IF);
-    ast_add_expr(&inner->param, new_int(0));
+    ast_add_expr(&inner->param, build_num(0, 0));
     ast_add_stmt(&outer->src.body, inner);
     ast_add_stmt(&outer->src.body, ast_new_stmt(s_STOP));
     ast_add_stmt(&line->stmts, outer);
     TEST(dumps_as(line, "LET(ABC%(1), add(-2, .5)): LIST(#0, #max): END: IF(1) {IF(0) {}: STOP}"));
 
-
-    ast.region = saved;
+    ast_end_line();
     ast_free_line(line);
 }
 
@@ -86,17 +78,9 @@ static void test_dump(void)
 // A line with a GOTO to 'target', appended to ast.current
 static void append_goto(line_number lineno, line_number target)
 {
-    mem_region* saved_region = ast.region;
-    ast_line* saved_line = ast.line;
-    ast_line* line = ast_new_line(NULL, "");
-    line->lineno = lineno;
-    ast.region = line->region;
-    ast.line = line;
-    ast_stmt* stmt = ast_new_stmt(s_GOTO);
-    ast_add_expr(&stmt->param, ast_new_lineno(target));
-    ast_add_stmt(&line->stmts, stmt);
-    ast.region = saved_region;
-    ast.line = saved_line;
+    ast_line* line = build_line(lineno, "");
+    build_stmt(&line->stmts, s_GOTO, 0, build_lineno(target, 0), NULL, NULL);
+    ast_end_line();
     ast_prog_append(line);
 }
 
@@ -122,11 +106,11 @@ static void test_dump_prog(void)
     cbuf_init(&written, 0);
     msg_capture(&written);
     ast.current = first;
-    resolve_lines();
-    collect_data();
+    resolve_lines(ast.current);
+    collect_data(ast.current);
     ast.current = second;
-    resolve_lines();
-    collect_data();
+    resolve_lines(ast.current);
+    collect_data(ast.current);
     msg_release();
     cbuf_free(&written);
 
@@ -184,17 +168,14 @@ static void test_dump_prog(void)
 // The tree form written by ast_dump_line_tree()
 static void test_dump_tree(void)
 {
-    mem_region* saved = ast.region;
-    ast_line* line = ast_new_line(NULL, "");
-    line->lineno = 10;
-    ast.region = line->region;
+    ast_line* line = build_line(10, "");
 
     ast_stmt* let = ast_new_stmt(s_LET);
     ast_expr* var = ast_new_expr(e_varref, r_string);
     var->src.varref.used_name = ustr_get_z("ABC");
     var->src.varref.normalized = ustr_get_z("AB");
     var->src.varref.type = v_string_array;
-    ast_expr* index = new_int(1);
+    ast_expr* index = build_num(1, 0);
     index->known.number.got_value = true;
     index->known.number.int_val.min_value = 1;
     index->known.number.int_val.max_value = INT64_MAX;
@@ -217,6 +198,7 @@ static void test_dump_tree(void)
     ast_add_expr(&go->param, ast_new_lineno(20));
     ast_add_stmt(&outer->src.body, go);
     ast_add_stmt(&line->stmts, outer);
+    ast_end_line();
 
     char_buffer out;
     cbuf_init(&out, 0);
@@ -234,7 +216,6 @@ static void test_dump_tree(void)
         "            lineno: type=lineno 20\n"));
     cbuf_free(&out);
 
-    ast.region = saved;
     ast_free_line(line);
 }
 

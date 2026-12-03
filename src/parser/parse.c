@@ -1113,7 +1113,7 @@ static ast_stmt* parse_NEXT(void)
     if (parser.lex.tag != t_colon && parser.lex.tag != t_eol) {
         parse_varref_list(stmt);
         for (size_t i = 0; i < stmt->param.count; ++i) {
-            check_simple_float(stmt->param.elements[i], "The variable of NEXT");
+            check_simple_float(stmt->param.items[i], "The variable of NEXT");
         }
     }
     end_of_stmt();
@@ -1390,26 +1390,14 @@ static void parse_all_stmts(ast_stmt_list* list, bool after_then)
 }
 
 
-// Start a new line, allocated from 'region', or self-contained if NULL
-static void ast_start(const char* source, mem_region* region)
-{
-    ast_line* line = ast_new_line(region, source);
-    ast_free_line(parser.parse.line);
-    parser.parse.line = line;
-}
-
-
 // Parse line. The tree is allocated from 'region', or from the line's own
-// region if NULL; ast.region points there while the tree is built
+// region if NULL. If parsing stops with an error, parser_recover() frees the
+// line
 ast_line* parse_line(const char* source, mem_region* region)
 {
-    ast_start(source, region);
-    // TODO: ast.region and ast.line are not set back if parsing stops with
-    //       longjmp(). Must be fixed when interactive mode is actually used.
-    parser.parse.saved_region = ast.region;
-    parser.parse.saved_line = ast.line;
-    ast.region = parser.parse.line->region;
-    ast.line = parser.parse.line;
+    assert(!parser.parse.line);     // Parsing a line already, or not recovered
+    parser.parse.line = ast_new_line(region, source);
+    ast_begin_line(parser.parse.line);
     lex_start(parser.parse.line->source);
     next();
     parser.parse.line->lineno = parse_optional_lineno();
@@ -1424,10 +1412,9 @@ ast_line* parse_line(const char* source, mem_region* region)
     // Debug builds check every line the parser builds
     ast_check_line(parser.parse.line);
 #endif
+    ast_end_line();
     ast_line* line = parser.parse.line;
     parser.parse.line = NULL;
-    ast.region = parser.parse.saved_region;
-    ast.line = parser.parse.saved_line;
     return line;
 }
 
@@ -1435,8 +1422,7 @@ ast_line* parse_line(const char* source, mem_region* region)
 // Parse all lines of 'text' into ast.current
 void parse_lines(const char* text, mem_region* region)
 {
-    // TODO: Like ast.region, not set back if parsing stops with longjmp()
-    bool saved_prog_text = parser.parse.prog_text;
+    assert(!parser.parse.prog_text);
     parser.parse.prog_text = true;
     const char* pos = text;
     while (*pos) {
@@ -1456,18 +1442,19 @@ void parse_lines(const char* text, mem_region* region)
             ++pos;
         }
     }
-    parser.parse.prog_text = saved_prog_text;
+    parser.parse.prog_text = false;
 }
 
 
-// Load and parse a program, which becomes ast.current. It is put there
-// before any line is parsed, so a handler at common.on_error can free it
+// Load and parse a program, which becomes ast.current. If parsing stops with
+// an error, parser_recover() frees it
 ast_prog* parse_prog(const file_spec* spec, char_range dir, mem_region* region)
 {
     // The caller keeps or frees the program it had, as it would be lost here
     assert(ast.current == NULL);
+    assert(!parser.parse.prog);     // Loading a program already, or not recovered
 
-    // TODO: ast_complex.programs is not used yet, so a program that has
+    // TODO: ast_complex.progs is not used yet, so a program that has
     //       already been parsed is loaded and parsed again.
 
     // A global buffer is used, so it is not lost when an error goes on at
@@ -1480,8 +1467,10 @@ ast_prog* parse_prog(const file_spec* spec, char_range dir, mem_region* region)
     }
     ast_prog* prog = ast_new_prog(ustr_get_r(spec->name), ustr_get_z(path));
     ast.current = prog;
+    parser.parse.prog = prog;
     // Only one program is parsed at a time, so it is not set back afterwards
     parser.parse.file = prog->open_path->text.str;
     parse_lines(cbuf_getz(text), region);
+    parser.parse.prog = NULL;
     return prog;
 }

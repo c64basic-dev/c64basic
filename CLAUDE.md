@@ -190,7 +190,9 @@ The modules:
   the compiler, in `<ast/resolve.h>`: `resolve_lines()` and `collect_data()`.
   The types that analysis fills in, such as `ast_symbol` and the `known` and
   `analysis` parts of nodes, are in `<ast/types.h>`, so `ast` can dump and
-  free them without using the modules that fill them in.
+  free them without using the modules that fill them in. Analysis walks a program with `ast_visit_stmts()` and `ast_visit_expr()`,
+  which take a `user` pointer for the state of the walk, as `ostream` does;
+  what depends on the kind of statement is up to the caller.
 - `parser` uses `ast`, `common` and `runtime`; `ast` never uses `parser`.
   Besides its test driver, the module holds the programs `parseln`, which
   parses one line given on the command line, and `parseprg`, which loads and
@@ -320,6 +322,11 @@ The modules:
   removes them when it succeeds, so a failing test leaves its file for
   inspection. Test data such as small BASIC programs is embedded in the test
   as strings rather than kept in separate files.
+- Tests in `ast` build trees by hand with the `build_*()` functions in
+  `src/ast/build.test.c`, declared in `test_ast.h`. Nodes are only created
+  while a line is built, between `ast_begin_line()` and `ast_end_line()`;
+  `build_line()` starts a self-contained one. Tests in modules that can parse
+  write BASIC instead.
 
 ## Code style
 
@@ -404,7 +411,15 @@ Follow the existing code. In short:
   errors, nest handlers and avoid leaks is described in
   `include/common/message.h`: in short, save `common.on_error`, point it at a
   local `jmp_buf`, and put it back after the `if`/`else` around `setjmp()`;
-  whatever is allocated before an error must be reachable from the handler. `runtime`
+  whatever is allocated before an error must be reachable from the handler.
+  A module whose state an error can leave half set has a `<module>_recover()`
+  that brings it back to rest, such as `ast_recover()`, which stops building
+  a line, and `parser_recover()`, which frees the line being parsed and a
+  program being loaded, and calls `ast_recover()`. The one who catches the
+  error calls the recover functions of the modules it used, so it can be seen
+  what happens; there is no registry. Functions that would start on such
+  state with `assert()` that it is at rest, which catches a missing recover.
+  `runtime`
   cannot use `common` and reports its own run-time errors. Tests that check
   messages capture them with `msg_capture()` and `msg_release()` rather than
   setting `common.msg.out` themselves. An error that ends the program while

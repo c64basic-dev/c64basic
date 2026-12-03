@@ -28,10 +28,10 @@ static void test_resolve_variables(void)
         "20 A(1)=FN F(A)+LEN(B$(1,2))\n"
         "30 DEF FN F(X)=X*2:PRINT AB$,ABX%\n"
         "40 PRINT A(1,2);FN G(1)\n", NULL);
-    resolve_lines();
-    collect_data();
+    resolve_lines(ast.current);
+    collect_data(ast.current);
     cbuf_clear(&written);
-    resolve_variables();
+    resolve_variables(ast.current);
     analysis_check_prog(ast.current);
     TEST(equals_zz(cbuf_getz(&written),
         "40 PRINT A(1,2);FN G(1)\n"
@@ -48,14 +48,14 @@ static void test_resolve_variables(void)
         "AB% used 2, AB$ used 2, FN F used 2 defined 1, X used 2, FN G used 1 defined 0\n"));
 
     // The variables of line 20, and a second run gives the same
-    resolve_variables();
-    const ast_stmt* let = ast.current->lines.array[1]->stmts.first;
-    const ast_expr* element = let->param.elements[0];
-    const ast_expr* fn = let->param.elements[1]->arguments.elements[0];
+    resolve_variables(ast.current);
+    const ast_stmt* let = ast.current->lines.items[1]->stmts.first;
+    const ast_expr* element = let->param.items[0];
+    const ast_expr* fn = let->param.items[1]->arguments.items[0];
     TEST(element->analysis.symbol == ast.current->analysis.symbols.first);
     TEST(equals_rz(fn->analysis.symbol->key->text, "FN F"));
     TEST(fn->analysis.symbol->index == 5);
-    TEST(fn->arguments.elements[0]->analysis.symbol->index == 2);
+    TEST(fn->arguments.items[0]->analysis.symbol->index == 2);
     analysis_check_prog(ast.current);
 
     ast_free_prog(ast.current);

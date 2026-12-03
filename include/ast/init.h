@@ -11,12 +11,18 @@
 #include <runtime.h>
 
 
+// Where new nodes go: the line being built and its region, see
+// ast_begin_line(). Both are NULL when no line is being built
+typedef struct {
+    mem_region*  region;
+    ast_line*    line;
+} ast_builder;
+
+
 // Global data ...
 typedef struct {
-    mem_region*  region;    // New nodes are allocated here ...
-    ast_line*    line;      // ... and belong to this line
-    ast_prog* current;
-    ast_prog* primary;
+    ast_builder  build;
+    ast_prog*    current;   // The program that the editor works on
     char_buffer  key;       // Built by ast_varref_key()
     struct {
         size_t   cap;           // Allocated size of 'counts'
@@ -31,6 +37,11 @@ extern ast_globals ast;
 
 // Initialize module
 void init_ast(void);
+
+
+// Bring the module back to rest after an error went on with longjmp() to
+// common.on_error: no line is being built any more
+void ast_recover(void);
 
 
 #endif // AST_INIT_H

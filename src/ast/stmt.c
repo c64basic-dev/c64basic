@@ -2,20 +2,22 @@
 #include <ast/stmt.h>
 #include <ast/types.h>
 #include <runtime.h>
+#include <assert.h>
 #include <string.h>
 
 
-// Allocates a statement with the given tag
+// Create a statement in the line being built
 ast_stmt* ast_new_stmt(stmt_tag tag)
 {
-    ast_stmt* stmt = region_object(ast.region, ast_stmt);
+    assert(ast.build.line);
+    ast_stmt* stmt = region_object(ast.build.region, ast_stmt);
     stmt->tag = tag;
-    stmt->line = ast.line;
+    stmt->line = ast.build.line;
     return stmt;
 }
 
 
-// Append statement to list
+// Append 'stmt', if not NULL, to 'list'
 void ast_add_stmt(ast_stmt_list* list, ast_stmt* stmt)
 {
     if (stmt) {
@@ -30,12 +32,13 @@ void ast_add_stmt(ast_stmt_list* list, ast_stmt* stmt)
 }
 
 
-// Appends an item, all zero, to 'list' and returns it
+// Append an item, all zero, to 'list', which grows in the line being built
 ast_data_item* ast_add_data_item(ast_data_list* list)
 {
     if (list->count == list->cap) {
         size_t cap = list->cap == 0 ? 32 : list->cap * 2;
-        ast_data_item* items = region_array(ast.region, ast_data_item, cap);
+        assert(ast.build.line);
+        ast_data_item* items = region_array(ast.build.region, ast_data_item, cap);
         if (list->count > 0) {
             memcpy(items, list->items, list->count * sizeof(ast_data_item));
         }

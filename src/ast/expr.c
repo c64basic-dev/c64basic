@@ -3,17 +3,20 @@
 #include <ast/types.h>
 #include <common.h>
 #include <runtime.h>
+#include <assert.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
 
+// Create an expression in the line being built
 ast_expr* ast_new_expr(expr_tag tag, result_type result)
 {
-    ast_expr* expr  = region_object(ast.region, ast_expr);
+    assert(ast.build.line);
+    ast_expr* expr = region_object(ast.build.region, ast_expr);
     expr->tag = tag;
     expr->result = result;
-    expr->line = ast.line;
+    expr->line = ast.build.line;
     if (result == r_string) {
         expr->known.string.max_units = SIZE_MAX;
         expr->known.string.max_codes = SIZE_MAX;
@@ -22,31 +25,34 @@ ast_expr* ast_new_expr(expr_tag tag, result_type result)
 }
 
 
+// Create a line number
 ast_expr* ast_new_lineno(line_number lineno)
 {
-    ast_expr* expr  = ast_new_expr(e_lineno, r_lineno);
+    ast_expr* expr = ast_new_expr(e_lineno, r_lineno);
     expr->src.lineno = lineno;
     return expr;
 }
 
 
-void ast_add_expr(ast_expr_array* array, ast_expr* expr) 
+// Append 'expr' to 'array', which grows in the line being built
+void ast_add_expr(ast_expr_array* array, ast_expr* expr)
 {
     size_t count = array->count;
     size_t cap = array->cap;
     if (count == cap) {
+        assert(ast.build.line);
         if (cap == 0) {
             cap = 4;
-            array->elements = region_array(ast.region, ast_expr*, cap);
+            array->items = region_array(ast.build.region, ast_expr*, cap);
         } else {
             cap *= 2;
-            ast_expr** new_elements = region_array(ast.region, ast_expr*, cap);
-            memcpy(new_elements, array->elements, count * sizeof(ast_expr*));
-            array->elements = new_elements;
+            ast_expr** new_elements = region_array(ast.build.region, ast_expr*, cap);
+            memcpy(new_elements, array->items, count * sizeof(ast_expr*));
+            array->items = new_elements;
         }
         array->cap = cap;
     }
-    array->elements[array->count++] = expr;
+    array->items[array->count++] = expr;
 }
 
 
