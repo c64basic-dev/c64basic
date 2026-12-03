@@ -362,7 +362,10 @@ The modules:
   has keep its spelling, as `-save-temps` (also `--save-temps`) and `-run`
   (as in tcc). A long option may have its argument after `=`.
 - Compiled programs cannot use `common`, so the run-time support in
-  `src/compiler/support/` reads its few options itself, in the same style.
+  `src/compiler/support/` reads its few options itself, in the same style,
+  and so do the programs in `standalone`. Those are meant to be useful
+  outside the project too, so their `--help` explains enough for someone who
+  has never seen the project, with an example.
 
 
 ## Testing

@@ -1,7 +1,11 @@
 // bin2c - embed binary files in C source as constant byte arrays
 //
-// Usage: bin2c [-c <cfile>] [-h <hfile>] [-e <macro>] [-d <macro>] [--]
-//              <symbol>[[<size>]]=<file>...
+// Usage: bin2c [-C <cfile>] [-H <hfile>] [-e <macro>] [-d <macro>] [--]
+//              <input>...
+//        bin2c --help
+//
+// An <input> is <symbol>=<file>, or <symbol>[<size>]=<file> with brackets, for
+// a file that must have exactly that size.
 //
 // Every input becomes an array <symbol>_data, a macro <symbol>_size and a
 // bin2c_image <symbol>. Declarations go to the header, definitions to the C
@@ -211,19 +215,38 @@ static void parse_input(input* in, const char* arg)
 }
 
 
-// Print usage and exit
+// Write the help and exit
 static void help(void)
 {
-    puts(
-        "Usage: bin2c [-c <cfile>] [-h <hfile>] [-e <macro>] [-d <macro>] input-file...\n"
+    fputs(
+        "Usage: bin2c [OPTION...] [--] INPUT...\n"
+        "Embed binary files in C source as constant byte arrays.\n"
         "\n"
-        "-c <cfile>    C source file to create\n"
-        "-h <hfile>    C header file to create\n"
-        "-e <macro>    Macro to write instead of 'extern' in declarations\n"
-        "-d <macro>    Macro to write in front of definitions\n"
-        "input-file    <identifier>=<file>  or  <identifier>[<size>]=<file>\n"
-        "<size>        Fail if size of file is not <size>\n"
-    );
+        "An INPUT is SYMBOL=FILE, or SYMBOL[SIZE]=FILE with the brackets, for a FILE\n"
+        "that must have exactly that size, in bytes or with K or M, as in\n"
+        "'basic_rom[8K]=basic.rom'. A FILE can be up to 4M.\n"
+        "\n"
+        "Every FILE becomes an array SYMBOL_data of unsigned char, a macro SYMBOL_size\n"
+        "with its size, and a bin2c_image SYMBOL with both. Declarations go to the\n"
+        "header and definitions to the C file, which does not include the header;\n"
+        "either goes to standard output when its option is left out. Nothing is\n"
+        "written until every FILE has been read, and on an error the files created\n"
+        "are removed again.\n"
+        "\n"
+        "Options:\n"
+        "  -C CFILE                    C file to create, with the definitions\n"
+        "  -H HFILE                    Header to create, with the declarations\n"
+        "  -e MACRO                    Macro to write instead of 'extern' in declarations\n"
+        "  -d MACRO                    Macro to write in front of definitions\n"
+        "  --help                      Write this help and stop\n"
+        "\n"
+        "-e and -d are for linkage other than the usual, as when the generated code\n"
+        "is to be static in a program compiled as one file. Unless defined already,\n"
+        "the outputs define them as 'extern' and as nothing.\n"
+        "\n"
+        "Example:\n"
+        "  bin2c -C roms.c -H roms.h 'basic_rom[8K]=basic.rom'\n",
+        stdout);
     exit(EXIT_SUCCESS);
 }
 
@@ -231,16 +254,15 @@ static void help(void)
 // Parse options and inputs
 static void parse_command_line(int argc, char* argv[])
 {
-    if (argc < 2) {
-        help();
-    }
-
     int i = 1;
     for (; i < argc && argv[i][0] == '-'; ++i) {
         const char* opt = argv[i];
         if (equals(opt, "--")) {
             ++i;
             break;
+        }
+        if (equals(opt, "--help")) {
+            help();
         }
         if (equals(opt, "-e") || equals(opt, "-d")) {
             const char** macro = equals(opt, "-e") ? &extern_macro : &define_macro;
@@ -257,12 +279,12 @@ static void parse_command_line(int argc, char* argv[])
             continue;
         }
         output* out = NULL;
-        if (equals(opt, "-c")) {
+        if (equals(opt, "-C")) {
             out = &c_output;
-        } else if (equals(opt, "-h")) {
+        } else if (equals(opt, "-H")) {
             out = &h_output;
         } else {
-            fail(0, "Bad option: %s", opt);
+            fail(0, "Bad option: %s (see bin2c --help)", opt);
         }
         if (out->path) {
             fail(0, "Option used more than once: %s", opt);
@@ -273,10 +295,10 @@ static void parse_command_line(int argc, char* argv[])
         out->path = argv[i];
     }
     if (c_output.path && h_output.path && equals(c_output.path, h_output.path)) {
-        fail(0, "Same file for -c and -h: %s", c_output.path);
+        fail(0, "Same file for -C and -H: %s", c_output.path);
     }
     if (i == argc) {
-        fail(0, "No input files");
+        fail(0, "No input files (see bin2c --help)");
     }
 
     inputs = (input*)reallocate(NULL, (size_t)(argc - i) * sizeof(input));

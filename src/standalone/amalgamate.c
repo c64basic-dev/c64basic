@@ -2,6 +2,7 @@
 //
 // Usage: amalgamate [-o <file>] [-I <dir>]... [-D <name>[=<value>]]...
 //                   [-l] [-m] [--] <file>...
+//        amalgamate --help
 //
 // The input files are copied to the output in command line order. An
 // #include that names a file found relative to the including file (for
@@ -794,21 +795,39 @@ static void copy_file(const char* path, bool top_level)
 }
 
 
-// Print usage and exit
+// Write the help and exit
 static void help(void)
 {
-    puts(
-        "Usage: amalgamate [options] file...\n"
+    fputs(
+        "Usage: amalgamate [OPTION...] [--] FILE...\n"
+        "Join C sources and the headers they include into one file.\n"
         "\n"
-        "Join C sources and the headers they include into one file\n"
+        "The files are copied in the order given. An #include of a file found\n"
+        "relative to the including file (for \"...\") or in a directory given by -I is\n"
+        "replaced by that file the first time, and by a comment after that, as if\n"
+        "every header had #pragma once. Other #include lines, such as of standard\n"
+        "headers, are kept where they are. C is not parsed, only enough to find\n"
+        "comments, string literals and preprocessor directives.\n"
         "\n"
-        "-o <file>              File to create, instead of standard output\n"
-        "-I <dir>               Directory to search for included files\n"
-        "-D <name>[=<value>]    Write #define <name> <value> at the top\n"
-        "-l                     Write #line directives\n"
-        "-m                     Fail if a macro defined in an input file is\n"
-        "                       used after it"
-    );
+        "Options:\n"
+        "  -o FILE                     File to create, instead of standard output\n"
+        "  -I DIR                      Directory to search for included files\n"
+        "  -D NAME[=VALUE]             Write #define NAME VALUE at the top\n"
+        "  -l                          Write #line directives, so messages from the\n"
+        "                              compiler refer to the original files\n"
+        "  -m                          Fail if a macro defined in one of the FILEs is\n"
+        "                              used after it, unless it is #undef'ed\n"
+        "  --help                      Write this help and stop\n"
+        "\n"
+        "Errors: an #include of one of the files inside a conditional block (other\n"
+        "than an include guard), as it could not be left out the second time; and a\n"
+        "feature test macro, such as _POSIX_C_SOURCE, defined after a standard\n"
+        "header, as it only works before the first one. On an error, the output file\n"
+        "is removed again.\n"
+        "\n"
+        "Example:\n"
+        "  amalgamate -o all.c -I include -l -m src/*.c\n",
+        stdout);
     exit(EXIT_SUCCESS);
 }
 
@@ -826,9 +845,6 @@ static const char* option_argument(int argc, char* argv[], int* i)
 // Parse options; returns the index of the first input file
 static int parse_command_line(int argc, char* argv[])
 {
-    if (argc < 2) {
-        help();
-    }
     include_dirs = (const char**)reallocate(NULL, (size_t)argc * sizeof(const char*));
     definitions = (definition*)reallocate(NULL, (size_t)argc * sizeof(definition));
 
@@ -838,6 +854,8 @@ static int parse_command_line(int argc, char* argv[])
         if (equals(opt, "--")) {
             ++i;
             break;
+        } else if (equals(opt, "--help")) {
+            help();
         } else if (equals(opt, "-o")) {
             if (output_path) {
                 fail(0, "Option used more than once: %s", opt);
@@ -859,11 +877,11 @@ static int parse_command_line(int argc, char* argv[])
         } else if (equals(opt, "-m")) {
             check_macros = true;
         } else {
-            fail(0, "Bad option: %s", opt);
+            fail(0, "Bad option: %s (see amalgamate --help)", opt);
         }
     }
     if (i == argc) {
-        fail(0, "No input files");
+        fail(0, "No input files (see amalgamate --help)");
     }
     return i;
 }
