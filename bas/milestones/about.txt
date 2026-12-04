@@ -28,3 +28,40 @@ Expected output, also in 01-primes.out, which 'make milestones' compares
 with (note the trailing space before the newline):
 
  3  5  7  11  13  17  19  23  29  31  37  41  43  47 
+
+
+02-factors.bas
+--------------
+
+Purpose: GOSUB in two levels mixed with FOR
+Set:     2026-12-03
+Reached: 2026-12-04
+
+Prints each number from 2 to 12 followed by its prime factors: the main loop
+calls a subroutine (line 100) that splits the number into factors, and it
+calls a second subroutine (line 200) from inside its own FOR loop to find the
+smallest divisor. Needs GOSUB, RETURN and END on top of milestone 01.
+
+Both subroutines leave by RETURN from inside a FOR loop, so RETURN must
+discard the FOR frames above its GOSUB frame; the P loop never ends through
+NEXT at all. The NEXT in lines 50 and 160 deliberately has no variable: it
+takes the top FOR frame, so a frame left behind by a RETURN would be picked
+up instead of the right one and give wrong output, where NEXT M or NEXT P
+would search past it and hide the error. Line 220 keeps NEXT D to have the
+form with a variable too. At most five frames are on the stack at once
+(M, GOSUB, P, GOSUB, D).
+
+Expected output, also in 02-factors.out, which 'make milestones' compares
+with (note the trailing space at the end of each line):
+
+ 2  2
+ 3  3
+ 4  2  2
+ 5  5
+ 6  2  3
+ 7  7
+ 8  2  2  2
+ 9  3  3
+ 10  2  5
+ 11  11
+ 12  2  2  3

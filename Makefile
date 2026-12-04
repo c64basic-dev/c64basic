@@ -302,7 +302,7 @@ CFLAGS.runtime  := -I$(RUNTIME.GEN)
 
 $(RUNTIME.GEN.C): $(addprefix $(RUNTIME.ROM)/,basic.rom kernal.rom chargen.rom) $(BIN2C)
 	$(MKDIR)
-	$(BIN2C) -c $@ -h $(RUNTIME.GEN.H) -e RT_EXTERN -d RT_STATIC \
+	$(BIN2C) -C $@ -H $(RUNTIME.GEN.H) -e RT_EXTERN -d RT_STATIC \
 		'basic_rom[8K]=$(RUNTIME.ROM)/basic.rom' \
 		'kernal_rom[8K]=$(RUNTIME.ROM)/kernal.rom' \
 		'chargen_rom[4K]=$(RUNTIME.ROM)/chargen.rom'
@@ -368,7 +368,7 @@ $(COMPILER.PRELUDE): $(RUNTIME.ONE.C) $(COMPILER.SUPPORT) $(call public.h,runtim
 
 $(COMPILER.PRELUDE.C): $(COMPILER.PRELUDE) $(BIN2C)
 	$(MKDIR)
-	$(BIN2C) -c $@ -h $(COMPILER.PRELUDE.H) 'prelude=$(COMPILER.PRELUDE)'
+	$(BIN2C) -C $@ -H $(COMPILER.PRELUDE.H) 'prelude=$(COMPILER.PRELUDE)'
 
 # bin2c writes the header together with the source
 $(COMPILER.PRELUDE.H): $(COMPILER.PRELUDE.C) ;
