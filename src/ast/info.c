@@ -19,7 +19,7 @@ static const ast_stmt_info stmt_info[] = {
     { s_DATA,       "DATA",     "" },       // The items are in src.data
     { s_DIM,        "DIM",      "VV*" },
     { s_END,        "END",      "" },
-    { s_FOR,        "FOR",      "FNN|N" },
+    { s_FOR,        "FOR",      "CNN|N" },
     { s_GET,        "GET",      "VV*" },
     { s_GET_hash,   "GET#",     "NVV*" },
     { s_GOSUB,      "GOSUB",    "L" },
@@ -31,7 +31,7 @@ static const ast_stmt_info stmt_info[] = {
     { s_LIST,       "LIST",     "LL" },
     { s_LOAD,       "LOAD",     "|SNN" },
     { s_NEW,        "NEW",      "" },
-    { s_NEXT,       "NEXT",     "F*" },
+    { s_NEXT,       "NEXT",     "C*" },
     { s_ON_GOSUB,   "ON_GOSUB", "NLL*" },
     { s_ON_GOTO,    "ON_GOTO",  "NLL*" },
     { s_OPEN,       "OPEN",     "N|NNS" },

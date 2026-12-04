@@ -88,7 +88,8 @@ static void put_array_call(generator* g, const ast_expr* expr, const char* funct
 {
     const ast_symbol* symbol = expr->analysis.symbol;
     varref_type type = expr->src.varref.type;
-    if ((type != v_float_array && type != v_string_array) || !symbol) {
+    if ((type != v_float_array && type != v_integer_array && type != v_string_array)
+        || !symbol) {
         unsupported_expr(g, expr);
     }
     if (expr->arguments.count != symbol->dimensions) {
@@ -99,7 +100,8 @@ static void put_array_call(generator* g, const ast_expr* expr, const char* funct
         end_error();
     }
     oprint(&g->out, "$Z(&$Z$R, (const floating[]){", function,
-           type == v_string_array ? "b_as_" : "b_a_", symbol->normalized->text);
+           type == v_string_array ? "b_as_" : type == v_integer_array ? "b_ai_" : "b_a_",
+           symbol->normalized->text);
     for (size_t i = 0; i < expr->arguments.count; ++i) {
         if (i > 0) {
             oputz(&g->out, ", ");
@@ -117,21 +119,39 @@ static void put_element(generator* g, const ast_expr* expr)
 }
 
 
-// The variable of 'expr', an e_varref: a simple variable or an element of an
-// array
-static void put_variable(generator* g, const ast_expr* expr)
+// The name of the simple numeric variable of 'expr', an e_varref: b_f_ for
+// floating point, b_i_ for an integer
+static void put_var_name(generator* g, const ast_expr* expr)
 {
     const ast_symbol* symbol = expr->analysis.symbol;
-    if (expr->arguments.count > 0) {
+    varref_type type = expr->src.varref.type;
+    if ((type != v_float && type != v_integer) || !symbol) {
+        unsupported_expr(g, expr);
+    }
+    oprint(&g->out, "$Z$R", type == v_integer ? "b_i_" : "b_f_", symbol->normalized->text);
+}
+
+
+// The value of the numeric variable of 'expr', an e_varref: a simple
+// variable or an element of an array. An integer is used as a floating point
+// number, as on the C64
+static void put_variable(generator* g, const ast_expr* expr)
+{
+    varref_type type = expr->src.varref.type;
+    if (type == v_integer_array) {
+        oputz(&g->out, "(floating)(*");
+        put_array_call(g, expr, "rt_ielem");
+        oputc(&g->out, ')');
+    } else if (expr->arguments.count > 0) {
         oputz(&g->out, "(*");
         put_element(g, expr);
         oputc(&g->out, ')');
-        return;
+    } else if (type == v_integer) {
+        oputz(&g->out, "(floating)");
+        put_var_name(g, expr);
+    } else {
+        put_var_name(g, expr);
     }
-    if (expr->src.varref.type != v_float || !symbol) {
-        unsupported_expr(g, expr);
-    }
-    oprint(&g->out, "b_f_$R", symbol->normalized->text);
 }
 
 
@@ -717,6 +737,8 @@ static size_t point_of(generator* g, const ast_edge* edge)
 static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
 {
     bool string = target->result == r_string;
+    varref_type type = target->src.varref.type;
+    bool integer = type == v_integer || type == v_integer_array;
     bool block;
     if (target->arguments.count > 0) {
         block = true;
@@ -725,8 +747,9 @@ static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
         for (size_t i = 0; i < target->arguments.count; ++i) {
             hoist(g, target->arguments.items[i]);
         }
-        oprint(&g->out, "        $Z* b_element = ", string ? "bstring" : "floating");
-        put_array_call(g, target, string ? "rt_selem" : "rt_elem");
+        oprint(&g->out, "        $Z* b_element = ",
+               string ? "bstring" : integer ? "integer" : "floating");
+        put_array_call(g, target, string ? "rt_selem" : integer ? "rt_ielem" : "rt_elem");
         oputz(&g->out, ";\n");
         hoist(g, value);
         oputz(&g->out, string ? "        bstr_set(b_element, " : "        *b_element = ");
@@ -738,7 +761,7 @@ static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
             put_sexpr(g, target);
             oputz(&g->out, ", ");
         } else {
-            put_variable(g, target);
+            put_var_name(g, target);
             oputz(&g->out, " = ");
         }
     }
@@ -750,6 +773,11 @@ static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
         oputz(&g->out, "bstr_retain(");
         put_sexpr(g, value);
         oputz(&g->out, "))");
+    } else if (integer) {
+        // Rounded down, as on the C64, but to 64 bits
+        oputz(&g->out, "rt_integer(");
+        put_expr(g, value);
+        oprint(&g->out, ", $L)", value->line->lineno);
     } else {
         put_expr(g, value);
     }
@@ -791,11 +819,15 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             // As on the C64, the variable first, then TO and STEP, which
             // may use it. Their temporaries are in the block of the limit
             const ast_expr* start = stmt->param.items[1];
+            bool integer = stmt->param.items[0]->src.varref.type == v_integer;
             bool temps = open_temps(g, &start, 1);
             oputz(&g->out, g->ind);
-            put_variable(g, stmt->param.items[0]);
-            oputz(&g->out, " = ");
+            put_var_name(g, stmt->param.items[0]);
+            oputz(&g->out, integer ? " = rt_integer(" : " = ");
             put_expr(g, start);
+            if (integer) {
+                oprint(&g->out, ", $L)", stmt->line->lineno);
+            }
             oputz(&g->out, ";\n");
             close_temps(g, temps);
             oputz(&g->out, "    {\n");
@@ -814,8 +846,8 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             }
             oputz(&g->out, ";\n");
             release_temps(g);
-            oputz(&g->out, "        rt_for(&");
-            put_variable(g, stmt->param.items[0]);
+            oputz(&g->out, integer ? "        rt_for_int(&" : "        rt_for(&");
+            put_var_name(g, stmt->param.items[0]);
             oprint(&g->out, ", b_limit, b_step, $N);\n    }\n", point_of(g, &block->edges[0]));
             g->ind = "    ";
             break;
@@ -828,7 +860,7 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             }
             for (size_t i = 0; i < stmt->param.count; ++i) {
                 oputz(&g->out, "    b_point = rt_next(&");
-                put_variable(g, stmt->param.items[i]);
+                put_var_name(g, stmt->param.items[i]);
                 oprint(&g->out, ", $L);\n    if (b_point >= 0) goto b_dispatch;\n",
                        stmt->line->lineno);
             }
@@ -1086,25 +1118,33 @@ static void put_variables(generator* g)
          symbol = symbol->next) {
         const ast_expr* use = symbol->first_use;
         const char* name = symbol->normalized->text.str;
-        if (symbol->type == v_float_array || symbol->type == v_string_array) {
-            // The name for messages as the program wrote it, with '$'
+        if (symbol->type == v_float_array || symbol->type == v_integer_array
+            || symbol->type == v_string_array) {
+            // The name for messages as the program wrote it, with '$' or '%'
             bool strings = symbol->type == v_string_array;
-            oprint(&g->out, "static rt_array $Z$Z = { \"", strings ? "b_as_" : "b_a_", name);
+            bool integers = symbol->type == v_integer_array;
+            oprint(&g->out, "static rt_array $Z$Z = { \"",
+                   strings ? "b_as_" : integers ? "b_ai_" : "b_a_", name);
             char_range used = use->src.varref.used_name->text;
             oputr(&g->out, used);
-            oprint(&g->out, "$Z\", $N, $Z, NULL, 0, NULL };\n", strings ? "$" : "",
-                   symbol->dimensions, strings ? "true" : "false");
+            oprint(&g->out, "$Z\", $N, $Z, NULL, 0, NULL };\n",
+                   strings ? "$" : integers ? "%" : "", symbol->dimensions,
+                   strings ? "rt_strings" : integers ? "rt_integers" : "rt_floats");
             continue;
         }
         if (symbol->type == v_string) {
             oprint(&g->out, "static bstring b_s_$Z;\n", name);
             continue;
         }
+        if (symbol->type == v_integer) {
+            oprint(&g->out, "static integer b_i_$Z;\n", name);
+            continue;
+        }
         if (symbol->type != v_float) {
+            // Only functions of DEF FN are left
             begin_error(g, use->line, use->source_pos);
-            msg_print("$R$Z is not supported by the compiler yet: only floating point and "
-                      "string variables and arrays are", use->src.varref.used_name->text,
-                      ast_type_suffix(symbol->type));
+            msg_print("FN $R is not supported by the compiler yet",
+                      use->src.varref.used_name->text);
             end_error();
         }
         oprint(&g->out, "static floating b_f_$R;\n", symbol->normalized->text);
@@ -1122,6 +1162,8 @@ static void put_clr(generator* g)
         const char* name = symbol->normalized->text.str;
         switch (symbol->type) {
             case v_float_array:  oprint(&g->out, "    rt_clr_array(&b_a_$Z);\n", name); break;
+            case v_integer_array:oprint(&g->out, "    rt_clr_array(&b_ai_$Z);\n", name); break;
+            case v_integer:      oprint(&g->out, "    b_i_$Z = 0;\n", name); break;
             case v_string_array: oprint(&g->out, "    rt_clr_array(&b_as_$Z);\n", name); break;
             case v_string:       oprint(&g->out, "    bstr_set(&b_s_$Z, NULL);\n", name); break;
             default:             oprint(&g->out, "    b_f_$Z = 0.0;\n", name); break;

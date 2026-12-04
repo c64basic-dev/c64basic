@@ -28,7 +28,8 @@ typedef enum {
 typedef struct {
     rt_frame_kind   kind;
     int             point;
-    floating*       var;    // FOR: the variable
+    void*           var;    // FOR: the variable, a floating or an integer
+    bool            integer;// FOR: the variable is an integer
     floating        limit;  // FOR: TO
     floating        step;   // FOR: STEP
 } rt_frame;
@@ -122,6 +123,26 @@ NORETURN static void rt_fail(line_number line, const char* format, ...)
 }
 
 
+// 'num' as an integer for 'what' in 'line'. As on the C64 it is rounded
+// down, as by INT, but the integer has 64 bits, not 16, so only a number
+// outside of that is an error
+static integer rt_whole(floating num, line_number line, const char* what)
+{
+    floating whole = floor(num);
+    if (!(whole >= -9223372036854775808.0 && whole < 9223372036854775808.0)) {
+        rt_fail(line, "Illegal quantity: $F is too large for $Z", num, what);
+    }
+    return (integer)whole;
+}
+
+
+// A number assigned to an integer variable in 'line', see rt_whole()
+RT_STATIC integer rt_integer(floating num, line_number line)
+{
+    return rt_whole(num, line, "an integer variable");
+}
+
+
 // Push a frame on the stack and return it
 // TODO: the stack grows without limit, as for GOSUB in a loop without
 //       RETURN; in debug mode it is to be checked
@@ -135,6 +156,7 @@ static rt_frame* rt_push(rt_frame_kind kind, int point)
     frame->kind = kind;
     frame->point = point;
     frame->var = NULL;
+    frame->integer = false;
     frame->limit = 0;
     frame->step = 0;
     return frame;
@@ -144,7 +166,7 @@ static rt_frame* rt_push(rt_frame_kind kind, int point)
 // FOR, after the variable has been given its first value. As on the C64, a
 // FOR of the same variable after the innermost GOSUB is removed first,
 // together with everything after it
-RT_STATIC void rt_for(floating* var, floating limit, floating step, int point)
+static void rt_for_any(void* var, bool integer, floating limit, floating step, int point)
 {
     for (size_t i = rt.count; i > 0 && rt.frames[i - 1].kind == rt_frame_for; --i) {
         if (rt.frames[i - 1].var == var) {
@@ -154,8 +176,23 @@ RT_STATIC void rt_for(floating* var, floating limit, floating step, int point)
     }
     rt_frame* frame = rt_push(rt_frame_for, point);
     frame->var = var;
+    frame->integer = integer;
     frame->limit = limit;
     frame->step = step;
+}
+
+
+RT_STATIC void rt_for(floating* var, floating limit, floating step, int point)
+{
+    rt_for_any(var, false, limit, step, point);
+}
+
+
+// FOR of an integer variable, which the C64 does not allow; NEXT stores the
+// variable plus the step as LET does, rounded down
+RT_STATIC void rt_for_int(integer* var, floating limit, floating step, int point)
+{
+    rt_for_any(var, true, limit, step, point);
 }
 
 
@@ -163,7 +200,7 @@ RT_STATIC void rt_for(floating* var, floating limit, floating step, int point)
 // left. Returns where the loop goes on, or -1 when it is done, which is
 // when the variable has passed the limit in the direction of the step, as
 // on the C64: with STEP 0, when it equals the limit
-RT_STATIC int rt_next(floating* var, line_number line)
+RT_STATIC int rt_next(const void* var, line_number line)
 {
     size_t i = rt.count;
     while (i > 0 && rt.frames[i - 1].kind == rt_frame_for) {
@@ -177,11 +214,18 @@ RT_STATIC int rt_next(floating* var, line_number line)
     }
     rt.count = i;
     rt_frame* frame = &rt.frames[i - 1];
-    floating value = *frame->var + frame->step;
+    floating old = frame->integer ? (floating)*(integer*)frame->var : *(floating*)frame->var;
+    floating value = old + frame->step;
     if (isinf(value)) {
-        rt_fail(line, "Overflow: NEXT adds the step $F to $F", frame->step, *frame->var);
+        rt_fail(line, "Overflow: NEXT adds the step $F to $F", frame->step, old);
     }
-    *frame->var = value;
+    if (frame->integer) {
+        integer whole = rt_integer(value, line);
+        *(integer*)frame->var = whole;
+        value = (floating)whole;
+    } else {
+        *(floating*)frame->var = value;
+    }
     int compared = (value > frame->limit) - (value < frame->limit);
     int sign = (frame->step > 0) - (frame->step < 0);
     if (compared == sign) {
@@ -233,16 +277,23 @@ RT_STATIC void rt_cont(void)
 }
 
 
-// An array of floating point numbers or of strings. Its number of
+// An array of floating point numbers, integers or strings. Its number of
 // dimensions is fixed by the program, the size of each only when it is
 // dimensioned, by DIM or by its first use; until then 'data' is NULL
+typedef enum {
+    rt_floats,
+    rt_integers,
+    rt_strings,
+} rt_array_kind;
+
+
 typedef struct {
-    const char* name;       // As the program wrote it, for messages
-    size_t      rank;       // Number of dimensions
-    bool        strings;    // Elements are bstrings, not floating
-    size_t*     sizes;      // Number of elements in each: the bound + 1
-    size_t      count;      // Number of elements in all
-    void*       data;       // Row by row, the last index varying fastest
+    const char*     name;   // As the program wrote it, for messages
+    size_t          rank;   // Number of dimensions
+    rt_array_kind   kind;   // What the elements are
+    size_t*         sizes;  // Number of elements in each: the bound + 1
+    size_t          count;  // Number of elements in all
+    void*           data;   // Row by row, the last index varying fastest
 } rt_array;
 
 
@@ -253,7 +304,9 @@ typedef struct {
 static void rt_dimension(rt_array* array, const floating* bounds, line_number line)
 {
     size_t* sizes = xmalloc_array(size_t, array->rank);
-    size_t element = array->strings ? sizeof(bstring) : sizeof(floating);
+    size_t element = array->kind == rt_strings  ? sizeof(bstring)
+                   : array->kind == rt_integers ? sizeof(integer)
+                   : sizeof(floating);
     size_t count = 1;
     for (size_t k = 0; k < array->rank; ++k) {
         if (bounds[k] < 0) {
@@ -330,6 +383,14 @@ RT_STATIC floating* rt_elem(rt_array* array, const floating* index, line_number 
 }
 
 
+// The element of an array of integers, see rt_elem()
+RT_STATIC integer* rt_ielem(rt_array* array, const floating* index, line_number line)
+{
+    size_t offset = rt_offset(array, index, line);
+    return (integer*)array->data + offset;
+}
+
+
 // The element of an array of strings, see rt_elem()
 RT_STATIC bstring* rt_selem(rt_array* array, const floating* index, line_number line)
 {
@@ -341,7 +402,7 @@ RT_STATIC bstring* rt_selem(rt_array* array, const floating* index, line_number 
 // CLR: the array is gone, and is dimensioned again by DIM or its next use
 RT_STATIC void rt_clr_array(rt_array* array)
 {
-    if (array->strings && array->data) {
+    if (array->kind == rt_strings && array->data) {
         for (size_t i = 0; i < array->count; ++i) {
             bstr_release(((bstring*)array->data)[i]);
         }
@@ -439,11 +500,7 @@ RT_STATIC void rt_stop(line_number line)
 // number outside of that is an error
 static int64_t rt_logical_int(floating num, line_number line)
 {
-    floating whole = floor(num);
-    if (!(whole >= -9223372036854775808.0 && whole < 9223372036854775808.0)) {
-        rt_fail(line, "Illegal quantity: $F is too large for AND, OR and NOT", num);
-    }
-    return (int64_t)whole;
+    return rt_whole(num, line, "AND, OR and NOT");
 }
 
 

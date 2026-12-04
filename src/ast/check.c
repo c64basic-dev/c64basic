@@ -87,6 +87,8 @@ static bool is_kind(char letter, const ast_expr* expr, const ast_expr* before)
         case 'L': return expr->tag == e_lineno;
         case 'V': return expr->tag == e_varref;
         case 'F': return expr->tag == e_varref && expr->src.varref.type == v_float;
+        case 'C': return expr->tag == e_varref && (expr->src.varref.type == v_float
+                                                   || expr->src.varref.type == v_integer);
         case 'P': return has_value || expr->tag == e_semicolon || expr->tag == e_comma
                       || expr->tag == e_TAB || expr->tag == e_SPC;
         case 'D': return expr->tag == e_FN && expr->arguments.count == 1
@@ -108,6 +110,7 @@ static const char* kind_name(char letter)
         case 'L': return "a line number";
         case 'V': return "a variable";
         case 'F': return "a simple floating point variable";
+        case 'C': return "a simple numeric variable";
         case 'P': return "an item of PRINT";
         case 'D': return "FN with a simple floating point variable as parameter";
         default : return "(bad description)";

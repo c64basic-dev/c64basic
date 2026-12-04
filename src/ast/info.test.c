@@ -36,7 +36,7 @@ static bool valid_description(const char* description)
             }
             optional = true;
             letter_before = false;
-        } else if (strchr("NS?=QLVFPD", ch)) {
+        } else if (strchr("NS?=QLVFCPD", ch)) {
             if (ch == '=' && first) {
                 return false;
             }

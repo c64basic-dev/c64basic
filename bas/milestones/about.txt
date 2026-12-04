@@ -422,3 +422,34 @@ X.
 
 AB
 Error in line 30: Illegal quantity: the start of MID$ is 0, but must be at least 1
+
+
+14-integers.bas and 14-integer-error.bas
+----------------------------------------
+
+Purpose: Integer variables and arrays
+Set:     2026-12-04
+Reached: 2026-12-04
+
+A% and arrays such as D%() hold integers. As on the C64, a value assigned
+to them is rounded down, as by INT (line 10 gives -2, 2 and -1, as on the
+C64), and they are used as floating point numbers in expressions. Unlike
+the C64, they have 64 bits, not 16, and FOR and NEXT allow them (lines
+50-70): NEXT stores the variable plus the step rounded down, as LET does, so
+STEP 1.5 works as STEP 1, which the compiler warns of, and STEP 0.5 would
+never move. Neither changes anything for a program that works on the C64.
+
+Expected output, also in 14-integers.out (note the trailing spaces):
+
+-2         2        -1
+ 7  14  0 -1
+ 1  2  3  4
+ 10  7  4  1
+ 1  2  3
+ 1E+18
+ 0  0
+
+14-integer-error.bas: a value too large for 64 bits is an error:
+
+ 1
+Error in line 30: Illegal quantity: 1E+19 is too large for an integer variable

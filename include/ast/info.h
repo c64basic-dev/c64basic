@@ -20,7 +20,9 @@
 //   Q  a string literal (e_string), as the prompt of INPUT
 //   L  a line number (e_lineno)
 //   V  a variable or an array element (e_varref)
-//   F  a simple floating point variable (e_varref), as in FOR and NEXT
+//   F  a simple floating point variable (e_varref), as the parameter of FN
+//   C  a simple numeric variable (e_varref), floating point or integer, as
+//      in FOR and NEXT
 //   P  an item of the list of PRINT: an expression, e_semicolon, e_comma,
 //      e_TAB or e_SPC
 //   D  the head of DEF FN: e_FN with an F as its argument

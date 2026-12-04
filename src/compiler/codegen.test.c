@@ -545,8 +545,8 @@ static void test_arrays(void)
         "\n"
         "// The program prog.bas\n"
         "\n"
-        "static rt_array b_a_A = { \"A\", 1, false, NULL, 0, NULL };\n"
-        "static rt_array b_a_B = { \"B\", 2, false, NULL, 0, NULL };\n"
+        "static rt_array b_a_A = { \"A\", 1, rt_floats, NULL, 0, NULL };\n"
+        "static rt_array b_a_B = { \"B\", 2, rt_floats, NULL, 0, NULL };\n"
         "static floating b_f_C;\n"
         "static floating b_f_I;\n"
         "\n"
@@ -649,6 +649,63 @@ static void test_strings(void)
 }
 
 
+// Integer variables and arrays hold 64 bits and are used as floating point
+// numbers; a value assigned to them is rounded down by rt_integer(), also
+// by FOR and NEXT, which allow them, unlike the C64
+static void test_integers(void)
+{
+    TEST(generates(
+        "10 A%=B%+1:C%(2)=A%\n"
+        "20 FOR I%=1 TO A%:NEXT I%\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static integer b_i_A;\n"
+        "static integer b_i_B;\n"
+        "static rt_array b_ai_C = { \"C%\", 1, rt_integers, NULL, 0, NULL };\n"
+        "static integer b_i_I;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    int b_point;\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 A%=B%+1:C%(2)=A%\n"
+        "    b_i_A = rt_integer(rt_add((floating)b_i_B, 1.0, 10), 10);\n"
+        "    {\n"
+        "        integer* b_element = rt_ielem(&b_ai_C, (const floating[]){2.0}, 10);\n"
+        "        *b_element = rt_integer((floating)b_i_A, 10);\n"
+        "    }\n"
+        "    // 20 FOR I%=1 TO A%:NEXT I%\n"
+        "    b_i_I = rt_integer(1.0, 20);\n"
+        "    {\n"
+        "        floating b_limit = (floating)b_i_A;\n"
+        "        floating b_step = 1.0;\n"
+        "        rt_for_int(&b_i_I, b_limit, b_step, 1);\n"
+        "    }\n"
+        "    // on to the next block\n"
+        "\n"
+        "b_B1:\n"
+        "    // 20 FOR I%=1 TO A%:NEXT I%\n"
+        "    b_point = rt_next(&b_i_I, 20);\n"
+        "    if (b_point >= 0) goto b_dispatch;\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_dispatch:\n"
+        "    switch (b_point) {\n"
+        "        case 1: goto b_B1;\n"
+        "    }\n"
+        "    rt_error(NO_LINE_NUMBER, \"Bad point in the dispatch\");\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
@@ -656,11 +713,10 @@ static void test_errors(void)
                "10 INPUT A\n"
                "   ^\n"
                "prog.bas:10: error: INPUT is not supported by the compiler yet\n"));
-    TEST(fails("10 PRINT 1:A%=1\n",
-               "10 PRINT 1:A%=1\n"
-               "           ^\n"
-               "prog.bas:10: error: A% is not supported by the compiler yet: only floating "
-               "point and string variables and arrays are\n"));
+    TEST(fails("10 PRINT 1:DEF FN A(X)=X\n",
+               "10 PRINT 1:DEF FN A(X)=X\n"
+               "                  ^\n"
+               "prog.bas:10: error: FN A is not supported by the compiler yet\n"));
     // e_test is never supported, so this stays true whatever is added
     parser.parse.test_syntax = true;
     TEST(fails("10 PRINT 1+!\n",
@@ -701,6 +757,7 @@ void test_codegen(void)
     test_print_spacing();
     test_arrays();
     test_strings();
+    test_integers();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {

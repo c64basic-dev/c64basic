@@ -335,18 +335,23 @@ static void test_for_next(void)
     parse_check("NEXT J,I", "NEXT(J, I)");
     parse_check("FOR I=1 TO 2:NEXT", "FOR(I, 1, 2): NEXT");
 
-    parse_error_check("FOR I%=1 TO 2",
-        "    ^\nerror: The variable of FOR must be a simple floating point variable\n");
+    // An integer is allowed too, unlike on the C64; a STEP that is not
+    // whole gives a warning then
+    parse_check("FOR I%=1 TO 2:NEXT I%", "FOR(I%, 1, 2): NEXT(I%)");
+    parse_check("FOR I=1 TO 2 STEP .5", "FOR(I, 1, 2, .5)");
+    parse_warning_check("FOR I%=1 TO 2 STEP -.5", "FOR(I%, 1, 2, unary_minus(.5))",
+        "FOR I%=1 TO 2 STEP -.5\n                   ^\nwarning: STEP is not a whole number, "
+        "but the variable is an integer, so it is rounded down after each step\n");
     parse_error_check("FOR I$=1 TO 2",
-        "    ^\nerror: The variable of FOR must be a simple floating point variable\n");
+        "    ^\nerror: The variable of FOR must be a simple numeric variable\n");
     parse_error_check("FOR I(1)=1 TO 2",
-        "    ^\nerror: The variable of FOR must be a simple floating point variable\n");
+        "    ^\nerror: The variable of FOR must be a simple numeric variable\n");
     parse_error_check("FOR I=1", "       ^\nerror: TO expected\n");
     parse_error_check("FOR I=\"X\" TO 2", "      ^\nerror: Type mismatch: number expected\n");
     parse_error_check("FOR I=1 TO 2 STEP \"X\"",
         "                  ^\nerror: Type mismatch: number expected\n");
     parse_error_check("NEXT I$",
-        "     ^\nerror: The variable of NEXT must be a simple floating point variable\n");
+        "     ^\nerror: The variable of NEXT must be a simple numeric variable\n");
     parse_error_check("NEXT I,", "       ^\nerror: Syntax error\n");
 }
 

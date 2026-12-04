@@ -800,6 +800,44 @@ static void check_simple_float(const ast_expr* expr, const char* what)
 }
 
 
+// Stops with an error unless 'expr' is a simple numeric variable, floating
+// point or integer, as needed in FOR and NEXT. The C64 allows only floating
+// point, a limit of its ROM that no program that works on it depends on
+static void check_simple_counter(const ast_expr* expr, const char* what)
+{
+    if (expr->tag != e_varref
+        || (expr->src.varref.type != v_float && expr->src.varref.type != v_integer)) {
+        parse_error_at(expr->source_pos, "$Z must be a simple numeric variable", what);
+    }
+}
+
+
+// The value of 'expr' if it is a number written in the program, possibly
+// with a sign; false if it is not
+static bool literal_number(const ast_expr* expr, floating* value)
+{
+    floating sign = 1;
+    while (expr->tag == e_unary_minus || expr->tag == e_unary_plus) {
+        sign = expr->tag == e_unary_minus ? -sign : sign;
+        expr = expr->arguments.items[0];
+    }
+    if (expr->tag != e_number || !expr->known.number.got_value) {
+        return false;
+    }
+    *value = sign * expr->known.number.value;
+    return true;
+}
+
+
+// Whether 'value' is a whole number; one of 2^52 or more always is. Without
+// floor(), so the parser needs no math library
+static bool is_whole(floating value)
+{
+    floating size = value < 0 ? -value : value;
+    return size >= 4503599627370496.0 || (floating)(int64_t)value == value;
+}
+
+
 // DEF FN name(parameter) = number. The parameters are the e_FN node, with the
 // parameter as its argument as in a call, and the body
 static ast_stmt* parse_DEF(void)
@@ -921,7 +959,7 @@ static ast_stmt* parse_FOR(void)
     ast_stmt* stmt = ast_new_stmt(s_FOR);
     next();
     ast_expr* variable = parse_varref();
-    check_simple_float(variable, "The variable of FOR");
+    check_simple_counter(variable, "The variable of FOR");
     ast_add_expr(&stmt->param, variable);
     if (parser.lex.tag != t_eq) {
         parse_error_syntax();
@@ -942,6 +980,14 @@ static ast_stmt* parse_FOR(void)
         ast_expr* step = parse_expr();
         check_type(step, r_number);
         ast_add_expr(&stmt->param, step);
+        // NEXT stores the variable plus the step as LET does, rounded down,
+        // so with STEP 0.5 an integer never moves, and STEP 1.5 is STEP 1
+        floating value;
+        if (variable->src.varref.type == v_integer && literal_number(step, &value)
+            && !is_whole(value)) {
+            parse_warning_at(step->source_pos, "STEP is not a whole number, but the variable "
+                             "is an integer, so it is rounded down after each step");
+        }
     }
     end_of_stmt();
     return stmt;
@@ -1126,7 +1172,7 @@ static ast_stmt* parse_NEXT(void)
     if (parser.lex.tag != t_colon && parser.lex.tag != t_eol) {
         parse_varref_list(stmt);
         for (size_t i = 0; i < stmt->param.count; ++i) {
-            check_simple_float(stmt->param.items[i], "The variable of NEXT");
+            check_simple_counter(stmt->param.items[i], "The variable of NEXT");
         }
     }
     end_of_stmt();

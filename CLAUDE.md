@@ -295,7 +295,12 @@ The modules:
   number into `b_true` or `b_value` first, so the temporaries are released
   before the jump. Each item of PRINT is a statement of its own. Programs
   without strings get no such blocks. AND and OR of truths cast both sides
-  to int, which tells clang that `&` and `|` are meant. The
+  to int, which tells clang that `&` and `|` are meant. Integer variables
+  are `integer` (`b_i_NAME`, 64 bits) and integer arrays `rt_array` of
+  them (`b_ai_NAME`); a value assigned to them is rounded down by
+  `rt_integer()`, as on the C64, and they are read as floating point
+  numbers. FOR and NEXT allow them (`rt_for_int()`), unlike the C64; the
+  parser warns of a STEP written with a fraction for one. The
   compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
   point variable, `b_B<n>` for the label of block n as in `flow`), the
   support code uses `rt_`, and nothing in the runtime or the support code may
