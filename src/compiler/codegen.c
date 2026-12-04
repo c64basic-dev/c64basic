@@ -99,14 +99,23 @@ static void put_number(generator* g, floating num)
 }
 
 
-// The C operator of a binary operator, NULL if it has none
+// The function of the run-time support for an arithmetic operator
+static const char* arithmetic_function(expr_tag tag)
+{
+    switch (tag) {
+        case e_mul: return "rt_mul";
+        case e_div: return "rt_div";
+        case e_add: return "rt_add";
+        case e_sub: return "rt_sub";
+        default:    return NULL;
+    }
+}
+
+
+// The C operator of a comparison, NULL if it has none
 static const char* binary_operator(expr_tag tag)
 {
     switch (tag) {
-        case e_mul: return "*";
-        case e_div: return "/";
-        case e_add: return "+";
-        case e_sub: return "-";
         case e_eq:  return "==";
         case e_ne:  return "!=";
         case e_lt:  return "<";
@@ -127,34 +136,69 @@ static bool is_comparison(expr_tag tag)
 
 
 // The C function of a built-in function with one numeric argument, NULL if
-// it has none
+// it has none. Those that may stop with an error also take the line
 static const char* math_function(expr_tag tag)
 {
-    // TODO: run-time checks of the arguments, as of SQR and LOG
     switch (tag) {
         case e_ABS: return "fabs";
         case e_ATN: return "atan";
         case e_COS: return "cos";
-        case e_EXP: return "exp";
+        case e_EXP: return "rt_exp";
         case e_INT: return "floor";
-        case e_LOG: return "log";
+        case e_LOG: return "rt_log";
+        case e_RND: return "rnd_basic";
         case e_SGN: return "rt_sgn";
         case e_SIN: return "sin";
-        case e_SQR: return "sqrt";
+        case e_SQR: return "rt_sqr";
         case e_TAN: return "tan";
         default:    return NULL;
     }
 }
 
 
-// 'expr' compared as C does it, without -1 or 0: "a < b" for a comparison, and
-// "x != 0" for anything else, as the condition of IF
+// Whether the function of 'tag' may stop with an error, and so takes the line
+static bool takes_line(expr_tag tag)
+{
+    return tag == e_EXP || tag == e_LOG || tag == e_SQR;
+}
+
+
+// Whether 'expr' can only be -1 or 0: a comparison, or AND, OR or NOT of
+// such. Then AND, OR and NOT work as in logic, and can be done as C does
+static bool is_truth(const ast_expr* expr)
+{
+    switch (expr->tag) {
+        case e_AND:
+        case e_OR:
+            return is_truth(expr->arguments.items[0]) && is_truth(expr->arguments.items[1]);
+        case e_NOT:
+            return is_truth(expr->arguments.items[0]);
+        default:
+            return is_comparison(expr->tag);
+    }
+}
+
+
+// 'expr' as a condition in C, without -1 or 0: "a < b" for a comparison,
+// '&', '|' and '!' for AND, OR and NOT of truths, and "x != 0" for anything
+// else, as the condition of IF. Not "&&" and "||", as they would leave out
+// the right side, which may have an effect, as RND does
 static void put_condition(generator* g, const ast_expr* expr)
 {
     if (is_comparison(expr->tag)) {
         put_expr(g, expr->arguments.items[0]);
         oprint(&g->out, " $Z ", binary_operator(expr->tag));
         put_expr(g, expr->arguments.items[1]);
+    } else if ((expr->tag == e_AND || expr->tag == e_OR) && is_truth(expr)) {
+        oputc(&g->out, '(');
+        put_condition(g, expr->arguments.items[0]);
+        oprint(&g->out, ") $Z (", expr->tag == e_AND ? "&" : "|");
+        put_condition(g, expr->arguments.items[1]);
+        oputc(&g->out, ')');
+    } else if (expr->tag == e_NOT && is_truth(expr)) {
+        oputz(&g->out, "!(");
+        put_condition(g, expr->arguments.items[0]);
+        oputc(&g->out, ')');
     } else {
         put_expr(g, expr);
         oputz(&g->out, " != 0");
@@ -188,21 +232,22 @@ static void put_expr(generator* g, const ast_expr* expr)
             oputc(&g->out, ')');
             break;
         case e_power:
-            oputz(&g->out, "pow(");
+            oputz(&g->out, "rt_power(");
             put_expr(g, expr->arguments.items[0]);
             oputz(&g->out, ", ");
             put_expr(g, expr->arguments.items[1]);
-            oputc(&g->out, ')');
+            oprint(&g->out, ", $L)", expr->line->lineno);
             break;
         case e_mul:
         case e_div:
         case e_add:
         case e_sub:
-            oputc(&g->out, '(');
+            // Checked for overflow and division by zero
+            oprint(&g->out, "$Z(", arithmetic_function(expr->tag));
             put_expr(g, expr->arguments.items[0]);
-            oprint(&g->out, " $Z ", binary_operator(expr->tag));
+            oputz(&g->out, ", ");
             put_expr(g, expr->arguments.items[1]);
-            oputc(&g->out, ')');
+            oprint(&g->out, ", $L)", expr->line->lineno);
             break;
         case e_eq:
         case e_ne:
@@ -214,12 +259,52 @@ static void put_expr(generator* g, const ast_expr* expr)
             put_condition(g, expr);
             oputz(&g->out, " ? -1.0 : 0.0)");
             break;
+        case e_AND:
+        case e_OR:
+            if (is_truth(expr)) {
+                // In parentheses, as C compilers warn of '&' and '|' before '?'
+                oputz(&g->out, "((");
+                put_condition(g, expr);
+                oputz(&g->out, ") ? -1.0 : 0.0)");
+                break;
+            }
+            oprint(&g->out, "$Z(", expr->tag == e_AND ? "rt_and" : "rt_or");
+            put_expr(g, expr->arguments.items[0]);
+            oputz(&g->out, ", ");
+            put_expr(g, expr->arguments.items[1]);
+            oprint(&g->out, ", $L)", expr->line->lineno);
+            break;
+        case e_FRE:
+        case e_POS:
+            // The argument is of any type; a string literal does nothing
+            oprint(&g->out, "$Z(", expr->tag == e_FRE ? "rt_fre" : "rt_pos");
+            if (expr->arguments.items[0]->tag == e_string) {
+                oputz(&g->out, "0.0");
+            } else {
+                put_expr(g, expr->arguments.items[0]);
+            }
+            oputc(&g->out, ')');
+            break;
+        case e_NOT:
+            if (is_truth(expr)) {
+                oputz(&g->out, "(");
+                put_condition(g, expr);
+                oputz(&g->out, " ? -1.0 : 0.0)");
+                break;
+            }
+            oputz(&g->out, "rt_not(");
+            put_expr(g, expr->arguments.items[0]);
+            oprint(&g->out, ", $L)", expr->line->lineno);
+            break;
         default:
             if (!function) {
                 unsupported_expr(g, expr);
             }
             oprint(&g->out, "$Z(", function);
             put_expr(g, expr->arguments.items[0]);
+            if (takes_line(expr->tag)) {
+                oprint(&g->out, ", $L", expr->line->lineno);
+            }
             oputc(&g->out, ')');
             break;
     }
@@ -252,7 +337,8 @@ static void put_string_literal(generator* g, char_range str)
 }
 
 
-// PRINT. Numbers, string literals and ';' so far
+// PRINT. Numbers, string literals, ';', ',', TAB( and SPC( so far. As on the
+// C64, a newline ends it unless the last item is ';', ',', TAB( or SPC(
 static void put_PRINT(generator* g, const ast_stmt* stmt)
 {
     bool newline = true;
@@ -261,6 +347,14 @@ static void put_PRINT(generator* g, const ast_stmt* stmt)
         newline = true;
         if (item->tag == e_semicolon) {
             newline = false;
+        } else if (item->tag == e_comma) {
+            newline = false;
+            oputz(&g->out, "    print_comma(&std_output);\n");
+        } else if (item->tag == e_TAB || item->tag == e_SPC) {
+            newline = false;
+            oprint(&g->out, "    $Z(", item->tag == e_TAB ? "rt_tab" : "rt_spc");
+            put_expr(g, item->arguments.items[0]);
+            oprint(&g->out, ", $L);\n", item->line->lineno);
         } else if (item->tag == e_string) {
             oputz(&g->out, "    oputz(&std_output, ");
             put_string_literal(g, item->known.string.value);

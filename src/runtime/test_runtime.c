@@ -43,6 +43,7 @@ int main(int argc, char* argv[])
     testing_add("bstring", test_bstring);
     testing_add("pool", test_pool);
     testing_add("region", test_region);
+    testing_add("rnd", test_rnd);
     testing_add("stats", test_stats);
     testing_add("unicode", test_unicode);
     testing_add("utf8", test_utf8);

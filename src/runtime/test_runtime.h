@@ -19,6 +19,7 @@ void test_ostream(void);
 void test_pool(void);
 void test_print(void);
 void test_region(void);
+void test_rnd(void);
 void test_stats(void);
 void test_unicode(void);
 void test_utf8(void);

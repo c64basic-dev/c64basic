@@ -21,6 +21,7 @@
 #include "runtime/pool.h"
 #include "runtime/print.h"
 #include "runtime/region.h"
+#include "runtime/rnd.h"
 #include "runtime/stats.h"
 #include "runtime/types.h"
 #include "runtime/unicode.h"

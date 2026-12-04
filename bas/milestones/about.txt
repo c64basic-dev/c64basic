@@ -125,8 +125,11 @@ line number), that 0 and a number past the last line number go on after ON
 after ON ... GOSUB whichever line it called. The program ends with STOP,
 which writes where it stopped, as the C64 writes BREAK IN 100.
 
-A number below 0 or above 255 stops the program with an error, as on the
-C64; -0.5 is taken as below 0, which is worth checking in an emulator.
+A negative number stops the program with an error, as on the C64; -0.5 is
+taken as below 0, which is worth checking in an emulator. The C64 also
+stops at a number above 255, as it reads the number into a byte, but that
+is a detail no program that works on the C64 depends on, so here any
+number past the last line number goes on after ON, as line 95 shows.
 
 Expected output, also in 04-on.out (note the trailing space at the end of
 each line but the last):
@@ -195,3 +198,154 @@ output, if CLR does not do its job.
 CONT in a program goes on with CONT itself, as on the C64, so it never
 ends; the compiler warns of it. It cannot be a milestone, as it does not
 end.
+
+
+07-logic.bas and 07-logic-error.bas
+-----------------------------------
+
+Purpose: AND, OR and NOT
+Set:     2026-12-04
+Reached: 2026-12-04
+
+AND, OR and NOT work bit by bit on integers. As on the C64, a number is
+rounded down first, as by INT; lines 10-30 give -2, 2 and 1 on the C64 too.
+Unlike the C64, the integers have 64 bits, not 16, so line 120 works where
+the C64 says ?ILLEGAL QUANTITY; a program that runs on the C64 gives the
+same results. Lines 40-80 show bits and truths (-1 and 0), mixed in line 80,
+where NOT binds less tightly than < but more tightly than OR, as on the C64.
+Lines 90-110 use AND, OR and NOT in IF.
+
+Expected output, also in 07-logic.out (note the trailing space at the end of
+each line):
+
+-2
+ 2
+ 1
+ 8  14 -1 -6
+-1 -1 -1  0
+ 7  4
+ 90
+ 100
+ 65537  65536 -32769
+
+07-logic-error.bas: a number too large for 64 bits is an error:
+
+ 1
+Error in line 20: Illegal quantity: 1E+19 is too large for AND, OR and NOT
+
+
+08-math.bas and the 08-*-error.bas programs
+-------------------------------------------
+
+Purpose: The mathematical functions and ^
+Set:     2026-12-04
+Reached: 2026-12-04
+
+ABS, SGN, INT, SQR, EXP, LOG, SIN, COS, TAN, ATN and ^. The values are
+printed as on the C64, though they are computed in more precision.
+
+Expected output, also in 08-math.out (note the trailing space at the end of
+each line):
+
+ 2.5  3 -1  0  1 -3  2
+ 1.41421356  0  2.71828183  1  2.30258509  0
+ .841470985  .540302306  1.55740772  .785398163
+ 1024 -8  1  2  .01
+
+As on the C64, some arguments stop the program with an error, one program
+for each, each printing 1 first:
+
+08-sqr-error.bas: Illegal quantity: SQR of -1, but the number must not be negative
+08-log-error.bas: Illegal quantity: LOG of 0, but the number must be greater than 0
+08-exp-error.bas: Overflow: EXP of 1000 is too large
+08-power-error.bas: Illegal quantity: -8 ^ .333333333, a negative number to a
+power that is not whole
+
+0 ^ a negative number is a division by zero, and ^ too large an overflow.
+An overflow comes much later than on the C64, as the floating point numbers
+are larger.
+
+
+09-division-error.bas and 09-overflow-error.bas
+-----------------------------------------------
+
+Purpose: Division by zero and overflow in arithmetic
+Set:     2026-12-04
+Reached: 2026-12-04
+
+As on the C64, division by zero stops the program, also 0/0, and so does a
+result of +, -, * or / too large for a floating point number, though the
+limit is much higher than on the C64. So does NEXT when adding the step
+overflows, and a number in the program too large to be read is an error
+before the program runs. Infinity and NaN never reach the program.
+
+09-division-error.bas:
+
+ 1
+Error in line 30: Division by zero: 1 / 0
+
+09-overflow-error.bas:
+
+ 1E+200
+Error in line 30: Overflow: 1E+200 * 1E+200 is too large
+
+
+10-rnd.bas
+----------
+
+Purpose: RND
+Set:     2026-12-04
+Reached: 2026-12-04
+
+RND behaves as on the C64, but the numbers come from a modern generator,
+xoshiro256**, so they are not those of the C64. Every run starts at the same
+place, as the C64 does after power on, so line 10 prints the same numbers
+every time; RND(-x) starts again at a seed made from x, so the same x gives
+the same numbers (line 40); a positive argument gives the next number, at
+least 0 and less than 1 (lines 60-110); and RND(0) starts again at a seed
+from the clock, which is new every time (line 120).
+
+Expected output, also in 10-rnd.out (note the trailing space at the end of
+each line):
+
+ 497  950  69
+-1 -1 -1 -1
+ 0 -1
+-1
+
+Line 10 depends on the generator and the seed it starts with, and changes
+if either does.
+
+
+11-print.bas and 11-tab-error.bas
+---------------------------------
+
+Purpose: The comma, TAB( and SPC( of PRINT, POS and FRE
+Set:     2026-12-04
+Reached: 2026-12-04
+
+The comma goes on to the next column that is a multiple of 10, TAB(n) to
+column n unless already there or past it, and SPC(n) writes n spaces. As on
+the C64, PRINT ending with any of them, as with ';', does not end the line
+(lines 10-50). The C64 moves the cursor right for them, which leaves what is
+already on the screen; to a stream, spaces are the same, as with PRINT# on
+the C64. POS is the column, not limited to 80 as the logical lines of the
+C64 screen are. FRE cannot know the free memory on a modern system, so it
+gives a fixed amount, 2^29, large but with no more than 9 digits. As for
+ON, the number of TAB( and SPC( may be above 255, unlike on the C64, as
+line 90 shows; only a negative number is an error.
+
+Expected output, also in 11-print.out (note the trailing space at the end of
+each line but the first):
+
+A    B  C
+ 1         2        X          3
+1234567890123Y 14
+AB    5              20
+ 536870912  536870913
+ (256 spaces) 256
+
+11-tab-error.bas:
+
+ 1
+Error in line 20: Illegal quantity: the number of TAB is -1, but must not be negative

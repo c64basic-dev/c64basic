@@ -670,6 +670,8 @@ static void test_numbers(void)
     parse_check("A=5.", "LET(A, 5)");
     parse_check("A=1E", "LET(A, 1)");
     parse_check("A=1E+", "LET(A, 1)");
+    parse_check("A=1E-400", "LET(A, 0)");
+    parse_error_check("A=1E400", "  ^\nerror: Overflow: the number is too large\n");
 
     const ast_expr* expr = parsed_expr("42");
     TEST(expr->tag == e_number);
@@ -845,9 +847,15 @@ static void test_types(void)
 }
 
 
-// Characters the lexer does not know are named in the error
+// Characters the lexer does not know are named in the error. Only for
+// tests, '!' can be the expression e_test
 static void test_bad_characters(void)
 {
+    parse_error_check("A=!", "  ^\nerror: Unexpected character '!'\n");
+    parser.parse.test_syntax = true;
+    parse_check("A=!+1", "LET(A, add(test, 1))");
+    parse_error_check("A=&", "  ^\nerror: Unexpected character '&'\n");
+    parser.parse.test_syntax = false;
     parse_error_check("A='", "  ^\nerror: Unexpected character '''\n");
     parse_error_check("[", "^\nerror: Unexpected character '['\n");
     parse_error_check("A=\xC3\xA6", "  ^\nerror: Unexpected character '\xC3\xA6'\n");

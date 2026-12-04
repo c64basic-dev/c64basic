@@ -124,6 +124,8 @@ typedef enum {
     e_TAN,
     e_USR,
     e_VAL,
+    // Only in tests, see parser.parse.test_syntax: never supported
+    e_test,
     e_end_of_values,
 } expr_tag;
 

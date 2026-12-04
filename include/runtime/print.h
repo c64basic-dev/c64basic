@@ -9,6 +9,7 @@
 #include "ostream.h"
 #include "types.h"
 #include "util.h"
+#include <stddef.h>
 
 
 // What PRINT does, shared by the editor and compiled programs
@@ -25,6 +26,21 @@ RT_EXTERN void print_newline(ostream* out);
 
 // End the output of a program: a newline, unless at the beginning of a line
 RT_EXTERN void print_finish(ostream* out);
+
+
+// The comma of PRINT: spaces up to the next column that is a multiple of 10,
+// always at least one, as on the C64
+RT_EXTERN void print_comma(ostream* out);
+
+
+// TAB(column) of PRINT: spaces up to 'column', none if already there or
+// past it. The C64 moves the cursor right, which leaves what is on the
+// screen; to a stream, spaces are the same, as with PRINT# on the C64
+RT_EXTERN void print_tab(ostream* out, size_t column);
+
+
+// SPC(count) of PRINT: 'count' spaces, see print_tab()
+RT_EXTERN void print_spc(ostream* out, size_t count);
 
 
 #endif // RUNTIME_PRINT_H

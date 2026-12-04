@@ -59,9 +59,33 @@ static void test_print_finish(void)
 }
 
 
+// The comma goes on to the next multiple of 10, always at least one space;
+// TAB to its column unless past it; SPC writes its spaces
+static void test_print_spacing(void)
+{
+    print_comma(&out);
+    TEST(wrote("          ") && out.column == 10);
+    oputc(&out, 'A');
+    print_comma(&out);
+    TEST(wrote("A         ") && out.column == 20);
+    print_tab(&out, 25);
+    TEST(wrote("     ") && out.column == 25);
+    print_tab(&out, 3);
+    TEST(wrote("") && out.column == 25);
+    print_spc(&out, 2);
+    TEST(wrote("  ") && out.column == 27);
+    print_spc(&out, 0);
+    TEST(wrote(""));
+    print_newline(&out);
+    TEST(wrote("\n"));
+}
+
+
 // Tests of print.c
 void test_print(void)
 {
     test_print_number();
     test_print_finish();
+    test_print_spacing();
 }
+

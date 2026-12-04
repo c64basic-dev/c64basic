@@ -337,10 +337,16 @@ static void set_number(ast_known_number* number, floating value)
 }
 
 
+// A number too large for 'floating' is an overflow, as it is on the C64
+// when the number is read, though the limit is much higher
 static ast_expr* parse_literal_float(void)
 {
+    floating number = strtod(cbuf_getz(&parser.lex.no_spaces), NULL);
+    if (number == HUGE_VAL || number == -HUGE_VAL) {
+        parse_error("Overflow: the number is too large");
+    }
     ast_expr* expr = ast_new_expr(e_number, r_number);
-    set_number(&expr->known.number, strtod(cbuf_getz(&parser.lex.no_spaces), NULL));
+    set_number(&expr->known.number, number);
     next();
     return expr;
 }
@@ -557,6 +563,13 @@ static ast_expr* parse_operand(void)
             return expr;
         case t_FN:
             expr = parse_fn_call();
+            break;
+        case t_bad:
+            if (!parser.parse.test_syntax || !equals_rz(parser.lex.text, "!")) {
+                parse_error_syntax();
+            }
+            expr = ast_new_expr(e_test, r_number);
+            next();
             break;
         case t_plus: {
             // Ignored by the C64, so it applies to strings too

@@ -202,6 +202,9 @@ The modules:
   which take a `user` pointer for the state of the walk, as `ostream` does;
   what depends on the kind of statement is up to the caller.
 - `parser` uses `ast`, `common` and `runtime`; `ast` never uses `parser`.
+  Only for tests, `parser.parse.test_syntax` makes `!` (never valid in
+  BASIC) an operand, the expression `e_test`, which nothing translates, so a
+  test of what is "not supported" does not break when something is added.
   Besides its test driver, the module holds the programs `parseln`, which
   parses one line given on the command line, and `parseprg`, which loads and
   parses a whole program (`-a` runs the analysis in `ast` too) and dumps it.
@@ -255,7 +258,27 @@ The modules:
   standard output, as the C64 writes BREAK on the screen. CLR and RUN call
   `b_clr()`, generated with the variables, which sets them to 0 and calls
   `rt_clr()`. CONT in a program goes on with itself for ever, as on the C64
-  (`edge_cont`), with a warning from the parser. The
+  (`edge_cont`), with a warning from the parser. AND, OR and NOT round
+  down, as on the C64, but to 64-bit integers, not 16-bit ones; of
+  comparisons (only -1 or 0) they are `&`, `|` and `!` in C, otherwise
+  `rt_and()`, `rt_or()` and `rt_not()`. SQR, LOG, EXP and `^` are
+  `rt_sqr()`, `rt_log()`, `rt_exp()` and `rt_power()`, which stop with an
+  error where the C64 does, rather than let NaN or infinity through; the
+  other mathematical functions are those of C. For the same reason `+ - *
+  /` are `rt_add()`, `rt_sub()`, `rt_mul()` and `rt_div()`, which stop at
+  overflow (an infinite result) and division by zero, and NEXT checks its
+  addition; a number in the program too large to read is a parse error.
+  These checks are always made for now; an option to leave them out, as
+  for a release build, is to come. RND is `rnd_basic()` in the runtime
+  (`rnd.c`), shared with the editor: xoshiro256**, not the C64's
+  generator, but every run starts at the same seed, RND(-x) seeds from x
+  and RND(0) from the clock, as on the C64. The comma, TAB( and SPC( of
+  PRINT write spaces (`print_comma()`, `print_tab()` and `print_spc()` in
+  the runtime), where the C64 moves the cursor right; POS is the column and
+  FRE a fixed 2^29. Limits that are only details of the C64, which no
+  program that works on it depends on, are lifted: the numbers of ON, TAB(
+  and SPC( may be above 255 (only a negative one is an error), as AND, OR
+  and NOT use 64 bits. A real byte, as for POKE, keeps its limit. The
   compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
   point variable, `b_B<n>` for the label of block n as in `flow`), the
   support code uses `rt_`, and nothing in the runtime or the support code may

@@ -39,6 +39,10 @@ typedef struct {
                                 // in, so messages write them; see msg_prog_line()
     char_buffer text;           // The program parse_prog() parses
     char_buffer scratch;        // For very local and careful use (and reuse)
+    // Only for tests: '!', which is never valid in BASIC, is an operand of
+    // the expression e_test, which only the parser and ast modules know, so
+    // tests can rely on it never being supported, as by the compiler
+    bool        test_syntax;
 } parse_data;
 
 

@@ -103,6 +103,7 @@ static const ast_expr_info expr_info[] = {
     { e_TAN,            "TAN",          'N', "N" },
     { e_USR,            "USR",          'N', "N" },
     { e_VAL,            "VAL",          'N', "S" },
+    { e_test,           "test",         'N', "" },
 };
 
 

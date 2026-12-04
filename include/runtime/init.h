@@ -12,6 +12,7 @@
 #include "chars.h"
 #include "pool.h"
 #include "region.h"
+#include "rnd.h"
 #include "stats.h"
 #include "util.h"
 
@@ -32,6 +33,7 @@ typedef struct {
     mem_region      permanent;  // never released
     mem_pool        pool;       // free lists, fed from 'permanent'
     size_t          live_strings;   // bstrings allocated and not released
+    rnd_state       rnd;            // The random numbers of RND
     struct {
         timers begin;
     } stats;

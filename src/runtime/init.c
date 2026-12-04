@@ -1,6 +1,7 @@
 #include <runtime/init.h>
 #include <runtime/pool.h>
 #include <runtime/region.h>
+#include <runtime/rnd.h>
 #include <runtime/stats.h>
 #include <runtime/util.h>
 #include <stdbool.h>
@@ -27,4 +28,5 @@ RT_STATIC void init_runtime(int argc, char* argv[])
     region_init(&runtime.permanent, PERMANENT_BLOCK_SIZE);
     pool_init(&runtime.pool, &runtime.permanent);
     runtime.stats.begin = stats_now();
+    rnd_init();
 }

@@ -121,7 +121,7 @@ static void test_milestone(void)
         "\n"
         "b_B1:\n"
         "    // 20 UP = I / 2\n"
-        "    b_f_UP = (b_f_I / 2.0);\n"
+        "    b_f_UP = rt_div(b_f_I, 2.0, 20);\n"
         "    // 30 FOR J=2 TO UP\n"
         "    b_f_J = 2.0;\n"
         "    {\n"
@@ -133,7 +133,7 @@ static void test_milestone(void)
         "\n"
         "b_B2:\n"
         "    // 40 IF I/J=INT(I/J) THEN 70\n"
-        "    if (!((b_f_I / b_f_J) == floor((b_f_I / b_f_J)))) goto b_B4;\n"
+        "    if (!(rt_div(b_f_I, b_f_J, 40) == floor(rt_div(b_f_I, b_f_J, 40)))) goto b_B4;\n"
         "\n"
         "    // 40 IF I/J=INT(I/J) THEN 70\n"
         "    goto b_B6;\n"
@@ -202,7 +202,7 @@ static void test_statements(void)
         "b_B1:\n"
         "    // 10 GOSUB 30:PRINT \"A\\?\";-X^2:END\n"
         "    oputz(&std_output, \"A\\\\\\?\");\n"
-        "    print_number(&std_output, (-pow(b_f_X, 2.0)));\n"
+        "    print_number(&std_output, (-rt_power(b_f_X, 2.0, 10)));\n"
         "    print_newline(&std_output);\n"
         "    goto b_end;\n"
         "\n"
@@ -211,7 +211,7 @@ static void test_statements(void)
         "    if (!(b_f_X != 1.0)) goto b_B4;\n"
         "\n"
         "    // 30 IF X<>1 THEN X=SGN(-X)+(X>=2):RETURN\n"
-        "    b_f_X = (rt_sgn((-b_f_X)) + (b_f_X >= 2.0 ? -1.0 : 0.0));\n"
+        "    b_f_X = rt_add(rt_sgn((-b_f_X)), (b_f_X >= 2.0 ? -1.0 : 0.0), 30);\n"
         "    b_point = rt_return(30);\n"
         "    goto b_dispatch;\n"
         "\n"
@@ -417,6 +417,121 @@ static void test_run_clr_cont(void)
 }
 
 
+// AND, OR and NOT of comparisons are done as in logic, with '|' and '!' in
+// C; of other numbers, bit by bit by the run-time support
+static void test_logic(void)
+{
+    TEST(generates(
+        "10 IF A<1 OR NOT A>2 THEN A=A AND 3:A=NOT A\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_A;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 IF A<1 OR NOT A>2 THEN A=A AND 3:A=NOT A\n"
+        "    if (!((b_f_A < 1.0) | (!(b_f_A > 2.0)))) goto b_end;\n"
+        "\n"
+        "    // 10 IF A<1 OR NOT A>2 THEN A=A AND 3:A=NOT A\n"
+        "    b_f_A = rt_and(b_f_A, 3.0, 10);\n"
+        "    b_f_A = rt_not(b_f_A, 10);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// Functions that may stop with an error, such as SQR and EXP, take the line;
+// others, such as ABS and INT, are those of C, and RND is in the runtime
+static void test_math(void)
+{
+    TEST(generates(
+        "10 A=RND(1)\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_A;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 A=RND(1)\n"
+        "    b_f_A = rnd_basic(1.0);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+    TEST(generates(
+        "10 A=SQR(ABS(A))+EXP(INT(A))\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_A;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 A=SQR(ABS(A))+EXP(INT(A))\n"
+        "    b_f_A = rt_add(rt_sqr(fabs(b_f_A), 10), rt_exp(floor(b_f_A), 10), 10);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// The comma, TAB( and SPC( of PRINT, and POS and FRE, whose argument may be
+// a string literal, which is left out
+static void test_print_spacing(void)
+{
+    TEST(generates(
+        "10 PRINT 1,TAB(5);SPC(A);POS(0);FRE(\"\")\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_A;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 PRINT 1,TAB(5);SPC(A);POS(0);FRE(\"\")\n"
+        "    print_number(&std_output, 1.0);\n"
+        "    print_comma(&std_output);\n"
+        "    rt_tab(5.0, 10);\n"
+        "    rt_spc(b_f_A, 10);\n"
+        "    print_number(&std_output, rt_pos(0.0));\n"
+        "    print_number(&std_output, rt_fre(0.0));\n"
+        "    print_newline(&std_output);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
@@ -429,10 +544,13 @@ static void test_errors(void)
                "           ^\n"
                "prog.bas:10: error: A$ is not supported by the compiler yet: only simple "
                "floating point variables are\n"));
-    TEST(fails("10 PRINT 1 AND 2\n",
-               "10 PRINT 1 AND 2\n"
-               "         ^\n"
-               "prog.bas:10: error: AND is not supported by the compiler yet\n"));
+    // e_test is never supported, so this stays true whatever is added
+    parser.parse.test_syntax = true;
+    TEST(fails("10 PRINT 1+!\n",
+               "10 PRINT 1+!\n"
+               "           ^\n"
+               "prog.bas:10: error: test is not supported by the compiler yet\n"));
+    parser.parse.test_syntax = false;
     TEST(fails("10 GOTO 20\n",
                "10 GOTO 20\n"
                "        ^\n"
@@ -456,6 +574,9 @@ void test_codegen(void)
     test_line_directives();
     test_on_stop();
     test_run_clr_cont();
+    test_logic();
+    test_math();
+    test_print_spacing();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {
