@@ -280,7 +280,15 @@ The modules:
   line is an empty field. How a line is split into fields is in the runtime
   (`input.c`), as the interpreter needs it too; the keyboard is standard
   input, and when that is not a terminal, the lines read are written to
-  the output, so it looks as on the screen. AND, OR and NOT round
+  the output, so it looks as on the screen. GET is `rt_get_string()` or
+  `rt_get_number()` for each variable; from a terminal, the runtime turns
+  off its line editing and echo at the first GET, so GET never waits, and
+  turns them on again for INPUT, at the end of the program and on Ctrl-C.
+  GET never waits, also not on a pipe (`poll()`). When standard input
+  ends, INPUT gets an empty line and GET no key, and ST gets 64, so
+  programs can read files and pipes to their end.
+  Letters are taken as typed, which is to be looked at again (a TODO in
+  `input.h`). AND, OR and NOT round
   down, as on the C64, but to 64-bit integers, not 16-bit ones; of
   comparisons (only -1 or 0) they are `&`, `|` and `!` in C, otherwise
   `rt_and()`, `rt_or()` and `rt_not()`. SQR, LOG, EXP and `^` are

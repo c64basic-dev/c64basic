@@ -789,14 +789,14 @@ static void test_input(void)
         "    rt_init(argc, argv);\n"
         "\n"
         "    // 10 INPUT \"N\";A%,B$(I)\n"
-        "    while (rt_input(\"N\", 10)) {\n"
+        "    while (rt_input(\"N\")) {\n"
         "        floating b_n;\n"
         "        bstring b_s;\n"
         "        if (!rt_input_number(&b_n, 10)) {\n"
         "            continue;\n"
         "        }\n"
         "        b_i_A = rt_integer(b_n, 10);\n"
-        "        if (!rt_input_string(&b_s, 10)) {\n"
+        "        if (!rt_input_string(&b_s)) {\n"
         "            continue;\n"
         "        }\n"
         "        {\n"
@@ -805,6 +805,35 @@ static void test_input(void)
         "        }\n"
         "        rt_input_end();\n"
         "    }\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// GET takes a key into each variable, as READ takes an item
+static void test_get(void)
+{
+    TEST(generates(
+        "10 GET A$,N%\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static bstring b_s_A;\n"
+        "static integer b_i_N;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 GET A$,N%\n"
+        "    bstr_set(&b_s_A, rt_get_string());\n"
+        "    b_i_N = rt_integer(rt_get_number(10), 10);\n"
         "    goto b_end;\n"
         "\n"
         "b_end:\n"
@@ -960,6 +989,7 @@ void test_codegen(void)
     test_data_clock();
     test_list_new();
     test_input();
+    test_get();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {

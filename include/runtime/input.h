@@ -13,8 +13,13 @@
 #include <stdio.h>
 
 
-// Lines typed on the keyboard, which is standard input, as INPUT takes them
-// apart. As on the C64, a line holds fields separated by ',': spaces before
+// The keyboard, which is standard input: lines typed, as INPUT takes them
+// apart, and single keys, as GET takes them.
+// TODO: letters are taken as typed, so "y" stays "y". On the C64 a key
+//       without SHIFT gives a capital in the mode it starts in, so programs
+//       test eg. A$="Y"; come back to whether a-z should become A-Z, perhaps
+//       by an option
+// As on the C64, a line holds fields separated by ',': spaces before
 // a field are skipped, a field in quotes may hold ',' and ':', and any other
 // field ends at ',' or ':'. A ':' ends what INPUT takes from the line. A
 // line that is empty, or has only spaces, holds one empty field
@@ -28,7 +33,8 @@ typedef enum {
 } input_problem;
 
 
-// The line being taken apart, in runtime_globals
+// The keyboard, in runtime_globals: the line being taken apart, and where
+// the keys come from
 typedef struct {
     char*   text;   // The line, without its end and spaces at the end
     size_t  len;
@@ -40,8 +46,11 @@ typedef struct {
     size_t  end;    // Where the last field ended: at ',', ':' or the end
     input_problem   problem;    // Why the last field could not be read
     char_range      bad;        // ... and the text that tells
-    int     echo;   // 1 if standard input is not a terminal, 0 if it is, -1
-                    // if not known yet
+    FILE*   source;     // Where keys come from, standard input unless set
+    int     terminal;   // 1 if it is a terminal, 0 if not, -1 if not known
+    unsigned char ahead[4096];  // Bytes read from it, but not yet taken
+    size_t  ahead_len;
+    size_t  ahead_pos;
 } input_state;
 
 
@@ -53,14 +62,32 @@ typedef enum {
 } input_result;
 
 
-// Read a line from 'in', without its end, and without the spaces at the end,
-// which the screen editor of the C64 never takes either. Returns false at
-// the end of the input, if there was nothing before it
-RT_EXTERN bool input_read(FILE* in);
+// Take keys and lines from 'in' from now on, instead of standard input. For
+// tests
+RT_EXTERN void input_from(FILE* in);
 
 
-// Whether standard input is not a terminal. A terminal shows what is typed,
-// and the newline at the end; otherwise the program writes it, so the output
+// Read a line, without its end, and without the spaces at the end, which
+// the screen editor of the C64 never takes either. Returns false at the end
+// of the input, if there was nothing before it; a terminal may have more
+// after that
+RT_EXTERN bool input_read(void);
+
+
+// The next key typed for GET, in 'key': a string of one character, or "" if
+// no key is waiting. GET never waits, from a terminal or from a pipe, as the
+// C64 never waits for a key; from a file a key is always waiting. RETURN is
+// CHR$(13), as on the C64, and so is a newline, or CR LF; the key that
+// deletes backwards (127 or 8) is CHR$(20), the DEL of the C64. A terminal
+// shows nothing of what is typed until INPUT, or the end of the program.
+// Returns false at the end of the input, with "" as the key
+// TODO: the cursor keys and function keys, which a terminal sends as
+//       several characters, once the screen is in place
+RT_EXTERN bool input_key(bstring* key);
+
+
+// Whether the input is not a terminal. A terminal shows what is typed, and
+// the newline at the end; otherwise the program writes it, so the output
 // looks as on the screen
 RT_EXTERN bool input_echo(void);
 

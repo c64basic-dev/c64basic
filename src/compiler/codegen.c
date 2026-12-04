@@ -932,7 +932,7 @@ static void put_INPUT(generator* g, const ast_stmt* stmt)
     } else {
         oputz(&g->out, "NULL");
     }
-    oprint(&g->out, ", $L)) {\n", line);
+    oputz(&g->out, ")) {\n");
     if (number) {
         oputz(&g->out, "        floating b_n;\n");
     }
@@ -943,8 +943,12 @@ static void put_INPUT(generator* g, const ast_stmt* stmt)
     for (size_t i = first; i < stmt->param.count; ++i) {
         const ast_expr* target = stmt->param.items[i];
         bool is_string = target->result == r_string;
-        oprint(&g->out, "        if (!rt_input_$Z(&$Z, $L)) {\n            continue;\n        }\n",
-               is_string ? "string" : "number", is_string ? "b_s" : "b_n", line);
+        if (is_string) {
+            oputz(&g->out, "        if (!rt_input_string(&b_s)) {\n");
+        } else {
+            oprint(&g->out, "        if (!rt_input_number(&b_n, $L)) {\n", line);
+        }
+        oputz(&g->out, "            continue;\n        }\n");
         put_store(g, target, is_string ? "b_s" : "b_n", line);
     }
     g->ind = "    ";
@@ -967,6 +971,19 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             break;
         case s_INPUT:
             put_INPUT(g, stmt);
+            break;
+        case s_GET:
+            for (size_t i = 0; i < stmt->param.count; ++i) {
+                const ast_expr* target = stmt->param.items[i];
+                char value[64];
+                if (target->result == r_string) {
+                    snprintf(value, sizeof(value), "rt_get_string()");
+                } else {
+                    snprintf(value, sizeof(value), "rt_get_number(%llu)",
+                             (unsigned long long)stmt->line->lineno);
+                }
+                put_store(g, target, value, stmt->line->lineno);
+            }
             break;
         case s_RESTORE:
             oputz(&g->out, "    rt_restore();\n");

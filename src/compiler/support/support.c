@@ -355,18 +355,27 @@ RT_STATIC bstring rt_read_string(line_number line)
 }
 
 
-// Write 'prompt' and read a line from the keyboard for INPUT in 'line'. When
-// standard input is not a terminal, which shows the line, it is written, so
-// the output looks as on the screen. The end of the input is an error, as
-// the keyboard of the C64 has none. Returns false if the line is empty
-static bool rt_input_line(const char* prompt, line_number line)
+// Standard input has ended, which the keyboard of the C64 never does. As for
+// the end of a file, ST gets 64, so a program can tell; the C64 sets it so
+// for INPUT# and GET#, not for INPUT and GET
+static void rt_input_ended(void)
+{
+    rt.status = 64;
+}
+
+
+// Write 'prompt' and read a line from the keyboard for INPUT. When standard
+// input is not a terminal, which shows the line, it is written, so the
+// output looks as on the screen. At the end of the input the line is empty.
+// Returns false if the line is empty
+static bool rt_input_line(const char* prompt)
 {
     oputz(&std_output, prompt);
     fflush(stdout);
-    if (!input_read(stdin)) {
-        rt_fail(line, "Out of input: INPUT finds the end of the input");
-    }
-    if (input_echo()) {
+    if (!input_read()) {
+        rt_input_ended();
+        oputc(&std_output, '\n');
+    } else if (input_echo()) {
         oputr(&std_output, range_n(runtime.input.text, runtime.input.len));
         oputc(&std_output, '\n');
     } else {
@@ -381,7 +390,7 @@ static bool rt_input_line(const char* prompt, line_number line)
 // does after a field that cannot be read. After the last field, or an empty
 // first line, it is false. As on the C64, an empty first line ends INPUT at
 // once, and the variables keep their values
-RT_STATIC bool rt_input(const char* prompt, line_number line)
+RT_STATIC bool rt_input(const char* prompt)
 {
     if (rt.input_over) {
         rt.input_over = false;
@@ -390,7 +399,7 @@ RT_STATIC bool rt_input(const char* prompt, line_number line)
     if (prompt) {
         oputz(&std_output, prompt);
     }
-    return rt_input_line("? ", line);
+    return rt_input_line("? ");
 }
 
 
@@ -432,13 +441,13 @@ RT_STATIC bool rt_input_number(floating* value, line_number line)
         if (result == input_redo) {
             return rt_redo();
         }
-        rt_input_line("?? ", line);
+        rt_input_line("?? ");
     }
 }
 
 
-// The next string of INPUT in 'line', as rt_input_number()
-RT_STATIC bool rt_input_string(bstring* value, line_number line)
+// The next string of INPUT, as rt_input_number()
+RT_STATIC bool rt_input_string(bstring* value)
 {
     for (;;) {
         input_result result = input_string(value);
@@ -448,7 +457,7 @@ RT_STATIC bool rt_input_string(bstring* value, line_number line)
         if (result == input_redo) {
             return rt_redo();
         }
-        rt_input_line("?? ", line);
+        rt_input_line("?? ");
     }
 }
 
@@ -465,7 +474,43 @@ RT_STATIC void rt_input_end(void)
 }
 
 
-// ST: the status of I/O, which is 0 until there is I/O
+// GET: the key waiting, or "" if there is none. What the program
+// has written is shown first, as it may wait for a key. At the end of the
+// input there is no key, and ST is 64
+RT_STATIC bstring rt_get_string(void)
+{
+    fflush(stdout);
+    bstring key = NULL;
+    if (!input_key(&key)) {
+        rt_input_ended();
+    }
+    return key;
+}
+
+
+// GET of a number in 'line'. As on the C64, a digit is its value, and no key
+// is 0, as are the keys that begin a number or end a field ("+", ",", "."
+// and so on); any other key is an error
+RT_STATIC floating rt_get_number(line_number line)
+{
+    bstring key = rt_get_string();
+    char_range text = bstr_getr(key);
+    floating value = 0;
+    if (!(text.len == 1 && (text.str[0] == ',' || text.str[0] == ':')) && !text_val(text, &value)) {
+        unsigned char first = (unsigned char)text.str[0];
+        if (first < 0x20u || first == 0x7Fu) {
+            rt_fail(line, "Syntax error: GET reads the key CHR$$($N), which is not a number",
+                    (size_t)first);
+        }
+        rt_fail(line, "Syntax error: GET reads the key \"$R\", which is not a number", text);
+    }
+    bstr_release(key);
+    return value;
+}
+
+
+// ST: the status of I/O, which is 0 until there is I/O, and 64 once standard
+// input has ended
 // TODO: on the C64, ST is the byte at address 144 ($90), which the KERNAL
 //       sets with bits for each I/O (64: end of file, 128: device not
 //       present, 1 and 2: time out writing and reading); a program cannot

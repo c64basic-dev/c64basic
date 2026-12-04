@@ -177,21 +177,27 @@ C64:  TAB(, SPC( and the comma of PRINT move the cursor right, which leaves
 Here: They write spaces, as the C64 does with PRINT# to a file or printer.
 
 
-INPUT
------
+INPUT and GET
+-------------
 
 C64:  A line typed is at most 80 characters, two lines of the screen, and
       the keyboard has no end.
 Here: A line may be of any length. The keyboard is standard input, which
       may end.
-Means: Fields of any length can be typed. When standard input ends, INPUT
-       stops the program with an error, "Out of input". When standard
-       input is not a terminal, the lines read are written to the output,
+Means: Fields of any length can be typed. A program can read a file or a
+       pipe as well as a terminal: when standard input ends, INPUT gets
+       an empty line and GET no key, and ST gets 64, as at the end of a
+       file, so the program can tell. When standard input is not a terminal, the lines read are written to the output,
        so it looks as on the screen.
        "?REDO FROM START" and "?EXTRA IGNORED" are in lower case, as the
        C64 only wrote capitals because it has no lower case when it
        starts, and are followed by why and what, such as
        ?Redo from start: "12X" is not a number.
+       GET never waits, as on the C64: from a terminal or a pipe it gives
+       "" when no key has come, and from a file it takes the next
+       character. RETURN is CHR$(13) and the key that deletes backwards is
+       CHR$(20), as on the C64. Letters are taken as typed, so "y" is not
+       "Y", where a key without SHIFT gives a capital on the C64.
 
 
 Errors
@@ -224,7 +230,8 @@ Means: TI$ shows the time without being set first, and RND(-TI) differs
        every run. Measuring time with differences of TI works as before.
        TI$ can only be set by LET. Reading into it with READ, INPUT or GET
        is an error, as are TI and ST in any place where a variable is set.
-       ST, the status of I/O, is 0 until there is I/O.
+       ST, the status of I/O, is 0 until there is I/O, and 64 once
+       standard input has ended.
 
 
 Other differences

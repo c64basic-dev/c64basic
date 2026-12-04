@@ -32,5 +32,5 @@ RT_STATIC void init_runtime(int argc, char* argv[])
     runtime.stats.begin = stats_now();
     rnd_init();
     clock_init();
-    runtime.input.echo = -1;
+    runtime.input.terminal = -1;
 }

@@ -547,14 +547,14 @@ LINES 20-40:A{RVS ON}B 6.28318531
 NEW
 
 
-18-input.bas, 18-empty.bas and 18-input-error.bas
--------------------------------------------------
+18-input.bas, 18-empty.bas, 18-input-end.bas and 18-filter.bas
+---------------------------------------------------------------
 
 Purpose: INPUT from the keyboard, which is standard input
 Set:     2026-12-04
 Reached: 2026-12-04
 
-The lines typed are in 18-input.in and 18-empty.in. As standard input is
+The lines typed are in the .in files. As standard input is
 not a terminal, the program writes each line it reads after the prompt, so
 the output looks as on the screen.
 
@@ -580,11 +580,16 @@ their values (5, X, 0 and 0), as in VICE. After "?? " an empty line is an
 empty field instead, so F and G get 0, and INPUT asks again for G, also as
 in VICE.
 
-18-input-error.bas: The end of standard input, which the keyboard of the
-C64 never has, is an error.
+18-input-end.bas: Standard input may end, which the keyboard of the C64
+never does. INPUT then gets an empty line, so the variables keep their
+values, and ST gets 64, as at the end of a file; the program goes on.
 
-Expected output, also in 18-input.out, 18-empty.out, 18-input-error.out
-and 18-input-error.err:
+18-filter.bas: A program can read standard input to its end, as a filter:
+GET takes the keys, and when it gives "" with ST 64, the input has ended.
+From a pipe GET gives "" also when nothing has come yet, so the program
+only stops at ST 64.
+
+Expected output, also in the .out files:
 
 NAME? MARTIN
 HELLO, MARTIN
@@ -626,6 +631,54 @@ X/
  1  0  0 
 END
 
-BEFORE
+ 0 
+? LINE
+LINE 0 
 ? 
-Error in line 20: Out of input: INPUT finds the end of the input
+LINE 64 
+? 
+LINE/ 64 
+
+HELLO
+WORLD
+ 2 LINES
+
+
+19-get.bas, 19-get-end.bas and 19-get-key-error.bas
+---------------------------------------------------
+
+Purpose: GET from the keyboard, which is standard input
+Set:     2026-12-04
+Reached: 2026-12-04
+
+The keys typed are in the .in files. From a file, GET takes the next
+character; from a terminal or a pipe it never waits, and gives "" when no
+key has come, which cannot be shown with a file.
+
+19-get.bas: GET takes one key into each variable, without showing it.
+RETURN is CHR$(13) (line 40), and the key that deletes backwards, 127 or 8,
+is CHR$(20), the DEL of the C64 (line 50). Into a number, a digit is its
+value, and "+" and "," are 0, as on the C64 (line 60). Line 70 waits for Q,
+passing the keys before it.
+
+19-get-end.bas: At the end of standard input GET gives no key, a number
+0, and ST is 64, as at the end of a file.
+
+19-get-key-error.bas: A key that is not a digit, or a character that may
+begin a number or end a field, is an error when GET reads a number.
+
+Expected output, also in the .out and .err files:
+
+[x] 1 
+ab
+ 7 
+ 13 
+ 20 
+ 0  0 
+FOUND Q
+
+[X] 0 
+[] 64 
+ 0  64 
+
+Error in line 10: Syntax error: GET reads the key "A", which is not a number

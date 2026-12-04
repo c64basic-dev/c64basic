@@ -1,0 +1,3 @@
+10 GET A$:PRINT "[";A$;"]";ST
+20 GET A$:PRINT "[";A$;"]";ST
+30 GET N:PRINT N;ST
