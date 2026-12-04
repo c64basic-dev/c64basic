@@ -91,6 +91,8 @@ Some of it may later move into a README.
   and native paths, suffixes, extensions and the search order.
 - `etc/petscii.txt` - how control codes are written in strings (`{CLR}` and
   so on) and what they become.
+- `etc/keyboard.txt` - how INPUT and GET read standard input, which may be a
+  terminal, a file or a pipe, and what a programmer should know about it.
 - `etc/limits.txt` - the limits of the C64, how each is handled (most are
   lifted, as no working program depends on them) and what that means for a
   program. Update it whenever a limit is handled or changed.

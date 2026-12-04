@@ -1,0 +1,133 @@
+The keyboard
+============
+
+How INPUT and GET read what is typed, and what a BASIC program should be
+aware of when it runs here instead of on a Commodore 64.
+
+The open points are listed at the end.
+
+
+The keyboard is standard input
+------------------------------
+
+The keyboard of a program is its standard input. That may be a terminal,
+where a person types, or a file or a pipe:
+
+    ./prog                  keys typed in the terminal
+    ./prog < answers.txt    lines and keys from a file
+    other | ./prog          lines and keys from another program
+
+The same program works in all three ways. Where they differ, it is said
+below.
+
+
+INPUT
+-----
+
+INPUT works as on the C64:
+
+- It writes its prompt, if it has one, and "? ". The prompt must be a
+  string literal followed by ";", as on the C64.
+- A line holds values separated by ",". Spaces before a value are skipped.
+  A value in quotes may hold "," and ":", and spaces at both ends; any
+  other value ends at "," or ":", and keeps spaces inside and after it.
+  A ":" ends what INPUT takes from the line.
+- When a line has too few values, INPUT asks for the rest with "?? ".
+- When a line has too many, the rest is ignored, and INPUT says so:
+
+      ?Extra ignored: ",5"
+
+- A value that cannot be read into a number makes INPUT start again with
+  its prompt, after saying why:
+
+      ?Redo from start: "12X" is not a number
+      ?Redo from start: a number cannot be in quotes
+      ?Redo from start: "B" comes after the closing quote
+
+  The C64 only writes ?REDO FROM START and ?EXTRA IGNORED, in capitals, as
+  it has no lower case when it starts.
+- Spaces inside a number are ignored, as everywhere in C64 BASIC: " 1 2"
+  is 12. An empty value is 0, or "" for a string.
+- An empty line at the first prompt ("? ") ends INPUT at once, and every
+  variable keeps the value it had. An empty line after "?? " is an empty
+  value instead, so 0 or "", and INPUT goes on with the rest.
+- A line may be of any length; on the C64 it is at most 80 characters.
+
+When standard input is not a terminal, INPUT writes each line it reads
+after the prompt, so the output looks as it would on the screen. A
+terminal shows the line itself, as it is typed.
+
+INPUT always writes its prompt, also when reading from a file. To read
+without a prompt, a C64 program opens the keyboard as a file and uses
+INPUT#; that will come with files.
+
+
+GET
+---
+
+GET takes one key into each of its variables, without showing it:
+
+- GET never waits. When no key has come, it gives "", as on the C64. This
+  holds for a terminal and for a pipe; from a file, a key is always there
+  until the file ends.
+- RETURN is CHR$(13), as on the C64, and so is the end of a line from a
+  file or pipe, whether it is LF or CR LF. The key that deletes backwards
+  (127 or 8) is CHR$(20), the DEL of the C64.
+- Into a number, a digit gives its value, and no key gives 0. So do the
+  keys that may begin a number or end a value: space, "+", "-", ".", "E",
+  "," and ":". Any other key stops the program with an error:
+
+      Error in line 10: Syntax error: GET reads the key "A", which is not a number
+
+- Letters come as they are typed, so "y" is not "Y". On the C64 a key
+  without SHIFT gives a capital in the mode it starts in, so a program
+  written for it may test for "Y" only. Type Y, or let the program accept
+  both.
+- In a terminal, the first GET turns off the terminal's line editing and
+  its echo, so keys come at once and are not shown. INPUT turns them on
+  again while it reads its line, and so does the end of the program, also
+  when it is stopped with Ctrl-C.
+- What the program has written is shown before GET looks for a key, so a
+  prompt without a newline is seen while the program waits.
+
+
+The end of the input
+--------------------
+
+The keyboard of a C64 never ends, but a file or a pipe does. A terminal
+ends when Ctrl-D is typed at the start of a line. At the end:
+
+- INPUT gets an empty line: the variables keep their values, and the
+  program goes on.
+- GET gets no key, "", or 0 for a number.
+- ST, the status of I/O, gets 64, as at the end of a file. On the C64 only
+  INPUT# and GET# set it so.
+
+So a program can read standard input to its end, as a filter does:
+
+    10 GET K$:IF K$=CHR$(13) THEN PRINT:GOTO 10
+    20 IF K$<>"" THEN PRINT K$;:GOTO 10
+    30 IF ST<>64 THEN 10
+
+A loop that waits for a key, such as
+
+    10 GET K$:IF K$="" THEN 10
+
+runs for ever once the input has ended, just as it waits for ever on a C64
+where no one types. Test ST as well if the input may end.
+
+ST is 0 until there is I/O, and stays 64 once standard input has ended.
+
+
+Open points
+-----------
+
+- The cursor keys and function keys, which a terminal sends as several
+  characters, are not yet turned into the C64's codes. They will come with
+  the screen.
+- PRINT CHR$(13) writes a CR, not a new line; for now, end a line with
+  PRINT. This too comes with the screen.
+- Whether letters typed in lower case should become capitals, perhaps by
+  an option, is to be looked at again.
+- On Windows, GET from a terminal only takes ASCII keys, and GET from a
+  pipe waits for a key.

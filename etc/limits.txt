@@ -183,22 +183,12 @@ INPUT and GET
 C64:  A line typed is at most 80 characters, two lines of the screen, and
       the keyboard has no end.
 Here: A line may be of any length. The keyboard is standard input, which
-      may end.
-Means: Fields of any length can be typed. A program can read a file or a
-       pipe as well as a terminal: when standard input ends, INPUT gets
-       an empty line and GET no key, and ST gets 64, as at the end of a
-       file, so the program can tell. When standard input is not a terminal, the lines read are written to the output,
-       so it looks as on the screen.
-       "?REDO FROM START" and "?EXTRA IGNORED" are in lower case, as the
-       C64 only wrote capitals because it has no lower case when it
-       starts, and are followed by why and what, such as
-       ?Redo from start: "12X" is not a number.
-       GET never waits, as on the C64: from a terminal or a pipe it gives
-       "" when no key has come, and from a file it takes the next
-       character. RETURN is CHR$(13) and the key that deletes backwards is
-       CHR$(20), as on the C64. Letters are taken as typed, so "y" is not
-       "Y", where a key without SHIFT gives a capital on the C64.
-
+      may be a file or a pipe, and may end.
+Means: Values of any length can be typed. A program can read a file or a
+       pipe as well as a terminal: at the end, INPUT gets an empty line,
+       GET no key, and ST gets 64, as at the end of a file. How INPUT and
+       GET work, and what else differs from the C64, is in
+       etc/keyboard.txt.
 
 Errors
 ------
