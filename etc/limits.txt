@@ -177,6 +177,15 @@ C64:  TAB(, SPC( and the comma of PRINT move the cursor right, which leaves
 Here: They write spaces, as the C64 does with PRINT# to a file or printer.
 
 
+Logical files
+-------------
+
+C64:  At most 10 files can be open at once.
+Here: All 256 file numbers can be open at once.
+Means: A program that opens more than 10 files works here. File numbers,
+       devices and secondary addresses are still bytes, 0 to 255. See
+       etc/devices.txt.
+
 INPUT and GET
 -------------
 

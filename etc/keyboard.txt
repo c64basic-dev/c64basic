@@ -59,7 +59,7 @@ terminal shows the line itself, as it is typed.
 
 INPUT always writes its prompt, also when reading from a file. To read
 without a prompt, a C64 program opens the keyboard as a file and uses
-INPUT#; that will come with files.
+INPUT#; see etc/devices.txt.
 
 
 GET

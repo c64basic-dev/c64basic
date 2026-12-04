@@ -1,0 +1,137 @@
+Devices and logical files
+=========================
+
+How OPEN, CLOSE, PRINT#, INPUT#, GET# and CMD work with the devices there
+are, and what a BASIC program should be aware of. Files on disk are not
+here yet; they will have a file of their own.
+
+The open points are listed at the end.
+
+
+Devices
+-------
+
+On the C64 every device has a number. These can be opened:
+
+    0   the keyboard    standard input, as for INPUT and GET
+    3   the screen      standard output, as for PRINT
+    4   the printer     standard output too, for now
+
+The others are an error when opened, saying why:
+
+    1       the tape            not supported
+    2       RS-232              not supported
+    8-30    disk drives         not supported yet
+    others                      there is no such device
+
+The C64 only finds out that a device is not there when the file is first
+used; here OPEN tells at once.
+
+
+OPEN and CLOSE
+--------------
+
+    OPEN file, device, secondary address, name
+
+opens logical file 'file' on a device. As on the C64, the device is 1 (the
+tape) if left out, the secondary address 0, and the name "". The keyboard,
+screen and printer do not use the secondary address or the name.
+
+The file number, the device and the secondary address are bytes, 0 to 255,
+as on the C64; anything else is an error.
+
+- Opening a file that is already open is an error:
+
+      Error in line 20: File open: file 1 is already open
+
+- Using a file that is not open is an error:
+
+      Error in line 20: File not open: PRINT# uses file 1, which is not open
+
+- CLOSE of a file that is not open does nothing, as on the C64.
+- The C64 allows at most 10 open files; here all 256 numbers may be open
+  at once.
+- CLR and RUN forget all open files, as on the C64, and PRINT writes to the
+  screen again.
+
+
+PRINT#
+------
+
+PRINT# writes its list to a file as PRINT writes it to the screen: the
+same numbers, commas, TAB( and SPC(, and a new line at the end unless the
+list ends with ";". After PRINT#, PRINT writes to the screen again, also
+if CMD made it write elsewhere.
+
+The keyboard cannot be written to:
+
+    Error in line 20: Not output file: PRINT# writes to a file of the keyboard
+
+
+CMD
+---
+
+    CMD file, list
+
+makes PRINT write to the file from now on, first writing the list, if
+there is one. PRINT# to any file, or CLOSE of the file, makes PRINT write
+to the screen again.
+
+As the printer and the screen are both standard output for now, CMD to
+either shows no difference in the output.
+
+
+INPUT# and GET#
+---------------
+
+INPUT# and GET# read from the keyboard, if the file is device 0:
+
+- INPUT# reads values as INPUT does, but writes no prompt, asks for the
+  rest of its values without "??", and ignores extra values without a
+  word. Each INPUT# begins with a new line.
+- A value that cannot be read into a number is an error, as on the C64,
+  not "?Redo from start":
+
+      Error in line 20: File data: INPUT# reads "X", which is not a number
+
+- An empty line is an empty value, 0 or "", not the end of INPUT#.
+- INPUT# does not write the line it reads when standard input is not a
+  terminal, as INPUT does, so its output is only what the program writes.
+- GET# takes keys as GET does.
+- At the end of standard input, INPUT# gets empty values, GET# no key, and
+  ST gets 64.
+
+So a program that reads lines from standard input without prompts, as a
+filter, opens the keyboard:
+
+    10 OPEN 1,0
+    20 INPUT#1,L$:IF ST=64 THEN END
+    30 PRINT L$:GOTO 20
+
+As INPUT# reads values, a line is cut at "," or ":"; to read whole lines
+with those in them, take the keys with GET#.
+
+Reading from the screen (device 3) is not supported yet, and the printer
+cannot be read:
+
+    Error in line 20: Not input file: INPUT# reads from a file of the printer
+
+See etc/keyboard.txt for how values are read and what is a key.
+
+
+Open points
+-----------
+
+- Files on disk, devices 8 to 30, with names, secondary addresses, the
+  command channel 15 and the directory.
+- Where the printer writes: an option to send it to a file, or to a
+  real printer.
+- The tape (device 1) and RS-232 (device 2) are not planned, but are a
+  possible way to go later: a tape as an image file, RS-232 as a serial
+  port or a network connection.
+- Reading from the screen, which on the C64 reads what is on the screen
+  where the cursor is.
+- On the C64 a file number of 128 or more makes PRINT# end lines with CR
+  LF for some printers; here a line ends the same way for every file.
+- On the C64 ST gets 64 with the last byte of a file, not after it, which
+  matters for files on disk.

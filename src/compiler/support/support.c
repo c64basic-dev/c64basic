@@ -54,6 +54,22 @@ typedef struct {
 } rt_listed;
 
 
+// A logical file of OPEN: whether it is open, and its device and secondary
+// address. The file number is its index in rt_globals.files
+typedef struct {
+    bool            open;
+    int             device;
+    int             secondary;
+} rt_file;
+
+
+// The devices there are: the keyboard, the screen and the printer, which is
+// standard output too
+#define RT_KEYBOARD 0
+#define RT_SCREEN   3
+#define RT_PRINTER  4
+
+
 // The state of a compiled program, besides its variables
 typedef struct {
     rt_frame*   frames;     // The stack of FOR and GOSUB, innermost last
@@ -65,6 +81,8 @@ typedef struct {
     size_t      data_next;
     floating    status;     // ST, the status of I/O
     bool        input_over; // INPUT has ended, see rt_input()
+    rt_file     files[256]; // The logical files of OPEN, by number
+    int         cmd;        // The file of CMD, or -1
     int         argc;       // The arguments for the BASIC program, after
     char**      argv;       // the options of the runtime
 } rt_globals;
@@ -73,12 +91,17 @@ typedef struct {
 RT_STATIC rt_globals rt;
 
 
+// Where PRINT writes: the screen, or the file of CMD or PRINT#
+RT_STATIC ostream* rt_out = &std_output;
+
+
 // Start the program. Options first in the command line are for the
 // runtime, up to the first argument that is not an option, or "--"; the
 // rest is for the BASIC program. As in cmdline_option(), "-" alone is not an
 // option. The options are those --help writes
 RT_STATIC void rt_init(int argc, char* argv[])
 {
+    rt.cmd = -1;
     init_runtime(argc, argv);
     int arg = 1;
     while (arg < argc && argv[arg][0] == '-' && argv[arg][1]) {
@@ -290,6 +313,11 @@ RT_STATIC void rt_clr(void)
 {
     rt.count = 0;
     rt.data_next = 0;
+    for (size_t i = 0; i < 256; ++i) {
+        rt.files[i].open = false;
+    }
+    rt.cmd = -1;
+    rt_out = &std_output;
 }
 
 
@@ -509,6 +537,212 @@ RT_STATIC floating rt_get_number(line_number line)
 }
 
 
+//-----------------------------------------------------------------------------
+//  Logical files: OPEN, CLOSE, CMD, PRINT#, INPUT# and GET#
+//-----------------------------------------------------------------------------
+
+// 'num' as a byte for 'what' in 'line': file numbers, devices and secondary
+// addresses are bytes on the C64 too, so a number outside 0-255 is an error
+static int rt_byte(floating num, line_number line, const char* what)
+{
+    integer whole = rt_whole(num, line, what);
+    if (whole < 0 || whole > 255) {
+        rt_fail(line, "Illegal quantity: $F is not 0 to 255, as $Z must be", num, what);
+    }
+    return (int)whole;
+}
+
+
+// The open file 'num', which 'what' uses in 'line'
+static rt_file* rt_file_of(floating num, const char* what, line_number line)
+{
+    int number = rt_byte(num, line, "a file number");
+    if (!rt.files[number].open) {
+        rt_fail(line, "File not open: $Z uses file $N, which is not open", what, (size_t)number);
+    }
+    return &rt.files[number];
+}
+
+
+// The name of the device of 'file', for messages
+static const char* rt_device_name(const rt_file* file)
+{
+    switch (file->device) {
+        case RT_KEYBOARD:   return "the keyboard";
+        case RT_SCREEN:     return "the screen";
+        default:            return "the printer";
+    }
+}
+
+
+// OPEN in 'line'. The keyboard (0), the screen (3) and the printer (4) can
+// be opened; the printer writes to standard output, as the screen does. The
+// name, which they do not use, is borrowed
+RT_STATIC void rt_open(floating num, floating device, floating secondary, bstring name,
+                       line_number line)
+{
+    unused(name);
+    int number = rt_byte(num, line, "a file number");
+    int dev = rt_byte(device, line, "a device");
+    int sa = rt_byte(secondary, line, "a secondary address");
+    if (rt.files[number].open) {
+        rt_fail(line, "File open: file $N is already open", (size_t)number);
+    }
+    if (dev == 1) {
+        rt_fail(line, "Device not present: device 1, the tape, is not supported");
+    } else if (dev == 2) {
+        rt_fail(line, "Device not present: device 2, RS-232, is not supported");
+    } else if (dev >= 8 && dev <= 30) {
+        rt_fail(line, "Device not present: device $N, a disk drive, is not supported yet",
+                (size_t)dev);
+    } else if (dev != RT_KEYBOARD && dev != RT_SCREEN && dev != RT_PRINTER) {
+        rt_fail(line, "Device not present: there is no device $N", (size_t)dev);
+    }
+    rt.files[number].open = true;
+    rt.files[number].device = dev;
+    rt.files[number].secondary = sa;
+}
+
+
+// CLOSE in 'line'. As on the C64, a file that is not open is no error. If
+// CMD writes to the file, PRINT writes to the screen again
+RT_STATIC void rt_close(floating num, line_number line)
+{
+    int number = rt_byte(num, line, "a file number");
+    rt.files[number].open = false;
+    if (rt.cmd == number) {
+        rt.cmd = -1;
+        rt_out = &std_output;
+    }
+}
+
+
+// The output of 'file' for 'what' in 'line', which must be able to write
+static ostream* rt_output_of(const rt_file* file, const char* what, line_number line)
+{
+    if (file->device == RT_KEYBOARD) {
+        rt_fail(line, "Not output file: $Z writes to a file of the keyboard", what);
+    }
+    return &std_output;
+}
+
+
+// PRINT# in 'line' writes to file 'num' until rt_print_done()
+RT_STATIC void rt_print_to(floating num, line_number line)
+{
+    rt_out = rt_output_of(rt_file_of(num, "PRINT#", line), "PRINT#", line);
+}
+
+
+// After PRINT#, PRINT writes to the screen again, also after CMD, as on the
+// C64
+RT_STATIC void rt_print_done(void)
+{
+    rt.cmd = -1;
+    rt_out = &std_output;
+}
+
+
+// CMD in 'line': PRINT writes to file 'num' from now on, until PRINT# or
+// CLOSE of the file
+RT_STATIC void rt_cmd(floating num, line_number line)
+{
+    int number = rt_byte(num, line, "a file number");
+    rt_out = rt_output_of(rt_file_of(num, "CMD", line), "CMD", line);
+    rt.cmd = number;
+}
+
+
+// The input of file 'num' for 'what' in 'line', which must be able to read;
+// only the keyboard can, for now
+static void rt_input_of(floating num, const char* what, line_number line)
+{
+    const rt_file* file = rt_file_of(num, what, line);
+    if (file->device == RT_SCREEN) {
+        rt_fail(line, "Not supported: $Z from the screen is not supported yet", what);
+    }
+    if (file->device != RT_KEYBOARD) {
+        rt_fail(line, "Not input file: $Z reads from a file of $Z", what, rt_device_name(file));
+    }
+}
+
+
+// Read a line for INPUT#, without a prompt, which the terminal shows, if it
+// is one; at the end of the input it is empty, and ST is 64
+static void rt_input_file_line(void)
+{
+    if (!input_read()) {
+        rt_input_ended();
+    }
+    if (!input_echo()) {
+        std_output.column = 0;      // The terminal has shown the line and its end
+    }
+}
+
+
+// INPUT# in 'line' begins: file 'num' must be an input file, and a line is
+// read from it. As on the C64, INPUT# writes no prompt, asks for the rest of
+// its values without "??", and ignores more without a word
+RT_STATIC void rt_input_file(floating num, line_number line)
+{
+    rt_input_of(num, "INPUT#", line);
+    rt_input_file_line();
+}
+
+
+// The next number of INPUT# in 'line'. As on the C64, a value that is not a
+// number is an error (FILE DATA), not a "?REDO FROM START"
+RT_STATIC floating rt_input_file_number(line_number line)
+{
+    for (;;) {
+        floating value = 0;
+        input_result result = input_number(&value);
+        if (result == input_ok) {
+            if (isinf(value)) {
+                rt_fail(line, "Overflow: the number INPUT# reads is too large");
+            }
+            return value;
+        }
+        if (result == input_redo) {
+            const input_state* in = &runtime.input;
+            if (in->problem == input_quoted_number) {
+                rt_fail(line, "File data: INPUT# reads a number in quotes");
+            } else if (in->problem == input_after_quote) {
+                rt_fail(line, "File data: INPUT# reads \"$R\" after a closing quote", in->bad);
+            }
+            rt_fail(line, "File data: INPUT# reads \"$R\", which is not a number", in->bad);
+        }
+        rt_input_file_line();
+    }
+}
+
+
+// The next string of INPUT# in 'line'
+RT_STATIC bstring rt_input_file_string(line_number line)
+{
+    for (;;) {
+        bstring value = NULL;
+        input_result result = input_string(&value);
+        if (result == input_ok) {
+            return value;
+        }
+        if (result == input_redo) {
+            rt_fail(line, "File data: INPUT# reads \"$R\" after a closing quote",
+                    runtime.input.bad);
+        }
+        rt_input_file_line();
+    }
+}
+
+
+// GET# in 'line': file 'num' must be an input file; then each key is taken
+// as GET takes it
+RT_STATIC void rt_get_file(floating num, line_number line)
+{
+    rt_input_of(num, "GET#", line);
+}
+
+
 // ST: the status of I/O, which is 0 until there is I/O, and 64 once standard
 // input has ended
 // TODO: on the C64, ST is the byte at address 144 ($90), which the KERNAL
@@ -724,13 +958,13 @@ static size_t rt_size(uint64_t count)
 // TAB( and SPC( of PRINT in 'line'
 RT_STATIC void rt_tab(floating num, line_number line)
 {
-    print_tab(&std_output, rt_size(rt_count(num, line, "TAB")));
+    print_tab(rt_out, rt_size(rt_count(num, line, "TAB")));
 }
 
 
 RT_STATIC void rt_spc(floating num, line_number line)
 {
-    print_spc(&std_output, rt_size(rt_count(num, line, "SPC")));
+    print_spc(rt_out, rt_size(rt_count(num, line, "SPC")));
 }
 
 

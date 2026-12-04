@@ -145,7 +145,7 @@ static void test_milestone(void)
         "    // on to the next block\n"
         "\n"
         "    // 60 PRINT I;\n"
-        "    print_number(&std_output, b_f_I);\n"
+        "    print_number(rt_out, b_f_I);\n"
         "    // on to the next block\n"
         "\n"
         "b_B6:\n"
@@ -155,7 +155,7 @@ static void test_milestone(void)
         "    // on to the next block\n"
         "\n"
         "    // 80 PRINT\n"
-        "    print_newline(&std_output);\n"
+        "    print_newline(rt_out);\n"
         "    goto b_end;\n"
         "\n"
         "b_dispatch:\n"
@@ -201,9 +201,9 @@ static void test_statements(void)
         "\n"
         "b_B1:\n"
         "    // 10 GOSUB 30:PRINT \"A\\?\";-X^2:END\n"
-        "    oputz(&std_output, \"A\\\\\\?\");\n"
-        "    print_number(&std_output, (-rt_power(b_f_X, 2.0, 10)));\n"
-        "    print_newline(&std_output);\n"
+        "    oputz(rt_out, \"A\\\\\\?\");\n"
+        "    print_number(rt_out, (-rt_power(b_f_X, 2.0, 10)));\n"
+        "    print_newline(rt_out);\n"
         "    goto b_end;\n"
         "\n"
         "b_B2:\n"
@@ -517,13 +517,13 @@ static void test_print_spacing(void)
         "    rt_init(argc, argv);\n"
         "\n"
         "    // 10 PRINT 1,TAB(5);SPC(A);POS(0);FRE(\"\")\n"
-        "    print_number(&std_output, 1.0);\n"
-        "    print_comma(&std_output);\n"
+        "    print_number(rt_out, 1.0);\n"
+        "    print_comma(rt_out);\n"
         "    rt_tab(5.0, 10);\n"
         "    rt_spc(b_f_A, 10);\n"
-        "    print_number(&std_output, rt_pos(0.0));\n"
-        "    print_number(&std_output, rt_fre(0.0));\n"
-        "    print_newline(&std_output);\n"
+        "    print_number(rt_out, rt_pos(0.0));\n"
+        "    print_number(rt_out, rt_fre(0.0));\n"
+        "    print_newline(rt_out);\n"
         "    goto b_end;\n"
         "\n"
         "b_end:\n"
@@ -633,13 +633,13 @@ static void test_strings(void)
         "    if (!(b_true)) goto b_end;\n"
         "\n"
         "    // 20 IF LEFT$(A$,1)=\"A\" THEN PRINT A$;LEN(A$+B$):CLR\n"
-        "    oputb(&std_output, b_s_A);\n"
+        "    oputb(rt_out, b_s_A);\n"
         "    {\n"
         "        bstring b_t1 = bstr_concat(b_s_A, b_s_B);\n"
-        "        print_number(&std_output, (floating)bstr_len(b_t1));\n"
+        "        print_number(rt_out, (floating)bstr_len(b_t1));\n"
         "        bstr_release(b_t1);\n"
         "    }\n"
-        "    print_newline(&std_output);\n"
+        "    print_newline(rt_out);\n"
         "    b_clr();\n"
         "    goto b_end;\n"
         "\n"
@@ -752,9 +752,9 @@ static void test_functions(void)
         "    // 10 DEF FN A(X)=X*X\n"
         "    b_fd_A = 1;\n"
         "    // 20 PRINT FN A(2);1<=>2\n"
-        "    print_number(&std_output, b_fn_A(2.0, 20));\n"
-        "    print_number(&std_output, ((void)1.0, (void)2.0, -1.0));\n"
-        "    print_newline(&std_output);\n"
+        "    print_number(rt_out, b_fn_A(2.0, 20));\n"
+        "    print_number(rt_out, ((void)1.0, (void)2.0, -1.0));\n"
+        "    print_newline(rt_out);\n"
         "    goto b_end;\n"
         "\n"
         "b_end:\n"
@@ -842,6 +842,51 @@ static void test_get(void)
 }
 
 
+// OPEN, PRINT#, CMD, INPUT#, GET# and CLOSE call the support code; PRINT#
+// writes to rt_out, and makes PRINT write to the screen again after it
+static void test_files(void)
+{
+    TEST(generates(
+        "10 OPEN 1,0:OPEN 4,4,7,\"P\":PRINT#4,\"A\";:CMD 4\n"
+        "20 INPUT#1,A$,B:GET#1,C$:CLOSE 1\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static bstring b_s_A;\n"
+        "static floating b_f_B;\n"
+        "static bstring b_s_C;\n"
+        "static bstring b_c_1;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "    b_c_1 = bstr_constant(range_n(\"P\", 1));\n"
+        "\n"
+        "    // 10 OPEN 1,0:OPEN 4,4,7,\"P\":PRINT#4,\"A\";:CMD 4\n"
+        "    rt_open(1.0, 0.0, 0.0, NULL, 10);\n"
+        "    rt_open(4.0, 4.0, 7.0, b_c_1, 10);\n"
+        "    rt_print_to(4.0, 10);\n"
+        "    oputz(rt_out, \"A\");\n"
+        "    rt_print_done();\n"
+        "    rt_cmd(4.0, 10);\n"
+        "    // 20 INPUT#1,A$,B:GET#1,C$:CLOSE 1\n"
+        "    rt_input_file(1.0, 20);\n"
+        "    bstr_set(&b_s_A, rt_input_file_string(20));\n"
+        "    b_f_B = rt_input_file_number(20);\n"
+        "    rt_get_file(1.0, 20);\n"
+        "    bstr_set(&b_s_C, rt_get_string());\n"
+        "    rt_close(1.0, 20);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 static void test_list_new(void)
 {
     TEST(generates(
@@ -866,8 +911,8 @@ static void test_list_new(void)
         "    rt_init(argc, argv);\n"
         "\n"
         "    // 10 ?\"A\":IF A THEN LIST\n"
-        "    oputz(&std_output, \"A\");\n"
-        "    print_newline(&std_output);\n"
+        "    oputz(rt_out, \"A\");\n"
+        "    print_newline(rt_out);\n"
         "    if (!(b_f_A != 0)) goto b_B2;\n"
         "\n"
         "    // 10 ?\"A\":IF A THEN LIST\n"
@@ -921,14 +966,14 @@ static void test_data_clock(void)
         "    bstr_set(&b_s_B, rt_read_string(20));\n"
         "    rt_restore();\n"
         "    rt_set_clock(b_c_1, 20);\n"
-        "    print_number(&std_output, (floating)clock_jiffies());\n"
+        "    print_number(rt_out, (floating)clock_jiffies());\n"
         "    {\n"
         "        bstring b_t1 = clock_hms();\n"
-        "        oputb(&std_output, b_t1);\n"
+        "        oputb(rt_out, b_t1);\n"
         "        bstr_release(b_t1);\n"
         "    }\n"
-        "    print_number(&std_output, rt_st());\n"
-        "    print_newline(&std_output);\n"
+        "    print_number(rt_out, rt_st());\n"
+        "    print_newline(rt_out);\n"
         "    goto b_end;\n"
         "\n"
         "b_end:\n"
@@ -990,6 +1035,7 @@ void test_codegen(void)
     test_list_new();
     test_input();
     test_get();
+    test_files();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {

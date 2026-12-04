@@ -682,3 +682,46 @@ FOUND Q
  0  64 
 
 Error in line 10: Syntax error: GET reads the key "A", which is not a number
+
+
+20-files.bas and its errors
+---------------------------
+
+Purpose: Logical files on the keyboard, the screen and the printer: OPEN,
+         CLOSE, PRINT#, CMD, INPUT# and GET#
+Set:     2026-12-04
+Reached: 2026-12-04
+
+20-files.bas: PRINT# writes to the screen (file 1) and the printer (file
+4), which are both standard output, as PRINT writes. CMD makes PRINT write
+to the printer until PRINT# (line 30). CLOSE of a file that is not open
+does nothing (line 40). INPUT# reads from the keyboard (file 2), the lines
+in 20-files.in, without a prompt and without writing the lines; it reads
+the rest of its values from the next line without "??" (line 50), ignores
+extra values without a word (line 60), and gets "" with ST 64 at the end
+of the input (line 80). GET# takes a key (line 70).
+
+20-open-error.bas: OPEN of a file that is already open.
+20-not-open-error.bas: PRINT# to a file that is not open.
+20-disk-error.bas: Disk drives are not supported yet.
+20-file-data-error.bas: INPUT# reads a value that is not a number, which
+is an error, not "?Redo from start".
+
+Expected output, also in the .out and .err files:
+
+SCREEN 2 
+AB
+PRINTER    3 
+CMD ON
+STILL CMD
+END CMD
+SCREEN AGAIN
+X 5 
+[] 0 
+[K] 0 
+[] 64 
+
+Error in line 20: File open: file 1 is already open
+Error in line 20: File not open: PRINT# uses file 1, which is not open
+Error in line 10: Device not present: device 8, a disk drive, is not supported yet
+Error in line 20: File data: INPUT# reads "X", which is not a number

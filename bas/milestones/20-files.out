@@ -1,0 +1,11 @@
+SCREEN 2 
+AB
+PRINTER    3 
+CMD ON
+STILL CMD
+END CMD
+SCREEN AGAIN
+X 5 
+[] 0 
+[K] 0 
+[] 64 

@@ -91,6 +91,8 @@ Some of it may later move into a README.
   and native paths, suffixes, extensions and the search order.
 - `etc/petscii.txt` - how control codes are written in strings (`{CLR}` and
   so on) and what they become.
+- `etc/devices.txt` - the devices (keyboard, screen, printer) and how OPEN,
+  CLOSE, PRINT#, INPUT#, GET# and CMD use them; disk files are not there yet.
 - `etc/keyboard.txt` - how INPUT and GET read standard input, which may be a
   terminal, a file or a pipe, and what a programmer should know about it.
 - `etc/limits.txt` - the limits of the C64, how each is handled (most are
@@ -288,7 +290,12 @@ The modules:
   turns them on again for INPUT, at the end of the program and on Ctrl-C.
   GET never waits, also not on a pipe (`poll()`). When standard input
   ends, INPUT gets an empty line and GET no key, and ST gets 64, so
-  programs can read files and pipes to their end.
+  programs can read files and pipes to their end. PRINT, PRINT# and CMD
+  write to `rt_out`, which is standard output unless CMD or PRINT# sets
+  it to a file; the logical files of OPEN are a table of 256 in the
+  support code, which knows the keyboard (0), the screen (3) and the
+  printer (4), both of the latter on standard output for now. INPUT# and
+  GET# read the keyboard through the same runtime as INPUT and GET.
   Letters are taken as typed, which is to be looked at again (a TODO in
   `input.h`). AND, OR and NOT round
   down, as on the C64, but to 64-bit integers, not 16-bit ones; of

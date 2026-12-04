@@ -699,20 +699,22 @@ static void put_string_literal(generator* g, char_range str)
 }
 
 
-// PRINT. As on the C64, a newline ends it unless the last item is ';', ',',
-// TAB( or SPC(. Each item is a C statement of its own, with its own
-// temporaries, so they are computed in order
-static void put_PRINT(generator* g, const ast_stmt* stmt)
+// The list of PRINT, PRINT# or CMD, from parameter 'first' of 'stmt', to
+// rt_out. As on the C64, a new line ends it, unless its last item is ';',
+// ',', TAB( or SPC(, or it has no items and 'empty' is false. Each item is a
+// C statement of its own, with its own temporaries, so they are computed in
+// order
+static void put_print_list(generator* g, const ast_stmt* stmt, size_t first, bool empty)
 {
-    bool newline = true;
-    for (size_t i = 0; i < stmt->param.count; ++i) {
+    bool newline = empty;
+    for (size_t i = first; i < stmt->param.count; ++i) {
         const ast_expr* item = stmt->param.items[i];
         newline = true;
         if (item->tag == e_semicolon) {
             newline = false;
         } else if (item->tag == e_comma) {
             newline = false;
-            oputz(&g->out, "    print_comma(&std_output);\n");
+            oputz(&g->out, "    print_comma(rt_out);\n");
         } else if (item->tag == e_TAB || item->tag == e_SPC) {
             newline = false;
             const ast_expr* arg = item->arguments.items[0];
@@ -724,18 +726,18 @@ static void put_PRINT(generator* g, const ast_stmt* stmt)
         } else if (item->tag == e_string
                    && !memchr(literal_text(item->known.string.value).str, '\0',
                               literal_text(item->known.string.value).len)) {
-            oputz(&g->out, "    oputz(&std_output, ");
+            oputz(&g->out, "    oputz(rt_out, ");
             put_string_literal(g, literal_text(item->known.string.value));
             oputz(&g->out, ");\n");
         } else if (item->result == r_string) {
             bool temps = open_temps(g, &item, 1);
-            oprint(&g->out, "$Zoputb(&std_output, ", g->ind);
+            oprint(&g->out, "$Zoputb(rt_out, ", g->ind);
             put_sexpr(g, item);
             oputz(&g->out, ");\n");
             close_temps(g, temps);
         } else if (item->result == r_number) {
             bool temps = open_temps(g, &item, 1);
-            oprint(&g->out, "$Zprint_number(&std_output, ", g->ind);
+            oprint(&g->out, "$Zprint_number(rt_out, ", g->ind);
             put_expr(g, item);
             oputz(&g->out, ");\n");
             close_temps(g, temps);
@@ -744,8 +746,86 @@ static void put_PRINT(generator* g, const ast_stmt* stmt)
         }
     }
     if (newline) {
-        oputz(&g->out, "    print_newline(&std_output);\n");
+        oputz(&g->out, "    print_newline(rt_out);\n");
     }
+}
+
+
+// PRINT, to the screen or the file of CMD
+static void put_PRINT(generator* g, const ast_stmt* stmt)
+{
+    put_print_list(g, stmt, 0, true);
+}
+
+
+// A call of 'function' with the first 'count' parameters of 'stmt', numbers
+// or borrowed strings, and the line
+static void put_call(generator* g, const char* function, const ast_stmt* stmt, size_t count)
+{
+    const ast_expr* const* params = (const ast_expr* const*)stmt->param.items;
+    bool temps = open_temps(g, params, count);
+    oprint(&g->out, "$Z$Z(", g->ind, function);
+    for (size_t i = 0; i < count; ++i) {
+        if (params[i]->result == r_string) {
+            put_sexpr(g, params[i]);
+        } else {
+            put_expr(g, params[i]);
+        }
+        oputz(&g->out, ", ");
+    }
+    oprint(&g->out, "$L);\n", stmt->line->lineno);
+    close_temps(g, temps);
+}
+
+
+// OPEN file, device, secondary address, name; as on the C64, the device is
+// 1 (the tape) if left out, the secondary address 0 and the name ""
+static void put_OPEN(generator* g, const ast_stmt* stmt)
+{
+    size_t count = stmt->param.count;
+    const ast_expr* const* params = (const ast_expr* const*)stmt->param.items;
+    bool temps = open_temps(g, params, count);
+    oprint(&g->out, "$Zrt_open(", g->ind);
+    put_expr(g, params[0]);
+    oputz(&g->out, ", ");
+    if (count > 1) {
+        put_expr(g, params[1]);
+    } else {
+        oputz(&g->out, "1.0");
+    }
+    oputz(&g->out, ", ");
+    if (count > 2) {
+        put_expr(g, params[2]);
+    } else {
+        oputz(&g->out, "0.0");
+    }
+    oputz(&g->out, ", ");
+    if (count > 3) {
+        put_sexpr(g, params[3]);
+    } else {
+        oputz(&g->out, "NULL");
+    }
+    oprint(&g->out, ", $L);\n", stmt->line->lineno);
+    close_temps(g, temps);
+}
+
+
+// PRINT# file, list: the list goes to the file, and after it PRINT writes
+// to the screen again
+static void put_PRINT_hash(generator* g, const ast_stmt* stmt)
+{
+    put_call(g, "rt_print_to", stmt, 1);
+    put_print_list(g, stmt, 1, true);
+    oputz(&g->out, "    rt_print_done();\n");
+}
+
+
+// CMD file, list: PRINT writes to the file from now on, the list first. CMD
+// without a list writes nothing
+static void put_CMD(generator* g, const ast_stmt* stmt)
+{
+    put_call(g, "rt_cmd", stmt, 1);
+    put_print_list(g, stmt, 1, false);
 }
 
 
@@ -956,6 +1036,29 @@ static void put_INPUT(generator* g, const ast_stmt* stmt)
 }
 
 
+// INPUT# and GET#: 'begin' checks the file, then each variable gets what
+// the function 'number' or 'string' gives, called with the line, or for
+// 'string' without it if 'string_line' is false
+static void put_file_read(generator* g, const ast_stmt* stmt, const char* begin,
+                          const char* number, const char* string, bool string_line)
+{
+    line_number line = stmt->line->lineno;
+    put_call(g, begin, stmt, 1);
+    for (size_t i = 1; i < stmt->param.count; ++i) {
+        const ast_expr* target = stmt->param.items[i];
+        char value[64];
+        if (target->result == r_string && !string_line) {
+            snprintf(value, sizeof(value), "%s()", string);
+        } else if (target->result == r_string) {
+            snprintf(value, sizeof(value), "%s(%llu)", string, (unsigned long long)line);
+        } else {
+            snprintf(value, sizeof(value), "%s(%llu)", number, (unsigned long long)line);
+        }
+        put_store(g, target, value, line);
+    }
+}
+
+
 // A statement other than the last of its block, or the part of the last that
 // is done before the jump
 static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* block)
@@ -971,6 +1074,25 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             break;
         case s_INPUT:
             put_INPUT(g, stmt);
+            break;
+        case s_OPEN:
+            put_OPEN(g, stmt);
+            break;
+        case s_CLOSE:
+            put_call(g, "rt_close", stmt, 1);
+            break;
+        case s_PRINT_hash:
+            put_PRINT_hash(g, stmt);
+            break;
+        case s_CMD:
+            put_CMD(g, stmt);
+            break;
+        case s_INPUT_hash:
+            put_file_read(g, stmt, "rt_input_file", "rt_input_file_number",
+                          "rt_input_file_string", true);
+            break;
+        case s_GET_hash:
+            put_file_read(g, stmt, "rt_get_file", "rt_get_number", "rt_get_string", false);
             break;
         case s_GET:
             for (size_t i = 0; i < stmt->param.count; ++i) {
