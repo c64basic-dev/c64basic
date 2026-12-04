@@ -125,8 +125,8 @@ line number), that 0 and a number past the last line number go on after ON
 after ON ... GOSUB whichever line it called. The program ends with STOP,
 which writes where it stopped, as the C64 writes BREAK IN 100.
 
-A negative number stops the program with an error, as on the C64; -0.5 is
-taken as below 0, which is worth checking in an emulator. The C64 also
+A negative number stops the program with an error, as on the C64, also
+-0.5, which the C64 does not take as 0 (checked in an emulator). The C64 also
 stops at a number above 255, as it reads the number into a byte, but that
 is a detail no program that works on the C64 depends on, so here any
 number past the last line number goes on after ON, as line 95 shows.
@@ -349,3 +349,38 @@ AB    5              20
 
  1
 Error in line 20: Illegal quantity: the number of TAB is -1, but must not be negative
+
+
+12-arrays.bas, 12-subscript-error.bas and 12-redim-error.bas
+------------------------------------------------------------
+
+Purpose: Arrays of floating point numbers
+Set:     2026-12-04
+Reached: 2026-12-04
+
+DIM gives an array its bounds, from 0 up to the bound in each dimension; an
+array used before DIM gets the bound 10 in every dimension (Q and X, and A,
+B and Q again after CLR in line 120); an index is truncated (A(2.9) is
+A(2)); a simple variable in DIM only makes it exist (C); and CLR takes the
+arrays away. As for ON and TAB, the C64's limit of 32767 on bounds is
+lifted (R(300) would work on the C64 too, but larger ones would not); only
+a negative bound or index is an error. Line 180 uses an element of A as an
+index of A.
+
+Expected output, also in 12-arrays.out (note the trailing space at the end
+of each line):
+
+ 0  25  4  23  12  0
+ 7  0  0
+ 0  0  0
+ 1
+ 1  5
+
+An index past its bound, and DIM of an array that already exists, by DIM or
+by its use, stop the program, as on the C64:
+
+12-subscript-error.bas: Bad subscript: index 1 of A() is 6, but its bound is 5
+12-redim-error.bas: Redim'd array: A() is dimensioned already, by DIM or by its use
+
+An array used with different numbers of indices, which is right on the C64
+with CLR in between, is not supported by the compiler yet.

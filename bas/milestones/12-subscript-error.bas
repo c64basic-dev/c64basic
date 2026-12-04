@@ -1,0 +1,3 @@
+10 DIM A(5)
+20 PRINT 1;
+30 PRINT A(6)

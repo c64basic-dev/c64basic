@@ -233,6 +233,98 @@ RT_STATIC void rt_cont(void)
 }
 
 
+// An array of floating point numbers. Its number of dimensions is fixed by
+// the program, the size of each only when it is dimensioned, by DIM or by
+// its first use; until then 'data' is NULL
+typedef struct {
+    const char* name;       // As the program wrote it, for messages
+    size_t      rank;       // Number of dimensions
+    size_t*     sizes;      // Number of elements in each: the bound + 1
+    floating*   data;       // Row by row, the last index varying fastest
+} rt_array;
+
+
+// Dimension 'array' with the bounds in 'bounds', one for each dimension, in
+// 'line'. The C64 limits the bounds to 32767, a detail no program that works
+// on it depends on, so only a negative bound and an array too large for the
+// memory are errors
+static void rt_dimension(rt_array* array, const floating* bounds, line_number line)
+{
+    size_t* sizes = xmalloc_array(size_t, array->rank);
+    size_t count = 1;
+    for (size_t k = 0; k < array->rank; ++k) {
+        if (bounds[k] < 0) {
+            xfree(sizes);
+            rt_fail(line, "Illegal quantity: the bound of $Z() is $F, but must not be negative",
+                    array->name, bounds[k]);
+        }
+        if (!(bounds[k] < (floating)(SIZE_MAX / sizeof(floating)))
+            || (sizes[k] = (size_t)bounds[k] + 1) > SIZE_MAX / sizeof(floating) / count) {
+            xfree(sizes);
+            rt_fail(line, "Out of memory: $Z() is too large", array->name);
+        }
+        count *= sizes[k];
+    }
+    array->sizes = sizes;
+    array->data = xcalloc_array(floating, count);
+}
+
+
+// DIM of 'array' in 'line', with a bound for each dimension. As on the C64,
+// an array can only be dimensioned once, until CLR
+RT_STATIC void rt_dim(rt_array* array, const floating* bounds, line_number line)
+{
+    if (array->data) {
+        rt_fail(line, "Redim'd array: $Z() is dimensioned already, by DIM or by its use",
+                array->name);
+    }
+    rt_dimension(array, bounds, line);
+}
+
+
+// The element of 'array' with an index for each dimension in 'index', in
+// 'line'. As on the C64, an array not dimensioned yet gets the bound 10 in
+// every dimension, and an index is truncated and must be within its bound
+// PERF: a loop over the dimensions and an array of indices for each use;
+//       specialized code for one and two dimensions, and checks the
+//       analysis can show are not needed, could be left out
+RT_STATIC floating* rt_elem(rt_array* array, const floating* index, line_number line)
+{
+    if (!array->data) {
+        floating* bounds = xmalloc_array(floating, array->rank);
+        for (size_t k = 0; k < array->rank; ++k) {
+            bounds[k] = 10;
+        }
+        rt_dimension(array, bounds, line);
+        xfree(bounds);
+    }
+    size_t offset = 0;
+    for (size_t k = 0; k < array->rank; ++k) {
+        floating i = index[k];
+        if (i < 0) {
+            rt_fail(line, "Illegal quantity: an index of $Z() is $F, but must not be negative",
+                    array->name, i);
+        }
+        if (!(i < (floating)array->sizes[k])) {
+            rt_fail(line, "Bad subscript: index $N of $Z() is $F, but its bound is $N", k + 1,
+                    array->name, i, array->sizes[k] - 1);
+        }
+        offset = offset * array->sizes[k] + (size_t)i;
+    }
+    return &array->data[offset];
+}
+
+
+// CLR: the array is gone, and is dimensioned again by DIM or its next use
+RT_STATIC void rt_clr_array(rt_array* array)
+{
+    xfree(array->data);
+    xfree(array->sizes);
+    array->data = NULL;
+    array->sizes = NULL;
+}
+
+
 // A count of 'what' in 'line', as for ON and TAB, truncated. The C64 wants
 // it from 0 to 255, as it reads it into a byte, but that is a detail of the
 // C64 that no program that works on it depends on, so only a negative

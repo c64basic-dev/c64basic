@@ -278,7 +278,13 @@ The modules:
   FRE a fixed 2^29. Limits that are only details of the C64, which no
   program that works on it depends on, are lifted: the numbers of ON, TAB(
   and SPC( may be above 255 (only a negative one is an error), as AND, OR
-  and NOT use 64 bits. A real byte, as for POKE, keeps its limit. The
+  and NOT use 64 bits. A real byte, as for POKE, keeps its limit. Arrays
+  of floating point numbers are `rt_array` (`b_a_NAME`), with the number of
+  dimensions of their first use; DIM is `rt_dim()`, and an element
+  `rt_elem()`, which dimensions the array with 10 at its first use and
+  checks the indices; LET takes the element before computing the value, so
+  errors come in the C64's order. An array used with different numbers of
+  indices (right on the C64 with CLR in between) is not supported yet. The
   compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
   point variable, `b_B<n>` for the label of block n as in `flow`), the
   support code uses `rt_`, and nothing in the runtime or the support code may

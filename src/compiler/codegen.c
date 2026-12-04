@@ -76,10 +76,52 @@ NORETURN static void unsupported_stmt(const generator* g, const ast_stmt* stmt)
 static void put_expr(generator* g, const ast_expr* expr);
 
 
-// The name of the variable of 'expr', an e_varref
+// A call of 'function' for the array of 'expr', an e_varref with indices,
+// with an array of the indices, or of the bounds in DIM, and the line. An
+// array whose uses have different numbers of indices can be right on the
+// C64, with CLR in between, but the compiler cannot handle it yet
+static void put_array_call(generator* g, const ast_expr* expr, const char* function)
+{
+    const ast_symbol* symbol = expr->analysis.symbol;
+    if (expr->src.varref.type != v_float_array || !symbol) {
+        unsupported_expr(g, expr);
+    }
+    if (expr->arguments.count != symbol->dimensions) {
+        begin_error(g, expr->line, expr->source_pos);
+        msg_print("$R() with $N indices here, but $N in line $L, is not supported by the "
+                  "compiler yet", expr->src.varref.used_name->text, expr->arguments.count,
+                  symbol->dimensions, symbol->first_use->line->lineno);
+        end_error();
+    }
+    oprint(&g->out, "$Z(&b_a_$R, (const floating[]){", function, symbol->normalized->text);
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        if (i > 0) {
+            oputz(&g->out, ", ");
+        }
+        put_expr(g, expr->arguments.items[i]);
+    }
+    oprint(&g->out, "}, $L)", expr->line->lineno);
+}
+
+
+// A pointer to the element of 'expr', an e_varref with indices
+static void put_element(generator* g, const ast_expr* expr)
+{
+    put_array_call(g, expr, "rt_elem");
+}
+
+
+// The variable of 'expr', an e_varref: a simple variable or an element of an
+// array
 static void put_variable(generator* g, const ast_expr* expr)
 {
     const ast_symbol* symbol = expr->analysis.symbol;
+    if (expr->arguments.count > 0) {
+        oputz(&g->out, "(*");
+        put_element(g, expr);
+        oputc(&g->out, ')');
+        return;
+    }
     if (expr->src.varref.type != v_float || !symbol) {
         unsupported_expr(g, expr);
     }
@@ -218,9 +260,6 @@ static void put_expr(generator* g, const ast_expr* expr)
             put_number(g, expr->known.number.value);
             break;
         case e_varref:
-            if (expr->arguments.count > 0) {
-                unsupported_expr(g, expr);
-            }
             put_variable(g, expr);
             break;
         case e_unary_plus:
@@ -395,11 +434,33 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
         case s_DATA:
             break;
         case s_LET:
+            if (stmt->param.items[0]->arguments.count > 0) {
+                // As on the C64, the element is found before the value
+                // is computed, so an error in its index comes first
+                oputz(&g->out, "    {\n        floating* b_element = ");
+                put_element(g, stmt->param.items[0]);
+                oputz(&g->out, ";\n        *b_element = ");
+                put_expr(g, stmt->param.items[1]);
+                oputz(&g->out, ";\n    }\n");
+                break;
+            }
             oputz(&g->out, "    ");
             put_variable(g, stmt->param.items[0]);
             oputz(&g->out, " = ");
             put_expr(g, stmt->param.items[1]);
             oputz(&g->out, ";\n");
+            break;
+        case s_DIM:
+            // A simple variable in DIM only makes it exist, as it does
+            for (size_t i = 0; i < stmt->param.count; ++i) {
+                const ast_expr* array = stmt->param.items[i];
+                if (array->arguments.count == 0) {
+                    continue;
+                }
+                oputz(&g->out, "    ");
+                put_array_call(g, array, "rt_dim");
+                oputz(&g->out, ";\n");
+            }
             break;
         case s_PRINT:
             put_PRINT(g, stmt);
@@ -649,11 +710,17 @@ static void put_variables(generator* g)
 {
     for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
          symbol = symbol->next) {
+        const ast_expr* use = symbol->first_use;
+        if (symbol->type == v_float_array) {
+            oprint(&g->out, "static rt_array b_a_$R = { ", symbol->normalized->text);
+            put_string_literal(g, use->src.varref.used_name->text);
+            oprint(&g->out, ", $N, NULL, NULL };\n", symbol->dimensions);
+            continue;
+        }
         if (symbol->type != v_float) {
-            const ast_expr* use = symbol->first_use;
             begin_error(g, use->line, use->source_pos);
-            msg_print("$R$Z is not supported by the compiler yet: only simple floating "
-                      "point variables are", use->src.varref.used_name->text,
+            msg_print("$R$Z is not supported by the compiler yet: only floating point "
+                      "variables and arrays are", use->src.varref.used_name->text,
                       ast_type_suffix(symbol->type));
             end_error();
         }
@@ -669,7 +736,11 @@ static void put_clr(generator* g)
     oputz(&g->out, "\n\nstatic void b_clr(void)\n{\n");
     for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
          symbol = symbol->next) {
-        oprint(&g->out, "    b_f_$R = 0.0;\n", symbol->normalized->text);
+        if (symbol->type == v_float_array) {
+            oprint(&g->out, "    rt_clr_array(&b_a_$R);\n", symbol->normalized->text);
+        } else {
+            oprint(&g->out, "    b_f_$R = 0.0;\n", symbol->normalized->text);
+        }
     }
     oputz(&g->out, "    rt_clr();\n}\n");
 }

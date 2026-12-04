@@ -532,6 +532,57 @@ static void test_print_spacing(void)
 }
 
 
+// Arrays are rt_array, with the number of dimensions of their first use; DIM
+// is rt_dim() and an element rt_elem(), whose pointer LET takes before the
+// value is computed. A simple variable in DIM does nothing. CLR frees them
+static void test_arrays(void)
+{
+    TEST(generates(
+        "10 DIM A(5),B(2,3),C\n"
+        "20 A(1)=B(I,2)+C:CLR\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static rt_array b_a_A = { \"A\", 1, NULL, NULL };\n"
+        "static rt_array b_a_B = { \"B\", 2, NULL, NULL };\n"
+        "static floating b_f_C;\n"
+        "static floating b_f_I;\n"
+        "\n"
+        "\n"
+        "static void b_clr(void)\n"
+        "{\n"
+        "    rt_clr_array(&b_a_A);\n"
+        "    rt_clr_array(&b_a_B);\n"
+        "    b_f_C = 0.0;\n"
+        "    b_f_I = 0.0;\n"
+        "    rt_clr();\n"
+        "}\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 DIM A(5),B(2,3),C\n"
+        "    rt_dim(&b_a_A, (const floating[]){5.0}, 10);\n"
+        "    rt_dim(&b_a_B, (const floating[]){2.0, 3.0}, 10);\n"
+        "    // 20 A(1)=B(I,2)+C:CLR\n"
+        "    {\n"
+        "        floating* b_element = rt_elem(&b_a_A, (const floating[]){1.0}, 20);\n"
+        "        *b_element = rt_add((*rt_elem(&b_a_B, (const floating[]){b_f_I, 2.0}, 20)), "
+        "b_f_C, 20);\n"
+        "    }\n"
+        "    b_clr();\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
@@ -542,8 +593,8 @@ static void test_errors(void)
     TEST(fails("10 PRINT 1:A$=\"X\"\n",
                "10 PRINT 1:A$=\"X\"\n"
                "           ^\n"
-               "prog.bas:10: error: A$ is not supported by the compiler yet: only simple "
-               "floating point variables are\n"));
+               "prog.bas:10: error: A$ is not supported by the compiler yet: only floating "
+               "point variables and arrays are\n"));
     // e_test is never supported, so this stays true whatever is added
     parser.parse.test_syntax = true;
     TEST(fails("10 PRINT 1+!\n",
@@ -555,6 +606,11 @@ static void test_errors(void)
                "10 GOTO 20\n"
                "        ^\n"
                "prog.bas:10: error: Line 20 does not exist\n"));
+    TEST(fails("10 PRINT A(1)\n20 CLR:PRINT A(1,1)\n",
+               "20 CLR:PRINT A(1,1)\n"
+               "             ^\n"
+               "prog.bas:20: error: A() with 2 indices here, but 1 in line 10, is not "
+               "supported by the compiler yet\n"));
     TEST(fails("10 ON X GOSUB 10,20\n",
                "10 ON X GOSUB 10,20\n"
                "                 ^\n"
@@ -577,6 +633,7 @@ void test_codegen(void)
     test_logic();
     test_math();
     test_print_spacing();
+    test_arrays();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {
