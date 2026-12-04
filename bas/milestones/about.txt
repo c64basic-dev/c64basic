@@ -545,3 +545,87 @@ LINES 20-40:A{RVS ON}B 6.28318531
 40 DATA X, Y:PRINT π*2:REM  π
 
 NEW
+
+
+18-input.bas, 18-empty.bas and 18-input-error.bas
+-------------------------------------------------
+
+Purpose: INPUT from the keyboard, which is standard input
+Set:     2026-12-04
+Reached: 2026-12-04
+
+The lines typed are in 18-input.in and 18-empty.in. As standard input is
+not a terminal, the program writes each line it reads after the prompt, so
+the output looks as on the screen.
+
+18-input.bas: INPUT writes its prompt and "? ". Values are separated by
+',', and when a line has too few, INPUT asks for more with "?? " (line
+30). A value in quotes may hold ',' and spaces; otherwise spaces before a
+value are skipped, as are spaces at the end of the line. More values than
+variables gives "?Extra ignored" with what is ignored (line 50), and an
+integer variable gets the number rounded down (-8). A value that is not a
+number makes INPUT start again with "?Redo from start" and why (line 70);
+spaces inside a number are ignored, as everywhere in C64 BASIC (120).
+Elements of arrays can be read into (line 100). A ':' ends what INPUT
+takes from a line, so it asks for B$ with "?? " (line 110), as in VICE. A
+number cannot be in quotes, and nothing but spaces may follow a closing
+quote (line 120).
+
+The C64 writes only "?REDO FROM START" and "?EXTRA IGNORED", in capitals
+as it has no lower case when it starts; here they are in lower case, and
+also say why, and what.
+
+18-empty.bas: An empty line ends INPUT at once, and the variables keep
+their values (5, X, 0 and 0), as in VICE. After "?? " an empty line is an
+empty field instead, so F and G get 0, and INPUT asks again for G, also as
+in VICE.
+
+18-input-error.bas: The end of standard input, which the keyboard of the
+C64 never has, is an error.
+
+Expected output, also in 18-input.out, 18-empty.out, 18-input-error.out
+and 18-input-error.err:
+
+NAME? MARTIN
+HELLO, MARTIN
+? 1
+?? 2
+ 3 
+LIST? " A, B ",C
+?? -7.9,5
+?Extra ignored: ",5"
+ A, B /C/-8 
+? 12X
+?Redo from start: "12X" is not a number
+?  1 2 E1
+ 120 
+?   LEADING
+[LEADING]
+? 4,5
+ 4  5 
+? X:Y
+?? 
+X/
+? "5"
+?Redo from start: a number cannot be in quotes
+? 6
+? "A" B
+?Redo from start: "B" comes after the closing quote
+? "A B"
+ 6 A B
+
+? 
+ 5 
+? 
+[X]
+? 
+ 0  0 
+? 1
+?? 
+?? 
+ 1  0  0 
+END
+
+BEFORE
+? 
+Error in line 20: Out of input: INPUT finds the end of the input

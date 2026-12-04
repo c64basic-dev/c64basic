@@ -190,6 +190,19 @@ static void test_str_val(void)
         TEST(bstr_val(str) == vals[i].value);
         bstr_release(str);
     }
+    static const struct {
+        const char* text;
+        floating    value;
+        bool        whole;
+    } texts[] = {
+        { "", 0, true }, { " 1 2 ", 12, true }, { "12AB", 12, false }, { "-", 0, true },
+        { "1E", 1, true }, { "1.2.3", 1.2, false }, { "\"5\"", 0, false }, { "5,", 5, false },
+    };
+    for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); ++i) {
+        floating value = -1;
+        TEST(text_val(range_z(texts[i].text), &value) == texts[i].whole);
+        TEST(value == texts[i].value);
+    }
     bstring big = make(lit("1E400"));
     TEST(bstr_val(big) > 1e308);
     bstr_release(big);

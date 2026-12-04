@@ -845,32 +845,29 @@ static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
 static size_t def_number(const ast_stmt* stmt);
 
 
-// READ into 'target' in 'line'. As for LET, an element of an array is found
-// before the item is read
-// PERF: where the analysis can follow the order of READ and RESTORE, it
-//       knows which item each READ takes, so the checks for the end of the
-//       DATA and for a number could be left out, and a number taken as a
-//       constant
-static void put_READ(generator* g, const ast_expr* target, line_number line)
+// Store in 'target' the value of 'value', C code for a number or an owned
+// string, as READ and INPUT do. An element of an array is found first, and
+// 'value' is evaluated after that
+static void put_store(generator* g, const ast_expr* target, const char* value, line_number line)
 {
     varref_type type = target->src.varref.type;
     bool string = target->result == r_string;
     bool integer = type == v_integer || type == v_integer_array;
-    const char* read = string ? "rt_read_string" : "rt_read_number";
     bool block = target->arguments.count > 0;
+    const char* ind = g->ind;
     if (block) {
-        oputz(&g->out, "    {\n");
-        g->ind = "        ";
+        oprint(&g->out, "$Z{\n", ind);
+        g->ind = strcmp(ind, "    ") == 0 ? "        " : "            ";
         for (size_t i = 0; i < target->arguments.count; ++i) {
             hoist(g, target->arguments.items[i]);
         }
-        oprint(&g->out, "        $Z* b_element = ",
+        oprint(&g->out, "$Z$Z* b_element = ", g->ind,
                string ? "bstring" : integer ? "integer" : "floating");
         put_array_call(g, target, string ? "rt_selem" : integer ? "rt_ielem" : "rt_elem");
         oputz(&g->out, ";\n");
-        oputz(&g->out, string ? "        bstr_set(b_element, " : "        *b_element = ");
+        oprint(&g->out, string ? "$Zbstr_set(b_element, " : "$Z*b_element = ", g->ind);
     } else {
-        oputz(&g->out, "    ");
+        oputz(&g->out, g->ind);
         if (string) {
             oputz(&g->out, "bstr_set(&");
             put_sexpr(g, target);
@@ -881,11 +878,77 @@ static void put_READ(generator* g, const ast_expr* target, line_number line)
         }
     }
     if (integer) {
-        oprint(&g->out, "rt_integer($Z($L), $L);\n", read, line, line);
+        oprint(&g->out, "rt_integer($Z, $L);\n", value, line);
     } else {
-        oprint(&g->out, "$Z($L)$Z;\n", read, line, string ? ")" : "");
+        oprint(&g->out, "$Z$Z;\n", value, string ? ")" : "");
     }
-    close_temps(g, block);
+    if (block) {
+        release_temps(g);
+        oprint(&g->out, "$Z}\n", ind);
+        g->ind = ind;
+    }
+}
+
+
+// READ into 'target' in 'line'. As for LET, an element of an array is found
+// before the item is read
+// PERF: where the analysis can follow the order of READ and RESTORE, it
+//       knows which item each READ takes, so the checks for the end of the
+//       DATA and for a number could be left out, and a number taken as a
+//       constant
+static void put_READ(generator* g, const ast_expr* target, line_number line)
+{
+    char value[64];
+    snprintf(value, sizeof(value), "%s(%llu)",
+             target->result == r_string ? "rt_read_string" : "rt_read_number",
+             (unsigned long long)line);
+    put_store(g, target, value, line);
+}
+
+
+// INPUT in 'line': a loop with rt_input() as its condition, which goes
+// round again only when a field cannot be read (REDO FROM START). Each
+// value is read before an element of an array is found for it, so leaving
+// the loop never leaves temporaries behind
+static void put_INPUT(generator* g, const ast_stmt* stmt)
+{
+    line_number line = stmt->line->lineno;
+    size_t first = 0;
+    bool number = false;
+    bool string = false;
+    for (size_t i = 0; i < stmt->param.count; ++i) {
+        const ast_expr* param = stmt->param.items[i];
+        if (param->tag == e_string) {
+            first = i + 1;
+        } else if (param->result == r_string) {
+            string = true;
+        } else {
+            number = true;
+        }
+    }
+    oputz(&g->out, "    while (rt_input(");
+    if (first > 0) {
+        put_string_literal(g, literal_text(stmt->param.items[0]->known.string.value));
+    } else {
+        oputz(&g->out, "NULL");
+    }
+    oprint(&g->out, ", $L)) {\n", line);
+    if (number) {
+        oputz(&g->out, "        floating b_n;\n");
+    }
+    if (string) {
+        oputz(&g->out, "        bstring b_s;\n");
+    }
+    g->ind = "        ";
+    for (size_t i = first; i < stmt->param.count; ++i) {
+        const ast_expr* target = stmt->param.items[i];
+        bool is_string = target->result == r_string;
+        oprint(&g->out, "        if (!rt_input_$Z(&$Z, $L)) {\n            continue;\n        }\n",
+               is_string ? "string" : "number", is_string ? "b_s" : "b_n", line);
+        put_store(g, target, is_string ? "b_s" : "b_n", line);
+    }
+    g->ind = "    ";
+    oputz(&g->out, "        rt_input_end();\n    }\n");
 }
 
 
@@ -901,6 +964,9 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             for (size_t i = 0; i < stmt->param.count; ++i) {
                 put_READ(g, stmt->param.items[i], stmt->line->lineno);
             }
+            break;
+        case s_INPUT:
+            put_INPUT(g, stmt);
             break;
         case s_RESTORE:
             oputz(&g->out, "    rt_restore();\n");

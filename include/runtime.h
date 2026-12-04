@@ -18,6 +18,7 @@
 #include "runtime/error.h"
 #include "runtime/fsys.h"
 #include "runtime/init.h"
+#include "runtime/input.h"
 #include "runtime/ostream.h"
 #include "runtime/pool.h"
 #include "runtime/print.h"

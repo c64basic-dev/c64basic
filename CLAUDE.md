@@ -271,7 +271,16 @@ The modules:
   `rt_list()`, each on a new line as on the C64, and ends the program; NEW
   ends it as END does, without a warning, as no one writes it by mistake.
   Control codes in strings are listed in braces, such as {CLR}, where the
-  C64 shows reverse characters. AND, OR and NOT round
+  C64 shows reverse characters. INPUT is a loop with `rt_input()` as its
+  condition, which writes the prompt and reads a line; `rt_input_number()`
+  and `rt_input_string()` take each field into `b_n` or `b_s`, which then
+  goes to the variable or element. A field that cannot be read (REDO FROM
+  START) goes round the loop again, and an empty first line ends it,
+  leaving the variables as they were, as on the C64; after "?? " an empty
+  line is an empty field. How a line is split into fields is in the runtime
+  (`input.c`), as the interpreter needs it too; the keyboard is standard
+  input, and when that is not a terminal, the lines read are written to
+  the output, so it looks as on the screen. AND, OR and NOT round
   down, as on the C64, but to 64-bit integers, not 16-bit ones; of
   comparisons (only -1 or 0) they are `&`, `|` and `!` in C, otherwise
   `rt_and()`, `rt_or()` and `rt_not()`. SQR, LOG, EXP and `^` are

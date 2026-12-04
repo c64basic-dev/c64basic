@@ -1,0 +1,27 @@
+NAME? MARTIN
+HELLO, MARTIN
+? 1
+?? 2
+ 3 
+LIST? " A, B ",C
+?? -7.9,5
+?Extra ignored: ",5"
+ A, B /C/-8 
+? 12X
+?Redo from start: "12X" is not a number
+?  1 2 E1
+ 120 
+?   LEADING
+[LEADING]
+? 4,5
+ 4  5 
+? X:Y
+?? 
+X/
+? "5"
+?Redo from start: a number cannot be in quotes
+? 6
+? "A" B
+?Redo from start: "B" comes after the closing quote
+? "A B"
+ 6 A B

@@ -16,6 +16,7 @@ void test_cmdline(void);
 void test_error(void);
 void test_fsys(void);
 void test_init(void);
+void test_input(void);
 void test_ostream(void);
 void test_pool(void);
 void test_print(void);

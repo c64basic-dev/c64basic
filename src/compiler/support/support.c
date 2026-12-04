@@ -64,6 +64,7 @@ typedef struct {
     size_t      data_count;     // takes them, and the next one
     size_t      data_next;
     floating    status;     // ST, the status of I/O
+    bool        input_over; // INPUT has ended, see rt_input()
     int         argc;       // The arguments for the BASIC program, after
     char**      argv;       // the options of the runtime
 } rt_globals;
@@ -351,6 +352,116 @@ RT_STATIC bstring rt_read_string(line_number line)
 {
     const rt_data_item* item = rt_read(line);
     return bstr_from_utf8_lenient(range_n(item->text, item->len));
+}
+
+
+// Write 'prompt' and read a line from the keyboard for INPUT in 'line'. When
+// standard input is not a terminal, which shows the line, it is written, so
+// the output looks as on the screen. The end of the input is an error, as
+// the keyboard of the C64 has none. Returns false if the line is empty
+static bool rt_input_line(const char* prompt, line_number line)
+{
+    oputz(&std_output, prompt);
+    fflush(stdout);
+    if (!input_read(stdin)) {
+        rt_fail(line, "Out of input: INPUT finds the end of the input");
+    }
+    if (input_echo()) {
+        oputr(&std_output, range_n(runtime.input.text, runtime.input.len));
+        oputc(&std_output, '\n');
+    } else {
+        std_output.column = 0;
+    }
+    return runtime.input.len > 0;
+}
+
+
+// INPUT in 'line' is a loop with this as its condition. The first time, it
+// writes the prompt, which may be NULL, and "? ", and reads a line; so it
+// does after a field that cannot be read. After the last field, or an empty
+// first line, it is false. As on the C64, an empty first line ends INPUT at
+// once, and the variables keep their values
+RT_STATIC bool rt_input(const char* prompt, line_number line)
+{
+    if (rt.input_over) {
+        rt.input_over = false;
+        return false;
+    }
+    if (prompt) {
+        oputz(&std_output, prompt);
+    }
+    return rt_input_line("? ", line);
+}
+
+
+// After a field that cannot be read, INPUT starts again with its prompt.
+// The C64 says "?REDO FROM START"; here it is in lower case, as the C64
+// has no lower case when it starts, and says why
+static bool rt_redo(void)
+{
+    const input_state* in = &runtime.input;
+    switch (in->problem) {
+        case input_not_number:
+            oprint(&std_output, "?Redo from start: \"$R\" is not a number\n", in->bad);
+            break;
+        case input_quoted_number:
+            oputz(&std_output, "?Redo from start: a number cannot be in quotes\n");
+            break;
+        case input_after_quote:
+            oprint(&std_output, "?Redo from start: \"$R\" comes after the closing quote\n",
+                   in->bad);
+            break;
+    }
+    return false;
+}
+
+
+// The next number of INPUT in 'line', from a new line after "?? " if the
+// line has no more; an empty one there is an empty field, so 0 or "", as on
+// the C64. Returns false if INPUT must start again
+RT_STATIC bool rt_input_number(floating* value, line_number line)
+{
+    for (;;) {
+        input_result result = input_number(value);
+        if (result == input_ok) {
+            if (isinf(*value)) {
+                rt_fail(line, "Overflow: the number typed for INPUT is too large");
+            }
+            return true;
+        }
+        if (result == input_redo) {
+            return rt_redo();
+        }
+        rt_input_line("?? ", line);
+    }
+}
+
+
+// The next string of INPUT in 'line', as rt_input_number()
+RT_STATIC bool rt_input_string(bstring* value, line_number line)
+{
+    for (;;) {
+        input_result result = input_string(value);
+        if (result == input_ok) {
+            return true;
+        }
+        if (result == input_redo) {
+            return rt_redo();
+        }
+        rt_input_line("?? ", line);
+    }
+}
+
+
+// After the last field of INPUT: what is left of the line is ignored, as it
+// says, with what it is, in lower case as for rt_redo(), and the loop ends
+RT_STATIC void rt_input_end(void)
+{
+    char_range rest;
+    if (input_extra(&rest)) {
+        oprint(&std_output, "?Extra ignored: \"$R\"\n", rest);
+    }
+    rt.input_over = true;
 }
 
 

@@ -177,6 +177,23 @@ C64:  TAB(, SPC( and the comma of PRINT move the cursor right, which leaves
 Here: They write spaces, as the C64 does with PRINT# to a file or printer.
 
 
+INPUT
+-----
+
+C64:  A line typed is at most 80 characters, two lines of the screen, and
+      the keyboard has no end.
+Here: A line may be of any length. The keyboard is standard input, which
+      may end.
+Means: Fields of any length can be typed. When standard input ends, INPUT
+       stops the program with an error, "Out of input". When standard
+       input is not a terminal, the lines read are written to the output,
+       so it looks as on the screen.
+       "?REDO FROM START" and "?EXTRA IGNORED" are in lower case, as the
+       C64 only wrote capitals because it has no lower case when it
+       starts, and are followed by why and what, such as
+       ?Redo from start: "12X" is not a number.
+
+
 Errors
 ------
 

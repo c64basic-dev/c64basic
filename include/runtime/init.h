@@ -11,6 +11,7 @@
 
 #include "chars.h"
 #include "clock.h"
+#include "input.h"
 #include "pool.h"
 #include "region.h"
 #include "rnd.h"
@@ -36,6 +37,7 @@ typedef struct {
     size_t          live_strings;   // bstrings allocated and not released
     rnd_state       rnd;            // The random numbers of RND
     clock_state     clock;          // The clock of TI and TI$
+    input_state     input;          // The line INPUT takes apart
     struct {
         timers begin;
     } stats;

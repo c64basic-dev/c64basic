@@ -372,13 +372,15 @@ RT_STATIC bstring bstr_str(floating num)
 
 // Copy to 'out' the characters of 'text' that make a number, skipping
 // spaces: a sign, digits, a point and digits, and an exponent with a sign
-// and digits, any of them left out. 'out' has room for all of 'text'
-static void collect_number(char* out, char_range text)
+// and digits, any of them left out. 'out' has room for all of 'text'.
+// Returns how much of 'text' the number takes, spaces after it included
+static size_t collect_number(char* out, char_range text)
 {
     size_t n = 0;
+    size_t i = 0;
     int part = 0;   // 0: start, 1: digits, 2: after the point, 4: after E,
                     // 5: digits of the exponent
-    for (size_t i = 0; i < text.len; ++i) {
+    for (; i < text.len; ++i) {
         char ch = text.str[i];
         if (ch == ' ') {
             continue;
@@ -401,19 +403,28 @@ static void collect_number(char* out, char_range text)
         out[n++] = ch;
     }
     out[n] = '\0';
+    return i;
+}
+
+
+RT_STATIC bool text_val(char_range text, floating* value)
+{
+    char* number = (char*)xmalloc(text.len + 1);
+    size_t used = collect_number(number, text);
+    // strtod() converts nothing in eg. "-" or "E5", which leaves 0, and
+    // stops before an exponent without digits
+    floating num = strtod(number, NULL);
+    xfree(number);
+    *value = num == 0 ? 0 : num;    // Not -0
+    return used == text.len;
 }
 
 
 RT_STATIC floating bstr_val(bstring str)
 {
-    char_range text = bstr_getr(str);
-    char* number = (char*)xmalloc(text.len + 1);
-    collect_number(number, text);
-    // strtod() converts nothing in eg. "-" or "E5", which leaves 0, and
-    // stops before an exponent without digits
-    floating value = strtod(number, NULL);
-    xfree(number);
-    return value == 0 ? 0 : value;     // Not -0
+    floating value;
+    text_val(bstr_getr(str), &value);
+    return value;
 }
 
 

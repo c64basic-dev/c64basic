@@ -82,6 +82,12 @@ RT_EXTERN bstring bstr_str(floating num);
 RT_EXTERN floating bstr_val(bstring str);
 
 
+// The number of 'text' as VAL reads it, in '*value'. Returns whether the
+// number is all of 'text', spaces ignored, as INPUT needs; "" is 0, and so
+// is all of it
+RT_EXTERN bool text_val(char_range text, floating* value);
+
+
 // Comparing, by code point, which in UTF-8 is the order of the bytes
 RT_EXTERN int  bstr_compare(bstring a, bstring b);
 RT_EXTERN bool bstr_equal(bstring a, bstring b);

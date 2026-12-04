@@ -768,6 +768,51 @@ static void test_functions(void)
 // status of I/O, and setting TI$ sets the clock
 // LIST writes the lines from the table b_listing, which is there only if
 // there is LIST, and ends the program; so does NEW
+// INPUT is a loop, which goes round again when a field cannot be read. Each
+// value is read into b_n or b_s, which a variable or an element then gets
+static void test_input(void)
+{
+    TEST(generates(
+        "10 INPUT \"N\";A%,B$(I)\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static integer b_i_A;\n"
+        "static rt_array b_as_B = { \"B$\", 1, rt_strings, NULL, 0, NULL };\n"
+        "static floating b_f_I;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 INPUT \"N\";A%,B$(I)\n"
+        "    while (rt_input(\"N\", 10)) {\n"
+        "        floating b_n;\n"
+        "        bstring b_s;\n"
+        "        if (!rt_input_number(&b_n, 10)) {\n"
+        "            continue;\n"
+        "        }\n"
+        "        b_i_A = rt_integer(b_n, 10);\n"
+        "        if (!rt_input_string(&b_s, 10)) {\n"
+        "            continue;\n"
+        "        }\n"
+        "        {\n"
+        "            bstring* b_element = rt_selem(&b_as_B, (const floating[]){b_f_I}, 10);\n"
+        "            bstr_set(b_element, b_s);\n"
+        "        }\n"
+        "        rt_input_end();\n"
+        "    }\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 static void test_list_new(void)
 {
     TEST(generates(
@@ -866,10 +911,10 @@ static void test_data_clock(void)
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
-    TEST(fails("10 INPUT A\n",
-               "10 INPUT A\n"
+    TEST(fails("10 WAIT 1,2\n",
+               "10 WAIT 1,2\n"
                "   ^\n"
-               "prog.bas:10: error: INPUT is not supported by the compiler yet\n"));
+               "prog.bas:10: error: WAIT is not supported by the compiler yet\n"));
     // e_test is never supported, so this stays true whatever is added
     parser.parse.test_syntax = true;
     TEST(fails("10 PRINT 1+!\n",
@@ -914,6 +959,7 @@ void test_codegen(void)
     test_functions();
     test_data_clock();
     test_list_new();
+    test_input();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {
