@@ -25,6 +25,7 @@ typedef struct {
     bool            end_used;   // The label b_end is jumped to
     bool            end_point;  // The dispatch may go to the end
     bool            dispatch;   // The program has a dispatch
+    bool            clr_used;   // b_clr() is called, by CLR or RUN
 } generator;
 
 
@@ -351,11 +352,21 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
         case s_STOP:
             oprint(&g->out, "    rt_stop($L);\n", stmt->line->lineno);
             break;
+        case s_CLR:
+        case s_RUN:
+            // RUN is CLR and a jump to its line, or to the beginning
+            g->clr_used = true;
+            oputz(&g->out, "    b_clr();\n");
+            break;
         case s_IF:
         case s_GOTO:
         case s_ON_GOTO:
         case s_ON_GOSUB:
         case s_END:
+            break;
+        case s_CONT:
+            // The jump back to CONT itself follows
+            oputz(&g->out, "    rt_cont();\n");
             break;
         default:
             unsupported_stmt(g, stmt);
@@ -481,6 +492,8 @@ static void put_jumps(generator* g, const ast_basic_block* block)
                 break;
             case edge_fall:
             case edge_goto:
+            case edge_run:
+            case edge_cont:
             case edge_done:
             case edge_exit:
             case edge_error:
@@ -552,6 +565,19 @@ static void put_variables(generator* g)
         }
         oprint(&g->out, "static floating b_f_$R;\n", symbol->normalized->text);
     }
+}
+
+
+// The function of CLR, also called by RUN: all variables are 0 again, and
+// the run-time state is cleared
+static void put_clr(generator* g)
+{
+    oputz(&g->out, "\n\nstatic void b_clr(void)\n{\n");
+    for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
+         symbol = symbol->next) {
+        oprint(&g->out, "    b_f_$R = 0.0;\n", symbol->normalized->text);
+    }
+    oputz(&g->out, "    rt_clr();\n}\n");
 }
 
 
@@ -638,6 +664,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     g.end_used = false;
     g.dispatch = false;
     g.end_point = false;
+    g.clr_used = false;
     for (size_t n = 0; n < g.cfg->count; ++n) {
         if (g.cfg->blocks[n]->return_point_of) {
             g.labelled[n] = true;
@@ -661,6 +688,9 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     }
     oprint(&g.out, "// The program $Z\n\n", ast_prog_file(prog));
     put_variables(&g);
+    if (g.clr_used) {
+        put_clr(&g);
+    }
     oputz(&g.out, "\n\nint main(int argc, char* argv[])\n{\n");
     if (g.dispatch) {
         oputz(&g.out, "    int b_point;\n");

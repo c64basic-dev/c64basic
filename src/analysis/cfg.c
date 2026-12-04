@@ -161,9 +161,9 @@ static void find_edges(builder* b, size_t index)
             add_edge(b, edge_exit, NO_STMT);
             break;
         case s_CONT:
-            // TODO: check what CONT does in a running program on the C64; for
-            //       now it ends the program
-            add_edge(b, edge_exit, NO_STMT);
+            // In a running program, CONT goes on where the program is, which
+            // is at CONT itself, so it never ends, as on the C64
+            add_edge(b, edge_cont, index);
             break;
         case s_LOAD:
             // TODO: LOAD in a program loads and runs the next program of the
@@ -378,6 +378,7 @@ const char* edge_name(edge_kind kind)
         case edge_resume    : return "resume";
         case edge_return    : return "return";
         case edge_run       : return "run";
+        case edge_cont      : return "cont";
         case edge_exit      : return "exit";
         case edge_error     : return "error";
         default             : return "(bad)";

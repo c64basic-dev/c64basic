@@ -190,6 +190,26 @@ RT_STATIC int rt_return(line_number line)
 }
 
 
+// CLR, besides setting the variables to 0, which the generated code does:
+// the FOR and GOSUB stack is emptied, so NEXT and RETURN fail after it until
+// a new FOR or GOSUB
+// TODO: as on the C64, CLR also does RESTORE and closes the files, once READ
+//       and files are supported; arrays and strings go too
+RT_STATIC void rt_clr(void)
+{
+    rt.count = 0;
+}
+
+
+// CONT in a running program, which goes on with CONT itself, so the
+// program never ends. What it has written is shown first, as it would
+// otherwise stay in the buffer for ever
+RT_STATIC void rt_cont(void)
+{
+    fflush(stdout);
+}
+
+
 // The number of ON in 'line': which of its line numbers to go to, counted
 // from 1. As on the C64, the number is truncated and must be from 0 to 255;
 // 0 and a number past the last line number go on after ON

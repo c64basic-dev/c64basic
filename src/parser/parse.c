@@ -1281,6 +1281,10 @@ static void parse_all_stmts(ast_stmt_list* list, bool after_then)
                 stmt = parse_file_print(s_CMD);
                 break;
             case t_CONT:
+                if (parser.parse.line->lineno != NO_LINE_NUMBER) {
+                    parse_warning_at(source_pos(), "CONT in a program goes on with CONT "
+                                     "itself, so the program never ends, as on the C64");
+                }
                 stmt = parse_simple(s_CONT);
                 break;
             case t_DATA:

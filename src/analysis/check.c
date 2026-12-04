@@ -281,6 +281,9 @@ static void check_cfg(checker* c)
                 bad(c, pos, "edge $Z of block B$N does not go to the beginning of a line",
                     edge_name(edge->kind), n);
             }
+            if (edge->kind == edge_cont && target->index != n) {
+                bad(c, pos, "edge cont of block B$N does not go to the block itself", n);
+            }
             bool to_next = edge->kind == edge_fall || edge->kind == edge_done
                            || edge->kind == edge_resume;
             if (to_next && target->index != n + 1) {

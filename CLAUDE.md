@@ -252,7 +252,10 @@ The modules:
   a dispatch, a `switch` on the number of a block, for NEXT and RETURN; ON
   ... GOTO and ON ... GOSUB are a `switch` on the number from `rt_on()`.
   STOP ends the program as END does, after writing "Break in line N" to
-  standard output, as the C64 writes BREAK on the screen. The
+  standard output, as the C64 writes BREAK on the screen. CLR and RUN call
+  `b_clr()`, generated with the variables, which sets them to 0 and calls
+  `rt_clr()`. CONT in a program goes on with itself for ever, as on the C64
+  (`edge_cont`), with a warning from the parser. The
   compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
   point variable, `b_B<n>` for the label of block n as in `flow`), the
   support code uses `rt_`, and nothing in the runtime or the support code may

@@ -212,7 +212,8 @@ static void test_jumps(void)
 
 
 // What happens at the end of the program: the edges that would go on to the
-// next statement end the program instead, and so does what stops it
+// next statement end the program instead, and so does what stops it, but
+// CONT, which goes on with itself
 static void test_end_of_program(void)
 {
     build("10 FOR I=1 TO 2\n");
@@ -248,9 +249,9 @@ static void test_end_of_program(void)
                 "B2  unreachable\n"
                 "    10  LIST\n"
                 "        exit\n"
-                "B3  unreachable\n"
+                "B3  from B3\n"
                 "    10  CONT\n"
-                "        exit\n"
+                "        cont -> B3\n"
                 "B4  unreachable\n"
                 "    10  LOAD \"X\"\n"
                 "        exit\n"));
@@ -298,6 +299,7 @@ static void test_edge_names(void)
 {
     TEST(equals_zz(edge_name(edge_undefined), "(undefined)"));
     TEST(equals_zz(edge_name(edge_fall), "fall"));
+    TEST(equals_zz(edge_name(edge_cont), "cont"));
     TEST(equals_zz(edge_name(edge_error), "error"));
     TEST(equals_zz(edge_name(edge_end_of_values), "(bad)"));
 }

@@ -160,3 +160,38 @@ program goes on into a FOR loop with RETURN in its body. That RETURN leaves
 the loop, finds no GOSUB and stops the program after printing 0 and 1:
 
 Error in line 40: RETURN without GOSUB
+
+
+06-run.bas and 06-clr.bas
+-------------------------
+
+Purpose: RUN and CLR
+Set:     2026-12-04
+Reached: 2026-12-04
+
+RUN is CLR and then a jump to its line, or to the beginning. CLR sets all
+variables to 0 and empties the stack of FOR and GOSUB (on the C64 it also
+does RESTORE and closes the files, which are not supported yet). As CLR
+takes away all a program could use to stop running again, RUN in a program
+runs for ever unless something stops it, so both programs stop with an
+error that shows the stack is empty.
+
+06-run.bas: in the second round of the loop, RUN 60 goes on at line 60 with
+A and I at 0, and the NEXT there has no FOR:
+
+ 1  5  2  5  0  0
+Error in line 70: NEXT without FOR
+
+06-clr.bas: CLR in a subroutine sets A to 0 and takes away the GOSUB, so
+RETURN fails:
+
+ 1  0
+Error in line 130: RETURN without GOSUB
+
+The condition of RUN in 06-run.bas is I*A=10 rather than I=2, and 06-clr.bas
+has no loop around GOSUB, so that both programs still end, with the wrong
+output, if CLR does not do its job.
+
+CONT in a program goes on with CONT itself, as on the C64, so it never
+ends; the compiler warns of it. It cannot be a milestone, as it does not
+end.

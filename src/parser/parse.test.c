@@ -151,11 +151,15 @@ static void test_lines(void)
 }
 
 
-// Statements without parameters, and RUN and LIST with line numbers
+// Statements without parameters, and RUN and LIST with line numbers. CONT
+// in a program never ends, which is warned of, but not in direct mode
 static void test_simple_stmts(void)
 {
     parse_check("CLR", "CLR");
     parse_check("CONT", "CONT");
+    parse_warning_check("10 PRINT:CONT", "10 PRINT: CONT",
+        "10 PRINT:CONT\n         ^\nLINE 10: warning: CONT in a program goes on with CONT "
+        "itself, so the program never ends, as on the C64\n");
     parse_check("END", "END");
     parse_check("NEW", "NEW");
     parse_check("RESTORE", "RESTORE");

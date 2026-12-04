@@ -367,6 +367,56 @@ static void test_on_stop(void)
 }
 
 
+// CLR and RUN call b_clr(), which sets every variable to 0 and clears the
+// run-time state, and RUN then jumps to its line or the beginning. CONT goes
+// on with itself for ever
+static void test_run_clr_cont(void)
+{
+    TEST(generates(
+        "10 A=1:CLR\n"
+        "20 RUN 10\n"
+        "30 RUN:CONT\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_A;\n"
+        "\n"
+        "\n"
+        "static void b_clr(void)\n"
+        "{\n"
+        "    b_f_A = 0.0;\n"
+        "    rt_clr();\n"
+        "}\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "b_B0:\n"
+        "    // 10 A=1:CLR\n"
+        "    b_f_A = 1.0;\n"
+        "    b_clr();\n"
+        "    // 20 RUN 10\n"
+        "    b_clr();\n"
+        "    goto b_B0;\n"
+        "\n"
+        "    // 30 RUN:CONT\n"
+        "    b_clr();\n"
+        "    goto b_B0;\n"
+        "\n"
+        "b_B2:\n"
+        "    // 30 RUN:CONT\n"
+        "    rt_cont();\n"
+        "    goto b_B2;\n"
+        "\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
@@ -405,6 +455,7 @@ void test_codegen(void)
     test_small();
     test_line_directives();
     test_on_stop();
+    test_run_clr_cont();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {

@@ -378,8 +378,10 @@ $(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 
 # Every program in bas/milestones/ with an expected output (.out) is compiled
 # by c64basicc and then by the C compiler with warnings as errors, run, and
-# its output compared. The generated program is C only, so C++ compilers
-# leave this out
+# its output compared. A program that is to stop with an error also has a
+# file of what it writes to stderr (.err): it must then fail, and that is
+# compared too. The generated program is C only, so C++ compilers leave this
+# out
 MILESTONE.DIR   := $(OUT)/test/milestones
 MILESTONE.NAMES := $(notdir $(basename $(wildcard bas/milestones/*.out)))
 MILESTONE.OK    := $(if $(IF_C),$(MILESTONE.NAMES:%=$(MILESTONE.DIR)/%.ok))
@@ -393,9 +395,12 @@ $(MILESTONE.DIR)/%$X: private CC.FLAGS += $(CC.STRICT)
 $(MILESTONE.DIR)/%$X: $(MILESTONE.DIR)/%.c
 	$(LINK) $(LIBM)
 
-$(MILESTONE.DIR)/%.ok: $(MILESTONE.DIR)/%$X bas/milestones/%.out
-	$< > $(MILESTONE.DIR)/$*.got
+MILESTONE.ERR = $(wildcard bas/milestones/$*.err)
+
+$(MILESTONE.DIR)/%.ok: $(MILESTONE.DIR)/%$X bas/milestones/%.out $$(MILESTONE.ERR)
+	$(if $(MILESTONE.ERR),! $< > $(MILESTONE.DIR)/$*.got 2> $(MILESTONE.DIR)/$*.errgot,$< > $(MILESTONE.DIR)/$*.got)
 	cmp $(MILESTONE.DIR)/$*.got bas/milestones/$*.out
+	$(if $(MILESTONE.ERR),cmp $(MILESTONE.DIR)/$*.errgot $(MILESTONE.ERR))
 	touch $@
 
 milestones: $(MILESTONE.OK)

@@ -409,6 +409,7 @@ typedef enum {
                         // the subroutine returns, and ON as for edge_fall
     edge_return,        // RETURN: after the GOSUB that called
     edge_run,           // RUN: start again from a line or from the beginning
+    edge_cont,          // CONT in a running program: to itself, for ever
     edge_exit,          // The program ends: END, STOP, the end of the last
                         // line and others
     edge_error,         // The program stops with an error, as at a jump to a
