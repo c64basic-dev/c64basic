@@ -348,8 +348,13 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             oprint(&g->out, "    b_point = rt_return($L);\n    goto b_dispatch;\n",
                    stmt->line->lineno);
             break;
+        case s_STOP:
+            oprint(&g->out, "    rt_stop($L);\n", stmt->line->lineno);
+            break;
         case s_IF:
         case s_GOTO:
+        case s_ON_GOTO:
+        case s_ON_GOSUB:
         case s_END:
             break;
         default:
@@ -424,12 +429,47 @@ static void put_if(generator* g, const ast_basic_block* block, const ast_stmt* s
 }
 
 
+// ON ... GOTO or ON ... GOSUB at the end of 'block': a switch on the number,
+// with a case for each line number, and then the jump on after ON. Its edges
+// are one for each line number, in order, and then the one on after it. A
+// case always jumps, even to the next block, as it would otherwise go on to
+// the next case
+static void put_on(generator* g, const ast_basic_block* block, const ast_stmt* stmt)
+{
+    size_t targets = stmt->param.count - 1;
+    const ast_edge* after = &block->edges[targets];
+    bool gosub = stmt->tag == s_ON_GOSUB;
+    oputz(&g->out, "    switch (rt_on(");
+    put_expr(g, stmt->param.items[0]);
+    oprint(&g->out, ", $L)) {\n", stmt->line->lineno);
+    for (size_t i = 0; i < targets; ++i) {
+        const ast_edge* edge = &block->edges[i];
+        oprint(&g->out, "        case $N: ", i + 1);
+        if (gosub && edge->kind != edge_error) {
+            oprint(&g->out, "rt_gosub($N); ", point_of(g, after));
+        }
+        if (edge->kind == edge_error || !edge->target) {
+            put_jump(g, block, edge, stmt);
+        } else {
+            g->labelled[edge->target->index] = true;
+            oprint(&g->out, "goto b_B$N;\n", edge->target->index);
+        }
+    }
+    oputz(&g->out, "    }\n    ");
+    put_jump(g, block, after, stmt);
+}
+
+
 // The jumps at the end of 'block'
 static void put_jumps(generator* g, const ast_basic_block* block)
 {
     const ast_stmt* last = block->stmts[block->count - 1];
     if (last->tag == s_IF) {
         put_if(g, block, last);
+        return;
+    }
+    if (last->tag == s_ON_GOTO || last->tag == s_ON_GOSUB) {
+        put_on(g, block, last);
         return;
     }
     for (size_t e = 0; e < block->edge_count; ++e) {

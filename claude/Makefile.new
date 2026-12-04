@@ -6,6 +6,11 @@
 
 MAKEFLAGS += --no-print-directory
 
+# No built-in rules or variables, so make can never fall back on eg. 'cc'.
+# Every rule it may use is written below
+MAKEFLAGS += --no-builtin-rules --no-builtin-variables
+.SUFFIXES:
+
 IF_DEBUG   := defined
 IF_WINDOWS := $(filter $(OS),Windows_NT)
 
@@ -46,9 +51,10 @@ ifeq ($(FAMILY),gnu)
 	A := .a
 	X := $(if $(IF_WINDOWS),.exe)
 	CC.FLAGS   := $(if $(IF_DEBUG),-g -DDEBUG,-O2) -std=$(STD) -Wall -Wextra -Iinclude
-	CC.COMPILE  = $(CC.DRIVER) $(CC.FLAGS) $(CC.EXTRA) -c -o $@ $<
+	CC.COMPILE  = $(CC.DRIVER) $(CC.FLAGS) $(CC.EXTRA) $(MODULE.FLAGS) -c -o $@ $<
 	CC.LINK     = $(CC.DRIVER) $(CC.FLAGS) -o $@ $^
 	CC.ARCHIVE  = ar cr $@ $^
+	CC.STRICT  := -Werror -Wno-unused-function -Wno-unused-variable -Wno-unused-const-variable
 endif
 
 ifeq ($(FAMILY),msc)
@@ -57,11 +63,15 @@ ifeq ($(FAMILY),msc)
 	A := .lib
 	X := .exe
 	CC.FLAGS   := -nologo $(if $(IF_DEBUG),-Zi -DDEBUG -RTC1,-Ox -GL) -std:$(STD) -Iinclude -permissive- -W4 -D_CRT_SECURE_NO_WARNINGS
-	CC.COMPILE  = $(CC.DRIVER) $(CC.FLAGS) $(CC.EXTRA) $(XWIN.CFLAGS) -c -Fo$@ $<
+	CC.COMPILE  = $(CC.DRIVER) $(CC.FLAGS) $(CC.EXTRA) $(MODULE.FLAGS) $(XWIN.CFLAGS) -c -Fo$@ $<
 	CC.LINK     = $(CC.DRIVER) $(CC.FLAGS) $(XWIN.LFLAGS) -Fe$@ $^ -link -incremental:no $(XWIN.LIBS)
 	AR.DRIVER  := lib
 	CC.ARCHIVE  = $(AR.DRIVER) -nologo -out:$@ $^
+	CC.STRICT  := -WX -wd4505
 endif
+
+# The C compilers, as opposed to C++
+IF_C := $(filter-out c++%,$(STD))
 
 # Tools that run during the build come from HOST, a compiler whose programs
 # can run here
@@ -79,7 +89,131 @@ ifeq ($(FAMILY)$(IF_WINDOWS),msc)
 	XWIN.CFLAGS := $(foreach d,crt/include sdk/include/ucrt sdk/include/um sdk/include/shared,-imsvc $(XWIN)/$d)
 	XWIN.LFLAGS := -fuse-ld=lld -Wno-unused-command-line-argument
 	XWIN.LIBS   := $(foreach d,crt/lib sdk/lib/um sdk/lib/ucrt,-libpath:$(XWIN)/$d/x86_64) -ignore:4099
+	CC.STRICT   += -Wno-unused-function -Wno-unused-variable -Wno-unused-const-variable
 endif
+
+
+# -----------------------------------------------------------------------------
+#	Modules
+# -----------------------------------------------------------------------------
+
+# Every module is a directory src/<module>/. A library module is archived into
+# a library from all its sources, except its tests (*.test.c) and programs.
+# USES lists the modules a module uses directly, nearest first; what they use
+# in turn follows from their own USES. TEST_USES lists modules that only the
+# test driver of a module uses, besides those in USES, and PROGRAM_USES those
+# that only its other programs use. PROGRAMS lists the
+# sources in the module that have a main(). A program named test_<module> is
+# the test driver of the module: it is also linked with the tests, the
+# libraries of TEST_USES and the testing library.
+
+LIBRARIES := testing runtime common ast parser analysis compiler
+MODULES   := $(LIBRARIES) standalone tools
+
+USES.testing     :=
+USES.runtime     :=
+USES.common      := runtime
+USES.ast         := common runtime
+USES.parser      := ast common runtime
+USES.analysis    := ast common runtime
+USES.compiler    := analysis ast common runtime
+USES.standalone  :=
+USES.tools       := common
+
+TEST_USES.analysis := parser
+PROGRAM_USES.analysis := parser
+TEST_USES.compiler := parser
+PROGRAM_USES.compiler := parser
+
+PROGRAMS.testing :=
+PROGRAMS.runtime := test_runtime test_rtlink test_rtstatic
+PROGRAMS.common  := test_common
+PROGRAMS.ast     := test_ast
+PROGRAMS.parser  := test_parser parseln parseprg
+PROGRAMS.analysis := test_analysis analyzeprg flow
+PROGRAMS.compiler := test_compiler c64basicc c64basic
+PROGRAMS.standalone := $(notdir $(basename $(wildcard src/standalone/*.c)))
+PROGRAMS.tools   := $(notdir $(basename $(wildcard src/tools/*.c)))
+
+# Programs with rules of their own, further down
+SPECIAL := test_rtlink test_rtstatic
+
+
+# -----------------------------------------------------------------------------
+#	Functions on modules
+# -----------------------------------------------------------------------------
+
+upper = $(subst a,A,$(subst b,B,$(subst c,C,$(subst d,D,$(subst e,E,$(subst \
+        f,F,$(subst g,G,$(subst h,H,$(subst i,I,$(subst j,J,$(subst k,K,$(subst \
+        l,L,$(subst m,M,$(subst n,N,$(subst o,O,$(subst p,P,$(subst q,Q,$(subst \
+        r,R,$(subst s,S,$(subst t,T,$(subst u,U,$(subst v,V,$(subst w,W,$(subst \
+        x,X,$(subst y,Y,$(subst z,Z,$1))))))))))))))))))))))))))
+
+# Words of $1 with repeats removed, keeping the last of each, as link order
+# needs a library after every library that uses it
+uniq = $(if $1,$(if $(filter $(firstword $1),$(wordlist 2,$(words $1),$1)),,$(firstword \
+       $1)) $(call uniq,$(wordlist 2,$(words $1),$1)))
+
+# Modules used by module $1, directly or not, in link order
+uses = $(call uniq,$(foreach m,$(USES.$1),$m $(call uses,$m)))
+
+# Files of module $1
+sources   = $(wildcard src/$1/*.c)
+tests.c   = $(filter %.test.c,$(call sources,$1))
+library.c = $(filter-out $(call tests.c,$1) $(PROGRAMS.$1:%=src/$1/%.c),$(call sources,$1))
+public.h  = $(wildcard include/$1.h include/$1/*.h)
+private.h = $(wildcard src/$1/*.h) $(HEADERS.$1)
+
+# Build outputs of module $1
+objects   = $(patsubst src/%.c,$(OUT)/%$O,$1)
+library.o = $(call objects,$(call library.c,$1)) $(OBJECTS.$1)
+tests.o   = $(call objects,$(call tests.c,$1))
+library.a = $(if $(filter $1,$(LIBRARIES)),$(OUT)/lib/$P$1$A)
+programs  = $(PROGRAMS.$1:%=$(OUT)/bin/%$X)
+
+# Modules that the test driver of module $1 uses, directly or not, in link
+# order: those of USES and TEST_USES
+test.uses = $(call uniq,$(call uses,$1) $(foreach m,$(TEST_USES.$1),$m $(call uses,$m)))
+
+# Modules that the other programs of module $1 use, directly or not, in link
+# order: those of USES and PROGRAM_USES
+program.uses = $(call uniq,$(call uses,$1) $(foreach m,$(PROGRAM_USES.$1),$m $(call uses,$m)))
+
+# Libraries that a program in module $1 is linked with, in link order, and
+# those that its test driver is linked with
+libraries      = $(foreach m,$1 $(call program.uses,$1),$(call library.a,$m))
+test.libraries = $(foreach m,$1 $(call test.uses,$1),$(call library.a,$m))
+
+# Module of object file $1, and of program name $1
+module.of.object  = $(firstword $(subst /, ,$(patsubst $(OUT)/%,%,$1)))
+module.of.program = $(firstword $(foreach m,$(MODULES),$(if $(filter $1,$(PROGRAMS.$m)),$m)))
+
+# Headers that an object in module $1 with stem $2 depends on: all headers of
+# its module, the public headers of the modules it uses, for the tests and
+# the test driver those of the modules in TEST_USES and the testing library,
+# and for the other programs those of the modules in PROGRAM_USES
+is.test        = $(filter %.test test_$1,$(notdir $2))
+is.program     = $(filter $(PROGRAMS.$1),$(notdir $2))
+object.uses    = $(if $(call is.test,$1,$2),$(call test.uses,$1),$(if \
+                 $(call is.program,$1,$2),$(call program.uses,$1),$(call uses,$1)))
+object.headers = $(call public.h,$1) $(call private.h,$1) \
+                 $(foreach m,$(call object.uses,$1,$2),$(call public.h,$m)) \
+                 $(if $(call is.test,$1,$2),$(call public.h,testing))
+
+# Prerequisites of program $1 in module $2
+program.inputs = $(OUT)/$2/$1$O \
+                 $(if $(filter test_$2,$1),$(call tests.o,$2) $(call test.libraries,$2),$(call libraries,$2)) \
+                 $(if $(filter test_$2,$1),$(call library.a,testing))
+
+# Extra compile flags for the object being built: the module's own flags,
+# <MODULE>_MODULE, which lets the module's own sources include its specific
+# headers in include/<module>/ (elsewhere they stop with #error unless
+# included from <module>.h), and <MODULE>_LIBRARY when it goes into a
+# library, which stops the gathering header <module>.h with #error
+MODULE.NAME  = $(call module.of.object,$@)
+MODULE.FLAGS = $(CFLAGS.$(MODULE.NAME)) -D$(call upper,$(MODULE.NAME))_MODULE \
+               $(if $(filter $@,$(call library.o,$(MODULE.NAME))),$(if \
+               $(call library.a,$(MODULE.NAME)),-D$(call upper,$(MODULE.NAME))_LIBRARY))
 
 
 # -----------------------------------------------------------------------------
@@ -88,13 +222,15 @@ endif
 
 MKDIR = mkdir -p $(@D)
 
-define COMPILE 
+define COMPILE
 	$(MKDIR)
 	$(CC.COMPILE)
 endef
 
+# The library is made anew, as ar would keep members whose sources are gone
 define ARCHIVE
 	$(MKDIR)
+	rm -f $@
 	$(CC.ARCHIVE)
 endef
 
@@ -103,172 +239,187 @@ define LINK
 	$(CC.LINK)
 endef
 
-$(OUT)/lib/%$A:
+ALL.O := $(foreach m,$(MODULES),$(call objects,$(call sources,$m)))
+ALL.A := $(foreach m,$(LIBRARIES),$(call library.a,$m))
+ALL.X := $(foreach m,$(MODULES),$(call programs,$m))
+
+# Second expansion lets prerequisites depend on the target: $$* is the stem
+.SECONDEXPANSION:
+
+$(ALL.O): $(OUT)/%$O: src/%.c $$(call object.headers,$$(call module.of.object,$$@),$$*)
+	$(COMPILE)
+
+$(ALL.A): $(OUT)/lib/$P%$A: $$(call library.o,$$*)
 	$(ARCHIVE)
 
-$(OUT)/%$O: src/%.c
-	@mkdir -p $(@D)
-	$(CC.COMPILE)
+$(filter-out $(SPECIAL:%=$(OUT)/bin/%$X),$(ALL.X)): $(OUT)/bin/%$X: $$(call program.inputs,$$*,$$(call module.of.program,$$*))
+	$(LINK)
+
+$(MODULES): %: $$(call library.a,$$*) $$(call programs,$$*)
+
+.PHONY: $(MODULES)
 
 # Keep object files
 .SECONDARY:
 
+# Remove a target whose recipe failed, so a half-written file is never taken
+# as up to date
+.DELETE_ON_ERROR:
+
 
 # -----------------------------------------------------------------------------
-#	Dependencies
+#	STANDALONE
 # -----------------------------------------------------------------------------
 
-BINARIES   := bin2c test_runtime test_rtlink test_common
-MODULES    := bin2c testing runtime common tools
-
-.PHONY: $(MODULES)
-
-BINARIES.C := $(addsuffix .c,$(BINARIES))
-
-
-
-TESTING.H     := include/testing.h $(wildcard include/testing/*.h)
-TESTING.A     := $(OUT)/lib/$Ptesting$A
-TESTING.LIB.C := $(wildcard src/testing/*.c)
-TESTING.LIB.O := $(patsubst src/testing/%.c,$(OUT)/testing/%$O,$(TESTING.LIB.C))
-
-$(OUT)/testing/%$O: src/testing/%.c $(TESTING.H)
-	$(COMPILE)
-
-$(TESTING.A): $(TESTING.LIB.O)
-
-testing: $(TESTING.A)
-
-
-
-BIN2C.X     := $(OUT)/bin/bin2c$X
-BIN2C.ALL.C := $(wildcard src/bin2c/*.c)
-BIN2C.ALL.H := $(wildcard src/bin2c/*.h)
-BIN2C.ALL.O := $(patsubst src/bin2c/%.c,$(OUT)/bin2c/%$O,$(BIN2C.ALL.C))
-
-$(OUT)/bin2c/%$O: src/bin2c/%.c $(BIN2C.ALL.H)
-	$(COMPILE)
-
-$(BIN2C.X): $(BIN2C.ALL.O)
-	$(LINK)
-
-bin2c: $(BIN2C.X)
-
-# The bin2c that runs during the build. When cross-compiling it is built by
-# HOST; that rule always runs, and leaves it to the HOST build to decide what
-# is out of date
-BIN2C := out/$(HOST)/bin/bin2c$(HOST.X)
+# Small tools that depend on no other module, one program per source. Those
+# that run during the build are taken from HOST. When cross-compiling they are
+# built by HOST; that rule always runs, and leaves it to the HOST build to
+# decide what is out of date
+STANDALONE.HOST := $(PROGRAMS.standalone:%=out/$(HOST)/bin/%$(HOST.X))
+BIN2C           := out/$(HOST)/bin/bin2c$(HOST.X)
+AMALGAMATE      := out/$(HOST)/bin/amalgamate$(HOST.X)
 
 ifneq ($(HOST),$(COMPILER))
-$(BIN2C): FORCE
+$(STANDALONE.HOST): FORCE
 	@$(MAKE) -q COMPILER=$(HOST) $@ || $(MAKE) --no-print-directory COMPILER=$(HOST) $@
 
 .PHONY: FORCE
 endif
 
 
+# -----------------------------------------------------------------------------
+#	RUNTIME
+# -----------------------------------------------------------------------------
 
-RUNTIME.H      := include/runtime.h $(wildcard include/runtime/*.h)
-RUNTIME.A      := $(OUT)/lib/$Pruntime$A
-RUNTIME.ALL.C  := $(wildcard src/runtime/*.c)
-RUNTIME.BIN.C  := $(filter $(addprefix src/runtime/,$(BINARIES.C)),$(RUNTIME.ALL.C))
-RUNTIME.X      := $(patsubst src/runtime/%.c,$(OUT)/bin/%$X,$(RUNTIME.BIN.C)) 
-RUNTIME.TEST.C := $(filter src/runtime/%.test.c,$(RUNTIME.ALL.C))
-RUNTIME.TEST.O := $(patsubst src/runtime/%.c,$(OUT)/runtime/%$O,$(RUNTIME.TEST.C))
-RUNTIME.LIB.C  := $(filter-out $(RUNTIME.BIN.C) $(RUNTIME.TEST.C),$(RUNTIME.ALL.C))
-RUNTIME.LIB.O  := $(patsubst src/runtime/%.c,$(OUT)/runtime/%$O,$(RUNTIME.LIB.C))
+# ROM images compiled into the library from sources generated by bin2c
+RUNTIME.ROM   := src/runtime/rom
+RUNTIME.GEN   := $(OUT)/src/runtime
+RUNTIME.GEN.C := $(RUNTIME.GEN)/roms.c
+RUNTIME.GEN.H := $(RUNTIME.GEN)/roms.h
+OBJECTS.runtime := $(OUT)/runtime/roms$O
+HEADERS.runtime := $(RUNTIME.GEN.H)
+CFLAGS.runtime  := -I$(RUNTIME.GEN)
 
-# Sources generated by bin2c
-RUNTIME.GEN    := $(OUT)/src/runtime
-RUNTIME.GEN.C  := $(RUNTIME.GEN)/roms.c
-RUNTIME.GEN.H  := $(RUNTIME.GEN)/roms.h
-RUNTIME.LIB.O  += $(patsubst $(RUNTIME.GEN)/%.c,$(OUT)/runtime/%$O,$(RUNTIME.GEN.C))
-
-$(RUNTIME.GEN.C): etc/basic.rom etc/kernal.rom etc/chargen.rom $(BIN2C)
+$(RUNTIME.GEN.C): $(addprefix $(RUNTIME.ROM)/,basic.rom kernal.rom chargen.rom) $(BIN2C)
 	$(MKDIR)
-	$(BIN2C) -c $@ -h $(RUNTIME.GEN.H) 'basic_rom[8K]=etc/basic.rom' 'kernal_rom[8K]=etc/kernal.rom' 'chargen_rom[4K]=etc/chargen.rom'
+	$(BIN2C) -C $@ -H $(RUNTIME.GEN.H) -e RT_EXTERN -d RT_STATIC \
+		'basic_rom[8K]=$(RUNTIME.ROM)/basic.rom' \
+		'kernal_rom[8K]=$(RUNTIME.ROM)/kernal.rom' \
+		'chargen_rom[4K]=$(RUNTIME.ROM)/chargen.rom'
 
 # bin2c writes the header together with the source
 $(RUNTIME.GEN.H): $(RUNTIME.GEN.C) ;
 
-$(OUT)/runtime/%$O: CC.EXTRA += -I$(RUNTIME.GEN)
-
-$(OUT)/runtime/%$O: src/runtime/%.c $(RUNTIME.H) $(RUNTIME.GEN.H) $(wildcard src/runtime/*.h)
+$(OUT)/runtime/roms$O: $(RUNTIME.GEN.C) $(RUNTIME.GEN.H)
 	$(COMPILE)
-
-$(OUT)/runtime/%$O: $(RUNTIME.GEN)/%.c
-	$(COMPILE)
-
-$(OUT)/bin/%$X: $(OUT)/runtime/%$O $(RUNTIME.A)
-	$(LINK)
-
-$(RUNTIME.A): $(RUNTIME.LIB.O)
-
-# Fails the build if a library source includes <runtime.h>
-$(RUNTIME.LIB.O): CC.EXTRA += -DRUNTIME_LIBRARY
-
-$(OUT)/runtime/test_runtime$O $(RUNTIME.TEST.O): $(TESTING.H)
-
-$(OUT)/bin/test_runtime$X: $(OUT)/runtime/test_runtime$O $(RUNTIME.TEST.O) $(RUNTIME.A) $(TESTING.A)
-	$(LINK)
 
 # Links the runtime objects themselves, not the library, so every one of them
 # has to resolve without any other module
-$(OUT)/bin/test_rtlink$X: $(OUT)/runtime/test_rtlink$O $(RUNTIME.LIB.O)
+$(OUT)/bin/test_rtlink$X: $(OUT)/runtime/test_rtlink$O $(call library.o,runtime)
 	$(LINK)
 
-runtime: $(RUNTIME.X) $(RUNTIME.A)
+# The whole runtime as one C file, everything static, as the compiler is to
+# embed it in the programs it generates. features.h comes first, as it must
+# come before any system header
+RUNTIME.ONE   := $(RUNTIME.GEN)/runtime.c
+RUNTIME.ONE.C := src/runtime/features.h $(call library.c,runtime) $(RUNTIME.GEN.C)
 
+$(RUNTIME.ONE): $(RUNTIME.ONE.C) $(call public.h,runtime) $(call private.h,runtime) $(AMALGAMATE)
+	$(MKDIR)
+	$(AMALGAMATE) -o $@ -l -m -I include -I $(RUNTIME.GEN) -D RUNTIME_MODULE=1 \
+		-D RT_EXTERN=static -D RT_STATIC=static $(RUNTIME.ONE.C)
 
+# The file is compiled twice, with warnings as errors, and both copies are
+# linked into one program, which fails if the file defines any external
+# name. The file is C only, so C++ compilers just build an empty test
+RUNTIME.ONE.O := $(if $(IF_C),$(OUT)/runtime/runtime_1$O $(OUT)/runtime/runtime_2$O)
 
-COMMON.H      := include/common.h $(wildcard include/common/*.h)
-COMMON.A      := $(OUT)/lib/$Pcommon$A
-COMMON.ALL.C  := $(wildcard src/common/*.c)
-COMMON.ALL.H  := $(COMMON.H) $(wildcard src/common/*.h)
-COMMON.BIN.C  := $(filter $(addprefix src/common/,$(BINARIES.C)),$(COMMON.ALL.C))
-COMMON.X      := $(patsubst src/common/%.c,$(OUT)/bin/%$X,$(COMMON.BIN.C)) 
-COMMON.TEST.C := $(filter src/common/%.test.c,$(COMMON.ALL.C))
-COMMON.TEST.O := $(patsubst src/common/%.c,$(OUT)/common/%$O,$(COMMON.TEST.C))
-COMMON.LIB.C  := $(filter-out $(COMMON.BIN.C) $(COMMON.TEST.C),$(COMMON.ALL.C))
-COMMON.LIB.O  := $(patsubst src/common/%.c,$(OUT)/common/%$O,$(COMMON.LIB.C))
-
-$(OUT)/common/%$O: src/common/%.c $(COMMON.ALL.H) $(RUNTIME.H)
+$(RUNTIME.ONE.O): private CC.EXTRA += $(CC.STRICT)
+$(RUNTIME.ONE.O): $(RUNTIME.ONE)
 	$(COMPILE)
 
-$(COMMON.A): $(COMMON.LIB.O)
-
-# Fails the build if a library source includes <common.h>
-$(COMMON.LIB.O): CC.EXTRA += -DCOMMON_LIBRARY
-
-$(OUT)/common/test_common$O $(COMMON.TEST.O): $(TESTING.H)
-
-$(OUT)/bin/test_common$X: $(OUT)/common/test_common$O $(COMMON.TEST.O) $(COMMON.A) $(RUNTIME.A) $(TESTING.A)
+$(OUT)/bin/test_rtstatic$X: $(OUT)/runtime/test_rtstatic$O $(RUNTIME.ONE.O)
 	$(LINK)
 
-common: $(COMMON.X) $(COMMON.A)
 
+# -----------------------------------------------------------------------------
+#	COMPILER
+# -----------------------------------------------------------------------------
 
+# The prelude of every program the compiler generates: the runtime and the
+# run-time support for compiled programs (src/compiler/support/), joined by
+# amalgamate as for RUNTIME.ONE, and embedded in the compiler by bin2c. The
+# sources generated by bin2c come last, as they define its macros, which
+# amalgamate -m does not allow later files to use
+COMPILER.GEN       := $(OUT)/src/compiler
+COMPILER.SUPPORT   := $(wildcard src/compiler/support/*.c)
+COMPILER.PRELUDE   := $(COMPILER.GEN)/prelude.txt
+COMPILER.PRELUDE.C := $(COMPILER.GEN)/prelude.c
+COMPILER.PRELUDE.H := $(COMPILER.GEN)/prelude.h
+OBJECTS.compiler   := $(OUT)/compiler/prelude_image$O
+HEADERS.compiler   := $(COMPILER.PRELUDE.H)
+CFLAGS.compiler    := -I$(COMPILER.GEN)
 
-TOOLS.H      := $(wildcard include/tools/*.h)
-TOOLS.BIN.C  := $(wildcard src/tools/*.c)
-TOOLS.X      := $(patsubst src/tools/%.c,$(OUT)/bin/%$X,$(TOOLS.BIN.C)) 
+$(COMPILER.PRELUDE): $(RUNTIME.ONE.C) $(COMPILER.SUPPORT) $(call public.h,runtime) $(call private.h,runtime) $(AMALGAMATE)
+	$(MKDIR)
+	$(AMALGAMATE) -o $@ -l -m -I include -I $(RUNTIME.GEN) -D RUNTIME_MODULE=1 \
+		-D RT_EXTERN=static -D RT_STATIC=static \
+		$(filter-out $(RUNTIME.GEN.C),$(RUNTIME.ONE.C)) $(COMPILER.SUPPORT) $(RUNTIME.GEN.C)
 
-$(OUT)/tools/%$O: src/tools/%.c $(COMMON.H) $(RUNTIME.H) $(wildcard src/tools/*.h)
+$(COMPILER.PRELUDE.C): $(COMPILER.PRELUDE) $(BIN2C)
+	$(MKDIR)
+	$(BIN2C) -C $@ -H $(COMPILER.PRELUDE.H) 'prelude=$(COMPILER.PRELUDE)'
+
+# bin2c writes the header together with the source
+$(COMPILER.PRELUDE.H): $(COMPILER.PRELUDE.C) ;
+
+$(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 	$(COMPILE)
 
-$(OUT)/bin/%$X: $(OUT)/tools/%$O $(COMMON.A) $(RUNTIME.A)
-	$(LINK)
+# Every program in bas/milestones/ with an expected output (.out) is compiled
+# by c64basicc and then by the C compiler with warnings as errors, run, and
+# its output compared. A program that is to stop with an error also has a
+# file of what it writes to stderr (.err): it must then fail, and that is
+# compared too. The generated program is C only, so C++ compilers leave this
+# out
+MILESTONE.DIR   := $(OUT)/test/milestones
+MILESTONE.NAMES := $(notdir $(basename $(wildcard bas/milestones/*.out)))
+MILESTONE.OK    := $(if $(IF_C),$(MILESTONE.NAMES:%=$(MILESTONE.DIR)/%.ok))
+LIBM            := $(if $(filter gnu,$(FAMILY)),-lm)
 
-tools: $(TOOLS.X)
+$(MILESTONE.DIR)/%.c: bas/milestones/%.bas $(OUT)/bin/c64basicc$X
+	$(MKDIR)
+	$(OUT)/bin/c64basicc$X -S -o $@ $<
+
+$(MILESTONE.DIR)/%$X: private CC.FLAGS += $(CC.STRICT)
+$(MILESTONE.DIR)/%$X: $(MILESTONE.DIR)/%.c
+	$(LINK) $(LIBM)
+
+MILESTONE.ERR = $(wildcard bas/milestones/$*.err)
+
+$(MILESTONE.DIR)/%.ok: $(MILESTONE.DIR)/%$X bas/milestones/%.out $$(MILESTONE.ERR)
+	$(if $(MILESTONE.ERR),! $< > $(MILESTONE.DIR)/$*.got 2> $(MILESTONE.DIR)/$*.errgot,$< > $(MILESTONE.DIR)/$*.got)
+	cmp $(MILESTONE.DIR)/$*.got bas/milestones/$*.out
+	$(if $(MILESTONE.ERR),cmp $(MILESTONE.DIR)/$*.errgot $(MILESTONE.ERR))
+	touch $@
+
+milestones: $(MILESTONE.OK)
 
 
 # -----------------------------------------------------------------------------
 #	Testing
 # -----------------------------------------------------------------------------
 
-TESTS := $(filter test_%,$(BINARIES))
+TESTS := $(filter test_%,$(foreach m,$(MODULES),$(PROGRAMS.$m)))
+
+# Tests write their files in $(OUT)/test/, which they get as TEST_DIR
+TEST.DIR   := $(OUT)/test
+TEST.FLAGS := -DTEST_DIR=\"$(TEST.DIR)/\"
+CFLAGS.common = $(TEST.FLAGS)
+CFLAGS.parser = $(TEST.FLAGS)
 
 $(TESTS): %: $(OUT)/bin/%$X
+	@mkdir -p $(TEST.DIR)
 	$<
 
 # Compilers whose programs can run here are tested; the rest are only built
@@ -280,7 +431,7 @@ MATRIX.BUILD := $(if $(IF_WINDOWS),,msc msc++)
 #	Primary targets
 # -----------------------------------------------------------------------------
 
-.PHONY: all again clean C++ test matrix zip nothing $(TESTS)
+.PHONY: all again clean C++ test milestones matrix zip umount nothing $(TESTS)
 
 all: $(MODULES)
 
@@ -292,7 +443,7 @@ clean: $(wildcard $(CLEAN))
 C++:
 	$(if $(filter $(COMPILER),clang gcc msc),$(MAKE) COMPILER=$(COMPILER)++,)
 
-test: $(TESTS)
+test: $(TESTS) milestones
 
 # TODO (perhaps): Replace shell code with make rules like "test_matrix/%:" and
 #                 "build_matrix/%:" using $(notdir $@) in recipe. As it is now,
@@ -305,5 +456,8 @@ matrix:
 zip:
 	$(if ${ZIP.OLD},rm $(ZIP.OLD))
 	zip -q -r -o $(ZIP) $(sort $(ZIPPED))
+
+umount:
+	umount /run/media/martin/git
 
 nothing:

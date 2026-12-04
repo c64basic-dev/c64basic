@@ -190,6 +190,32 @@ RT_STATIC int rt_return(line_number line)
 }
 
 
+// The number of ON in 'line': which of its line numbers to go to, counted
+// from 1. As on the C64, the number is truncated and must be from 0 to 255;
+// 0 and a number past the last line number go on after ON
+RT_STATIC int rt_on(floating num, line_number line)
+{
+    if (!(num >= 0 && num < 256)) {
+        print_finish(&std_output);
+        fflush(stdout);
+        oprint(&std_error, "Error in line $L: Illegal quantity: the number of ON is ", line);
+        oputf(&std_error, num);
+        oputz(&std_error, ", but must be from 0 to 255\n");
+        exit(EXIT_FAILURE);
+    }
+    return (int)num;
+}
+
+
+// STOP in 'line'. The program ends after it, as after END, but first says
+// where, as the C64 does with "BREAK IN"
+RT_STATIC void rt_stop(line_number line)
+{
+    print_finish(&std_output);
+    oprint(&std_output, "Break in line $L\n", line);
+}
+
+
 // SGN
 RT_STATIC floating rt_sgn(floating num)
 {

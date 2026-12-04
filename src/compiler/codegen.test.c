@@ -321,6 +321,52 @@ static void test_line_directives(void)
 }
 
 
+// ON ... GOTO, with a case that goes to the next block and must still jump,
+// STOP, and ON ... GOSUB last in the program, which returns to the end
+static void test_on_stop(void)
+{
+    TEST(generates(
+        "10 ON X GOTO 20,30\n"
+        "20 STOP\n"
+        "30 ON X GOSUB 20,30\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_X;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 ON X GOTO 20,30\n"
+        "    switch (rt_on(b_f_X, 10)) {\n"
+        "        case 1: goto b_B1;\n"
+        "        case 2: goto b_B2;\n"
+        "    }\n"
+        "    // on to the next block\n"
+        "\n"
+        "b_B1:\n"
+        "    // 20 STOP\n"
+        "    rt_stop(20);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_B2:\n"
+        "    // 30 ON X GOSUB 20,30\n"
+        "    switch (rt_on(b_f_X, 30)) {\n"
+        "        case 1: rt_gosub(3); goto b_B1;\n"
+        "        case 2: rt_gosub(3); goto b_B2;\n"
+        "    }\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
@@ -341,6 +387,10 @@ static void test_errors(void)
                "10 GOTO 20\n"
                "        ^\n"
                "prog.bas:10: error: Line 20 does not exist\n"));
+    TEST(fails("10 ON X GOSUB 10,20\n",
+               "10 ON X GOSUB 10,20\n"
+               "                 ^\n"
+               "prog.bas:10: error: Line 20 does not exist\n"));
 }
 
 
@@ -354,6 +404,7 @@ void test_codegen(void)
     test_statements();
     test_small();
     test_line_directives();
+    test_on_stop();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {

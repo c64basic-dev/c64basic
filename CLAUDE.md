@@ -249,7 +249,10 @@ The modules:
   joined by `amalgamate` and embedded by `bin2c`, so everything in it is
   static; the support code is never compiled on its own. The generated code
   is one `main()` with a label for every basic block that is jumped to, and
-  a dispatch, a `switch` on the number of a block, for NEXT and RETURN. The
+  a dispatch, a `switch` on the number of a block, for NEXT and RETURN; ON
+  ... GOTO and ON ... GOSUB are a `switch` on the number from `rt_on()`.
+  STOP ends the program as END does, after writing "Break in line N" to
+  standard output, as the C64 writes BREAK on the screen. The
   compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
   point variable, `b_B<n>` for the label of block n as in `flow`), the
   support code uses `rt_`, and nothing in the runtime or the support code may
@@ -260,7 +263,9 @@ The modules:
 - `make milestones`, part of `make test` for C compilers, compiles every
   program in `bas/milestones/` that has a file of its expected output
   (`.out`) with `c64basicc` and then with the C compiler, with warnings as
-  errors, runs it and compares its output. Generated programs are C only and
+  errors, runs it and compares its output. A program that is to stop with an
+  error also has a file of what it writes to standard error (`.err`); it must
+  then fail, and that is compared too. Generated programs are C only and
   need the math library (`-lm`).
 - `standalone` holds small, independent programs, one per `.c` file, that
   use no other module: tools that run during the build, such as `bin2c` and
