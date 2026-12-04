@@ -55,6 +55,12 @@ void compile_c_name(char_buffer* out, const char* exe_path)
 
 
 // Write the C program
+// PERF: the prelude holds the ROM images, about 94 KB of the C program as
+//       hex, though only machine code started by SYS and PEEK of the ROM
+//       areas need them. Everything is static, so the C compiler leaves out
+//       what is not used, and the program is not larger for them, but they
+//       cost time to compile. A prelude without them could be used for a
+//       program without SYS and PEEK, which the compiler can see
 void compile_write_c(const char* c_path, const compile_options* options)
 {
     char_range prelude = compiler_prelude();

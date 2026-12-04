@@ -10,6 +10,7 @@
 #include <stddef.h>
 
 #include "chars.h"
+#include "clock.h"
 #include "pool.h"
 #include "region.h"
 #include "rnd.h"
@@ -34,6 +35,7 @@ typedef struct {
     mem_pool        pool;       // free lists, fed from 'permanent'
     size_t          live_strings;   // bstrings allocated and not released
     rnd_state       rnd;            // The random numbers of RND
+    clock_state     clock;          // The clock of TI and TI$
     struct {
         timers begin;
     } stats;

@@ -1,0 +1,221 @@
+Limits of the Commodore 64
+==========================
+
+What the Commodore 64 limits, how this BASIC handles each limit, and what
+that means for a program. It covers what the compiler handles today; more
+will be added as more of BASIC is supported.
+
+
+The principle
+-------------
+
+Many limits of the C64 are details of how its ROM and memory were made: a
+number read into one byte, a variable stored in two, a line that must fit
+on the screen. No program that works on a C64 can depend on such a limit,
+as going past it only gives an error. Those limits are lifted.
+
+The consequence: a program that runs on a C64 without errors gives the same
+results here. Only a program that would stop with an error on the C64 may
+go on and do something instead.
+
+Where a number really is a byte, as the value written by POKE, the limit
+stays. Where a value has no meaning, such as a negative count, it is still
+an error. And where the C64 does something that no limit explains, such as
+rounding down, it is done the same way.
+
+
+Numbers
+-------
+
+C64:  Floating point numbers of 5 bytes: about 9 digits, up to 1.7E+38.
+Here: Doubles of 8 bytes: about 16 digits, up to 1.8E+308.
+Means: Numbers are printed with 9 digits, as on the C64, which hides most
+       differences in the last digits. A result that is an overflow on the
+       C64 may not be one here. Overflow and division by zero are still
+       errors, so infinity and "not a number" never reach a program.
+       A number in the program too large to be read is an error before the
+       program runs, where the C64 stops when it comes to it.
+
+
+Integer variables (A%, A%())
+----------------------------
+
+C64:  16 bits: -32768 to 32767; outside that, ?ILLEGAL QUANTITY.
+Here: 64 bits.
+Means: A value assigned is rounded down, as on the C64 (A%=-1.5 gives -2).
+       Only a value outside 64 bits is an error. In expressions, an integer
+       is used as a floating point number, as on the C64.
+
+
+FOR with an integer variable
+----------------------------
+
+C64:  FOR I%=... is an error: the variable must be floating point.
+Here: Allowed.
+Means: NEXT stores the variable plus the step rounded down, as LET does. A
+       STEP that is not a whole number therefore behaves oddly: STEP 1.5
+       works as STEP 1, and STEP 0.5 never moves. The compiler warns when
+       STEP is written with a fraction.
+
+
+AND, OR and NOT
+---------------
+
+C64:  The numbers are rounded down to 16-bit integers; outside -32768 to
+      32767, ?ILLEGAL QUANTITY.
+Here: Rounded down the same way, to 64-bit integers.
+Means: 65536 OR 1 is 65537 instead of an error. Results for numbers the C64
+       accepts are the same.
+
+
+Strings
+-------
+
+C64:  At most 255 characters, in PETSCII.
+Here: Any length, in Unicode, and may contain any character, including NUL.
+Means: Comparison is by code point, as the C64 compares PETSCII codes.
+       Control codes written in braces, such as {CLR}, are the characters
+       with the same numbers, as are CHR$ and ASC of them; they are written
+       as they are for now, without acting on a screen.
+
+       CHR$ and ASC use Unicode, from 0 to 1114111 (0x10FFFF). For ASCII
+       and for the control codes the numbers are those of PETSCII, but for
+       the PETSCII graphic characters, and for letters in the C64's
+       lower-case mode, they are not: CHR$(193) is not the same character
+       here as on the C64. This is the one place where a program that works
+       on the C64 can give another result.
+
+
+LEFT$, RIGHT$ and MID$
+----------------------
+
+C64:  Counts and positions from 0 to 255 (MID$ from 1); outside that,
+      ?ILLEGAL QUANTITY.
+Here: Any count or position. A count or position past the end of the
+      string means its end, as it does on the C64 within 255.
+Means: A negative count and MID$ from position 0 are still errors.
+
+
+ON, TAB( and SPC(
+-----------------
+
+C64:  The number must be from 0 to 255.
+Here: Any number from 0 up.
+Means: ON with a number past its last line number goes on after ON,
+       however large the number. TAB( and SPC( may go past column 255. A
+       negative number is still an error, as on the C64 (also -0.5).
+
+
+Arrays
+------
+
+C64:  Bounds up to 32767, within the memory of the C64.
+Here: Bounds up to what the memory of the computer allows.
+Means: A negative bound or index is still an error, as is an index past its
+       bound. An array used before DIM gets the bound 10, as on the C64.
+
+C64:  After CLR, an array may be dimensioned again with another number of
+      dimensions.
+Here: The compiler does not support an array used with different numbers of
+      indices yet, and says so.
+
+
+Lines and line numbers
+----------------------
+
+C64:  Line numbers from 0 to 63999. A line can be at most 80 characters, as
+      typed on the screen.
+Here: Line numbers up to 18446744073709551614, and lines of any length.
+Means: Only programs that could not be typed in on a C64 are affected.
+
+
+Variable names
+--------------
+
+C64:  Names may be long, but only the first two characters count: AB and
+      ABC are the same variable.
+Here: The same.
+
+
+The stack of FOR and GOSUB
+--------------------------
+
+C64:  A few hundred bytes of stack: GOSUB nested more than about 24 deep, or
+      many FOR loops, gives ?OUT OF MEMORY.
+Here: As deep as the memory of the computer allows.
+Means: A program that calls GOSUB in a loop without RETURN grows its stack
+       until the memory runs out, much later than on the C64.
+
+
+FRE and POS
+-----------
+
+C64:  FRE gives the free memory of BASIC, at most 38911 bytes. POS gives the
+      column on the screen, up to 79.
+Here: The free memory of a modern computer cannot be told, so FRE gives a
+      fixed 536870912 (2^29): large, but far from any limit when added to,
+      and with 9 digits, so PRINT writes it in full. POS gives the column of
+      the output, with no limit.
+
+
+RND
+---
+
+C64:  Its own generator, which starts at the same place after power on.
+Here: A modern generator (xoshiro256**), which starts at the same place
+      every run.
+Means: RND behaves as on the C64: RND(-x) starts again at a seed made from
+       x, RND(0) at a seed from the clock, and a positive argument gives the
+       next number. The numbers themselves are not those of the C64.
+
+
+The screen
+----------
+
+C64:  TAB(, SPC( and the comma of PRINT move the cursor right, which leaves
+      what is already on the screen.
+Here: They write spaces, as the C64 does with PRINT# to a file or printer.
+
+
+Errors
+------
+
+The C64's error messages were short because the ROM was small. Here they
+say what went wrong, where, and with which values, for example:
+
+    Error in line 30: Bad subscript: index 1 of A() is 6, but its bound is 5
+
+A program stops with an error where it would stop on the C64, with two
+kinds of exceptions:
+
+- Errors that can be found before the program runs are reported then: a
+  jump to a line that does not exist, a type mismatch, a wrong number of
+  arguments, and a number too large to be read.
+- Errors that only come from a limit lifted above do not happen.
+
+
+TI, TI$ and ST
+--------------
+
+C64:  TI counts jiffies, 60 a second, from power on, and starts again at 0
+      after 24 hours. TI$ is the same clock as HHMMSS, which can be set.
+Here: The same, but it starts at the local time of day, not at 0. Setting
+      TI$ moves the clock of the program only, never the system's clock.
+Means: TI$ shows the time without being set first, and RND(-TI) differs
+       from run to run, as it does on a C64 that has been on for a while;
+       on a program started at once it would otherwise be nearly the same
+       every run. Measuring time with differences of TI works as before.
+       TI$ can only be set by LET. Reading into it with READ, INPUT or GET
+       is an error, as are TI and ST in any place where a variable is set.
+       ST, the status of I/O, is 0 until there is I/O.
+
+
+Other differences
+-----------------
+
+- STOP ends a compiled program, writing "Break in line N", as the C64
+  writes BREAK IN.
+- CONT in a program goes on with CONT itself, so the program never ends, as
+  on the C64. The compiler warns of it.
+- Parameters for machine code after the address of SYS, as in
+  SYS 49152,1,2, are ignored with a warning.

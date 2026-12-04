@@ -21,4 +21,8 @@ void init_compiler(void)
     compiler.codegen.constant_count = 0;
     compiler.codegen.constant_cap = 0;
     cbuf_init(&compiler.codegen.literal, 0);
+    compiler.codegen.defs = NULL;
+    compiler.codegen.def_count = 0;
+    compiler.codegen.def_cap = 0;
+    cbuf_init(&compiler.codegen.functions, 0);
 }

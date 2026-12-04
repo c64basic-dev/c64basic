@@ -91,6 +91,9 @@ Some of it may later move into a README.
   and native paths, suffixes, extensions and the search order.
 - `etc/petscii.txt` - how control codes are written in strings (`{CLR}` and
   so on) and what they become.
+- `etc/limits.txt` - the limits of the C64, how each is handled (most are
+  lifted, as no working program depends on them) and what that means for a
+  program. Update it whenever a limit is handled or changed.
 
 When a change affects documented behaviour, update the file in `etc/` with it.
 When a new area of behaviour is settled, give it a file of its own there.
@@ -205,6 +208,11 @@ The modules:
   Only for tests, `parser.parse.test_syntax` makes `!` (never valid in
   BASIC) an operand, the expression `e_test`, which nothing translates, so a
   test of what is "not supported" does not break when something is added.
+  For each line, the parser also makes the text LIST shows
+  (`ast_line.listing`), by lexing the line once more: keywords in full and
+  in upper case (`?` is PRINT), names and numbers in upper case, strings,
+  REM and DATA as written, and no spaces after the line number or at the
+  end. The compiler, which does not use the parser, takes it from there.
   Besides its test driver, the module holds the programs `parseln`, which
   parses one line given on the command line, and `parseprg`, which loads and
   parses a whole program (`-a` runs the analysis in `ast` too) and dumps it.
@@ -258,7 +266,12 @@ The modules:
   standard output, as the C64 writes BREAK on the screen. CLR and RUN call
   `b_clr()`, generated with the variables, which sets them to 0 and calls
   `rt_clr()`. CONT in a program goes on with itself for ever, as on the C64
-  (`edge_cont`), with a warning from the parser. AND, OR and NOT round
+  (`edge_cont`), with a warning from the parser. LIST writes its lines from
+  the table `b_listing`, generated only when there is LIST, with
+  `rt_list()`, each on a new line as on the C64, and ends the program; NEW
+  ends it as END does, without a warning, as no one writes it by mistake.
+  Control codes in strings are listed in braces, such as {CLR}, where the
+  C64 shows reverse characters. AND, OR and NOT round
   down, as on the C64, but to 64-bit integers, not 16-bit ones; of
   comparisons (only -1 or 0) they are `&`, `|` and `!` in C, otherwise
   `rt_and()`, `rt_or()` and `rt_not()`. SQR, LOG, EXP and `^` are
@@ -300,8 +313,20 @@ The modules:
   them (`b_ai_NAME`); a value assigned to them is rounded down by
   `rt_integer()`, as on the C64, and they are read as floating point
   numbers. FOR and NEXT allow them (`rt_for_int()`), unlike the C64; the
-  parser warns of a STEP written with a fraction for one. The
-  compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
+  parser warns of a STEP written with a fraction for one. Each DEF FN is a
+  C function `b_fn_NAME_N`, written before `main()`, which sets the
+  parameter variable for the call and puts it back; running the DEF sets
+  `b_fd_NAME` to N, and FN calls `b_fn_NAME()`, which calls that one or
+  stops with "Undef'd function"; CLR sets `b_fd_NAME` to 0. `<=>` computes
+  both sides and gives -1. The items of DATA are a table `b_data` of
+  `rt_data_item`, given to `rt_data()` at the start; READ takes them with
+  `rt_read_number()` and `rt_read_string()`, and RESTORE and CLR start
+  again. TI, TI$ and ST are reserved variables: the parser makes them the
+  expressions `e_TI`, `e_TI_dollar` and `e_ST` (also by a longer name, as
+  only two characters count), and only TI$ can be set, by LET. The clock
+  is in the runtime (`clock.c`), as the editor needs it too; it starts at
+  the local time of day, not at 0 as the C64 does at power on, and setting
+  TI$ moves only the program's clock. The compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
   point variable, `b_B<n>` for the label of block n as in `flow`), the
   support code uses `rt_`, and nothing in the runtime or the support code may
   define a global name or a macro that begins with `b_`. What cannot be
@@ -495,8 +520,9 @@ Follow the existing code. In short:
 - `//` comments. One short comment line above every function, type and group of
   declarations.
 - Markers in comments, so they can be found with grep: `TODO:` for something
-  to come back to, and `PERF:` for a known chance to make the code faster,
-  saying what costs and what could be done instead.
+  to come back to, `PERF:` for a known chance to make the code faster,
+  saying what costs and what could be done instead, and `NOTE:` for
+  something worth knowing that the code does not show.
 - Two blank lines between top-level items.
 - Headers use the `.h` extension and include guards of the form `NAME_H`, closed
   with `#endif // NAME_H`.

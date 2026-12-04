@@ -70,7 +70,7 @@ static void test_basic(void)
 
 // Seeds from the clock are new every time, even many in a row, which are
 // likely to come within the same tick of a clock
-static void test_clock(void)
+static void test_clock_seeds(void)
 {
     rnd_seed_clock();
     floating a = rnd_next();
@@ -91,6 +91,6 @@ void test_rnd(void)
     test_range();
     test_basic();
     runtime.rnd.clock_seeds = 0;
-    test_clock();
+    test_clock_seeds();
     rnd_init();
 }

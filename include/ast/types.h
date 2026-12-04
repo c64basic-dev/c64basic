@@ -124,6 +124,11 @@ typedef enum {
     e_TAN,
     e_USR,
     e_VAL,
+    // The reserved variables: the clock in jiffies, the clock as HHMMSS,
+    // which LET may set, and the status of I/O
+    e_TI,
+    e_TI_dollar,
+    e_ST,
     // Only in tests, see parser.parse.test_syntax: never supported
     e_test,
     e_end_of_values,
@@ -333,6 +338,11 @@ struct ast_line {
     mem_region          internal;
     mem_region*         region;
     const char*         source;
+    // The line as LIST shows it, after the line number and its space:
+    // keywords in upper case and in full ('?' is PRINT), names in upper case,
+    // and the spaces after the line number gone. Strings, REM and DATA are as
+    // written. Set by the parser; NULL if the line was not parsed from text
+    const char*         listing;
     line_number         lineno;
     size_t              text_line;  // Its line in the text of the program it
                                     // was parsed from, counted from 1; 0 if

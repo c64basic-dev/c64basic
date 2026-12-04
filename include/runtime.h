@@ -13,6 +13,7 @@
 #include "runtime/bstring.h"
 #include "runtime/char.h"
 #include "runtime/chars.h"
+#include "runtime/clock.h"
 #include "runtime/cmdline.h"
 #include "runtime/error.h"
 #include "runtime/fsys.h"

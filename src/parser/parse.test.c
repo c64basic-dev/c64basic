@@ -103,6 +103,22 @@ static bool parse_fails(const char* line, const char* expected)
     TEST(parse_writes(line, expected, expected_written))
 
 
+// Parse 'line', which must give no messages, and compare the text LIST shows
+// of it, see ast_line.listing, with 'expected'
+static bool lists_as(const char* line, const char* expected)
+{
+    cbuf_clear(&written);
+    ast_line* parsed = parse_line(line, NULL);
+    bool ok = report(line, expected, parsed->listing);
+    ast_free_line(parsed);
+    return report(line, "", cbuf_getz(&written)) && ok;
+}
+
+
+// Check that LIST shows 'line' as 'expected'
+#define list_check(line, expected) TEST(lists_as(line, expected))
+
+
 // The expression 'source', parsed as the argument of FRE(), which takes
 // either type. It lives until the next call
 static const ast_expr* parsed_expr(const char* source)
@@ -852,6 +868,44 @@ static void test_types(void)
 }
 
 
+// TI, TI$ and ST are reserved variables, also by a longer name, as only two
+// characters count; TI%, ST$ and arrays are plain variables. Only TI$ can be
+// set, by LET, and none of them can be used where a variable is set
+static void test_reserved(void)
+{
+    parse_check("PRINT TI;TIME;TI$;ST;TI%;ST$;TI(1)",
+                "PRINT(TI, semicolon, TI, semicolon, TI$, semicolon, ST, semicolon, TI%, "
+                "semicolon, ST$, semicolon, TI(1))");
+    parse_check("TI$=\"123456\"", "LET(TI$, \"123456\")");
+    parse_check("LET TIME$=A$", "LET(TI$, A$)");
+    parse_error_check("TI=5", "^\nerror: TI is a reserved variable, so it cannot be set\n");
+    parse_error_check("LET ST=1", "    ^\nerror: ST is a reserved variable, so it cannot be set\n");
+    parse_error_check("READ A,TI$",
+        "       ^\nerror: TI$ is a reserved variable, so it cannot be used here\n");
+    parse_error_check("FOR TI=1 TO 2",
+        "    ^\nerror: TI is a reserved variable, so it cannot be the variable of FOR\n");
+    parse_error_check("DEF FN A(ST)=1",
+        "         ^\nerror: ST is a reserved variable, so it cannot be a parameter\n");
+}
+
+
+// LIST shows keywords in full and in upper case, and names and numbers in
+// upper case. Spaces are kept, but not after the line number or at the end.
+// Strings, REM and DATA are as written
+static void test_listing(void)
+{
+    list_check("10  print a$;\"x{clr}y \"", "PRINT A$;\"x{clr}y \"");
+    list_check("20 ?1e5:goto10", "PRINT1E5:GOTO10");
+    list_check("030 for i=1to 9 step 2:next", "FOR I=1TO 9 STEP 2:NEXT");
+    list_check("40 rem hello  , there?  ", "REM hello  , there?");
+    list_check("50 data abc, \"d e\" ,1:print", "DATA abc, \"d e\" ,1:PRINT");
+    list_check("60 a b=@*2:c=\xCF\x80", "A B=\xCF\x80*2:C=\xCF\x80");
+    list_check("70 if a then 10:go to 20", "IF A THEN 10:GO TO 20");
+    list_check("80 print tab(3);spc( 2);ti$;fn f(x)", "PRINT TAB(3);SPC( 2);TI$;FN F(X)");
+    list_check("print 1", "PRINT 1");
+}
+
+
 // Characters the lexer does not know are named in the error. Only for
 // tests, '!' can be the expression e_test
 static void test_bad_characters(void)
@@ -1147,6 +1201,8 @@ void test_parse(void)
     test_numbers();
     test_functions();
     test_types();
+    test_reserved();
+    test_listing();
     test_bad_characters();
     test_error_position();
     test_positions();

@@ -41,6 +41,7 @@ ast_line* ast_new_line(mem_region* region, const char* source)
         line->region = region;
     }
     line->lineno = NO_LINE_NUMBER;
+    line->listing = NULL;
     line->source = copy_first_line(line->region, source);
 
     return line;

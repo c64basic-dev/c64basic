@@ -85,7 +85,7 @@ static bool is_kind(char letter, const ast_expr* expr, const ast_expr* before)
         case '=': return has_value && before && expr->result == before->result;
         case 'Q': return expr->tag == e_string;
         case 'L': return expr->tag == e_lineno;
-        case 'V': return expr->tag == e_varref;
+        case 'V': return expr->tag == e_varref || expr->tag == e_TI_dollar;
         case 'F': return expr->tag == e_varref && expr->src.varref.type == v_float;
         case 'C': return expr->tag == e_varref && (expr->src.varref.type == v_float
                                                    || expr->src.varref.type == v_integer);

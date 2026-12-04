@@ -1,3 +1,4 @@
+#include <runtime/clock.h>
 #include <runtime/init.h>
 #include <runtime/pool.h>
 #include <runtime/region.h>
@@ -29,4 +30,5 @@ RT_STATIC void init_runtime(int argc, char* argv[])
     pool_init(&runtime.pool, &runtime.permanent);
     runtime.stats.begin = stats_now();
     rnd_init();
+    clock_init();
 }

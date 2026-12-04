@@ -26,6 +26,7 @@ typedef struct {
     bool            end_point;  // The dispatch may go to the end
     bool            dispatch;   // The program has a dispatch
     bool            clr_used;   // b_clr() is called, by CLR or RUN
+    bool            list_used;  // The lines are in b_listing, for LIST
     bool            truth_used; // b_true holds a condition, see put_if()
     bool            value_used; // b_value holds a number, see put_on()
     const char*     ind;        // Indentation of the code: deeper in a block
@@ -304,6 +305,9 @@ static void put_owned(generator* g, const ast_expr* expr)
             put_expr(g, arg[0]);
             oprint(&g->out, ", $L)", line);
             break;
+        case e_TI_dollar:
+            oputz(&g->out, "clock_hms()");
+            break;
         case e_STR_dollar:
             oputz(&g->out, "bstr_str(");
             put_expr(g, arg[0]);
@@ -486,6 +490,8 @@ static bool is_truth(const ast_expr* expr)
             return is_truth(expr->arguments.items[0]) && is_truth(expr->arguments.items[1]);
         case e_NOT:
             return is_truth(expr->arguments.items[0]);
+        case e_always_true:
+            return true;
         default:
             return is_comparison(expr->tag);
     }
@@ -591,6 +597,31 @@ static void put_expr(generator* g, const ast_expr* expr)
             put_expr(g, expr->arguments.items[0]);
             oputz(&g->out, ", ");
             put_expr(g, expr->arguments.items[1]);
+            oprint(&g->out, ", $L)", expr->line->lineno);
+            break;
+        case e_always_true:
+            // '<=>' on the C64: true, but both sides are computed, as they
+            // may have an effect, as RND does. A string has none, beyond
+            // its temporary, which is computed anyway
+            if (expr->arguments.items[0]->result == r_number) {
+                oputz(&g->out, "((void)");
+                put_expr(g, expr->arguments.items[0]);
+                oputz(&g->out, ", (void)");
+                put_expr(g, expr->arguments.items[1]);
+                oputz(&g->out, ", -1.0)");
+            } else {
+                oputz(&g->out, "-1.0");
+            }
+            break;
+        case e_TI:
+            oputz(&g->out, "(floating)clock_jiffies()");
+            break;
+        case e_ST:
+            oputz(&g->out, "rt_st()");
+            break;
+        case e_FN:
+            oprint(&g->out, "b_fn_$R(", expr->analysis.symbol->normalized->text);
+            put_expr(g, expr->arguments.items[0]);
             oprint(&g->out, ", $L)", expr->line->lineno);
             break;
         case e_LEN:
@@ -718,6 +749,23 @@ static void put_PRINT(generator* g, const ast_stmt* stmt)
 }
 
 
+// LIST, from the first line number of 'stmt' to the second. Without an end,
+// the parser makes it the highest line number there can be, which is too
+// large for a C constant without a suffix, so all the rest is NO_LINE_NUMBER
+static void put_list(generator* g, const ast_stmt* stmt)
+{
+    line_number from = stmt->param.items[0]->src.lineno;
+    line_number to = stmt->param.items[1]->src.lineno;
+    g->list_used = true;
+    oprint(&g->out, "    rt_list(b_listing, $N, $L, ", g->prog->lines.count, from);
+    if (to >= NO_LINE_NUMBER - 1) {
+        oputz(&g->out, "NO_LINE_NUMBER);\n");
+    } else {
+        oprint(&g->out, "$L);\n", to);
+    }
+}
+
+
 // The number in the dispatch of the block where 'edge' goes, the number of
 // blocks for the end of the program if it has none
 static size_t point_of(generator* g, const ast_edge* edge)
@@ -736,6 +784,14 @@ static size_t point_of(generator* g, const ast_edge* edge)
 // new string from the value is handed on to the variable as it is
 static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
 {
+    if (target->tag == e_TI_dollar) {
+        bool temps = open_temps(g, &value, 1);
+        oprint(&g->out, "$Zrt_set_clock(", g->ind);
+        put_sexpr(g, value);
+        oprint(&g->out, ", $L);\n", value->line->lineno);
+        close_temps(g, temps);
+        return;
+    }
     bool string = target->result == r_string;
     varref_type type = target->src.varref.type;
     bool integer = type == v_integer || type == v_integer_array;
@@ -786,6 +842,53 @@ static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
 }
 
 
+static size_t def_number(const ast_stmt* stmt);
+
+
+// READ into 'target' in 'line'. As for LET, an element of an array is found
+// before the item is read
+// PERF: where the analysis can follow the order of READ and RESTORE, it
+//       knows which item each READ takes, so the checks for the end of the
+//       DATA and for a number could be left out, and a number taken as a
+//       constant
+static void put_READ(generator* g, const ast_expr* target, line_number line)
+{
+    varref_type type = target->src.varref.type;
+    bool string = target->result == r_string;
+    bool integer = type == v_integer || type == v_integer_array;
+    const char* read = string ? "rt_read_string" : "rt_read_number";
+    bool block = target->arguments.count > 0;
+    if (block) {
+        oputz(&g->out, "    {\n");
+        g->ind = "        ";
+        for (size_t i = 0; i < target->arguments.count; ++i) {
+            hoist(g, target->arguments.items[i]);
+        }
+        oprint(&g->out, "        $Z* b_element = ",
+               string ? "bstring" : integer ? "integer" : "floating");
+        put_array_call(g, target, string ? "rt_selem" : integer ? "rt_ielem" : "rt_elem");
+        oputz(&g->out, ";\n");
+        oputz(&g->out, string ? "        bstr_set(b_element, " : "        *b_element = ");
+    } else {
+        oputz(&g->out, "    ");
+        if (string) {
+            oputz(&g->out, "bstr_set(&");
+            put_sexpr(g, target);
+            oputz(&g->out, ", ");
+        } else {
+            put_var_name(g, target);
+            oputz(&g->out, " = ");
+        }
+    }
+    if (integer) {
+        oprint(&g->out, "rt_integer($Z($L), $L);\n", read, line, line);
+    } else {
+        oprint(&g->out, "$Z($L)$Z;\n", read, line, string ? ")" : "");
+    }
+    close_temps(g, block);
+}
+
+
 // A statement other than the last of its block, or the part of the last that
 // is done before the jump
 static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* block)
@@ -793,6 +896,14 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
     switch (stmt->tag) {
         case s_nop:
         case s_DATA:
+            break;
+        case s_READ:
+            for (size_t i = 0; i < stmt->param.count; ++i) {
+                put_READ(g, stmt->param.items[i], stmt->line->lineno);
+            }
+            break;
+        case s_RESTORE:
+            oputz(&g->out, "    rt_restore();\n");
             break;
         case s_LET:
             put_LET(g, stmt->param.items[0], stmt->param.items[1]);
@@ -876,17 +987,31 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
         case s_STOP:
             oprint(&g->out, "    rt_stop($L);\n", stmt->line->lineno);
             break;
+        case s_DEF:
+            // From now on, FN calls the function of this DEF
+            oprint(&g->out, "    b_fd_$R = $N;\n",
+                   stmt->param.items[0]->analysis.symbol->normalized->text,
+                   def_number(stmt));
+            break;
         case s_CLR:
         case s_RUN:
             // RUN is CLR and a jump to its line, or to the beginning
             g->clr_used = true;
             oputz(&g->out, "    b_clr();\n");
             break;
+        case s_LIST:
+            // The end of the program follows
+            g->list_used = true;
+            put_list(g, stmt);
+            break;
         case s_IF:
         case s_GOTO:
         case s_ON_GOTO:
         case s_ON_GOSUB:
         case s_END:
+        case s_NEW:
+            // NEW in a program ends it, as END does: what it clears is never
+            // used again
             break;
         case s_CONT:
             // The jump back to CONT itself follows
@@ -1108,6 +1233,119 @@ static void put_block(generator* g, const ast_basic_block* block)
 
 
 //=============================================================================
+//  Functions of DEF FN
+//=============================================================================
+
+// Each DEF FN in the text is a C function, b_fn_NAME_N for the N:th DEF of
+// NAME. Running a DEF sets b_fd_NAME to its N, and FN calls b_fn_NAME(),
+// which calls the function of the DEF run last, or stops if none has been;
+// CLR sets b_fd_NAME back to 0, as the C64 forgets its functions. As on the
+// C64, the parameter is the variable of that name: it is set for the call
+// and put back after it
+
+
+// Add 'stmt' to the DEF FN statements; 'user' is unused
+static void collect_def(void* user, ast_stmt* stmt)
+{
+    unused(user);
+    if (stmt->tag == s_DEF) {
+        if (compiler.codegen.def_count == compiler.codegen.def_cap) {
+            compiler.codegen.def_cap = compiler.codegen.def_cap == 0 ? 16
+                                     : compiler.codegen.def_cap * 2;
+            compiler.codegen.defs = (const ast_stmt**)xrealloc(
+                (void*)compiler.codegen.defs,
+                alloc_mul(compiler.codegen.def_cap, sizeof(const ast_stmt*)));
+        }
+        compiler.codegen.defs[compiler.codegen.def_count++] = stmt;
+    }
+}
+
+
+// The symbol of the function that the DEF FN 'stmt' defines
+static const ast_symbol* def_symbol(const ast_stmt* stmt)
+{
+    return stmt->param.items[0]->analysis.symbol;
+}
+
+
+// The number of the DEF FN 'stmt' among those of its function, from 1
+static size_t def_number(const ast_stmt* stmt)
+{
+    size_t number = 0;
+    for (size_t i = 0; i < compiler.codegen.def_count; ++i) {
+        const ast_stmt* def = compiler.codegen.defs[i];
+        number += def_symbol(def) == def_symbol(stmt);
+        if (def == stmt) {
+            return number;
+        }
+    }
+    panic("def_number(): a DEF FN that was not collected");
+    return 0;
+}
+
+
+// The C function of the DEF FN 'stmt'
+static void put_def_function(generator* g, const ast_stmt* stmt)
+{
+    const ast_expr* fn = stmt->param.items[0];
+    const ast_expr* parameter = fn->arguments.items[0];
+    const ast_expr* body = stmt->param.items[1];
+    oprint(&g->out, "\n\nstatic floating b_fn_$R_$N(floating b_arg)\n{\n",
+           def_symbol(stmt)->normalized->text, def_number(stmt));
+    put_line_comment(g, stmt->line);
+    oputz(&g->out, "    floating b_saved = ");
+    put_var_name(g, parameter);
+    oputz(&g->out, ";\n    floating b_result;\n    ");
+    put_var_name(g, parameter);
+    oputz(&g->out, " = b_arg;\n");
+    bool temps = open_temps(g, &body, 1);
+    oprint(&g->out, "$Zb_result = ", g->ind);
+    put_expr(g, body);
+    oputz(&g->out, ";\n");
+    close_temps(g, temps);
+    oputz(&g->out, "    ");
+    put_var_name(g, parameter);
+    oputz(&g->out, " = b_saved;\n    return b_result;\n}\n");
+}
+
+
+// The functions of DEF FN, and for each name the function FN calls
+static void put_functions(generator* g)
+{
+    for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
+         symbol = symbol->next) {
+        if (symbol->type == v_FN) {
+            oprint(&g->out, "static floating b_fn_$R(floating b_arg, line_number b_line);\n",
+                   symbol->normalized->text);
+        }
+    }
+    for (size_t i = 0; i < compiler.codegen.def_count; ++i) {
+        put_def_function(g, compiler.codegen.defs[i]);
+    }
+    for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
+         symbol = symbol->next) {
+        if (symbol->type != v_FN) {
+            continue;
+        }
+        const char* name = symbol->normalized->text.str;
+        oprint(&g->out, "\n\nstatic floating b_fn_$Z(floating b_arg, line_number b_line)\n"
+               "{\n    switch (b_fd_$Z) {\n", name, name);
+        size_t number = 0;
+        for (size_t i = 0; i < compiler.codegen.def_count; ++i) {
+            if (def_symbol(compiler.codegen.defs[i]) == symbol) {
+                ++number;
+                oprint(&g->out, "        case $N: return b_fn_$Z_$N(b_arg);\n", number, name,
+                       number);
+            }
+        }
+        // Never returns, but NORETURN is empty in C99
+        oprint(&g->out, "    }\n    rt_undefined_fn(\"$R\", b_line);\n    return 0.0;\n}\n",
+               symbol->first_use->src.varref.used_name->text);
+    }
+}
+
+
+//=============================================================================
 //  Program
 //=============================================================================
 
@@ -1140,12 +1378,10 @@ static void put_variables(generator* g)
             oprint(&g->out, "static integer b_i_$Z;\n", name);
             continue;
         }
-        if (symbol->type != v_float) {
-            // Only functions of DEF FN are left
-            begin_error(g, use->line, use->source_pos);
-            msg_print("FN $R is not supported by the compiler yet",
-                      use->src.varref.used_name->text);
-            end_error();
+        if (symbol->type == v_FN) {
+            // Which DEF FN of it was run last, 0 if none
+            oprint(&g->out, "static int b_fd_$Z;\n", name);
+            continue;
         }
         oprint(&g->out, "static floating b_f_$R;\n", symbol->normalized->text);
     }
@@ -1166,6 +1402,7 @@ static void put_clr(generator* g)
             case v_integer:      oprint(&g->out, "    b_i_$Z = 0;\n", name); break;
             case v_string_array: oprint(&g->out, "    rt_clr_array(&b_as_$Z);\n", name); break;
             case v_string:       oprint(&g->out, "    bstr_set(&b_s_$Z, NULL);\n", name); break;
+            case v_FN:           oprint(&g->out, "    b_fd_$Z = 0;\n", name); break;
             default:             oprint(&g->out, "    b_f_$Z = 0.0;\n", name); break;
         }
     }
@@ -1190,7 +1427,46 @@ static void put_constants(generator* g, bool init)
 }
 
 
-// Write the C code of 'prog'
+// The items of DATA, as a table for READ, or nothing if there are none
+static void put_data(generator* g)
+{
+    const ast_data_ref_array* data = &g->prog->analysis.data;
+    if (data->count == 0) {
+        return;
+    }
+    oputz(&g->out, "\n\nstatic const rt_data_item b_data[] = {\n");
+    for (size_t i = 0; i < data->count; ++i) {
+        const ast_data_item* item = data->items[i].item;
+        char_range text = literal_text(item->text);
+        oputz(&g->out, "    { ");
+        put_string_literal(g, text);
+        oprint(&g->out, ", $N, $Z, ", text.len, item->is_number ? "true" : "false");
+        put_number(g, item->is_number ? item->number.value : 0);
+        oprint(&g->out, ", $L },\n", data->items[i].line->lineno);
+    }
+    oputz(&g->out, "};\n");
+}
+
+
+// The lines of the program as LIST shows them, or nothing if there is no LIST
+static void put_listing(generator* g)
+{
+    if (!g->list_used) {
+        return;
+    }
+    const ast_line_array* lines = &g->prog->lines;
+    oputz(&g->out, "\n\nstatic const rt_listed b_listing[] = {\n");
+    for (size_t i = 0; i < lines->count; ++i) {
+        const ast_line* line = lines->items[i];
+        const char* text = line->listing ? line->listing : line->source;
+        oprint(&g->out, "    { $L, ", line->lineno);
+        put_string_literal(g, range_z(text));
+        oputz(&g->out, " },\n");
+    }
+    oputz(&g->out, "};\n");
+}
+
+
 // The number of the line that is being written to 'out', which began with
 // line 'first_line' at 'begin'
 static size_t line_now(const char_buffer* out, size_t begin, size_t first_line)
@@ -1251,6 +1527,12 @@ static bool put_body(generator* g, char_range body, const codegen_options* optio
 
 
 // Write the C code of 'prog'
+// PERF: the whole program is one main(), with a label for every block and
+//       a dispatch. C compilers can take far more than linear time to
+//       optimize a very large function with many gotos, so a BASIC program
+//       of some thousand lines may take long to compile, and be optimized
+//       less. The plan is to move chunks of blocks out into functions of
+//       their own; measure with a large program first
 void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* options)
 {
     char_buffer* body = &compiler.codegen.body;
@@ -1274,6 +1556,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     g.dispatch = false;
     g.end_point = false;
     g.clr_used = false;
+    g.list_used = false;
     g.truth_used = false;
     g.value_used = false;
     g.ind = "    ";
@@ -1290,6 +1573,12 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     // decide which labels are used. Nothing goes to 'out' before that
     cbuf_ostream(&g.out, body);
     put_variables(&g);
+    compiler.codegen.def_count = 0;
+    ast_visit_stmts(prog, collect_def, NULL);
+    cbuf_clear(&compiler.codegen.functions);
+    cbuf_ostream(&g.out, &compiler.codegen.functions);
+    put_functions(&g);
+    cbuf_ostream(&g.out, body);
     for (size_t n = 0; n < g.cfg->count; ++n) {
         const ast_basic_block* block = g.cfg->blocks[n];
         put_block(&g, block);
@@ -1304,6 +1593,9 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     oprint(&g.out, "// The program $Z\n\n", ast_prog_file(prog));
     put_variables(&g);
     put_constants(&g, false);
+    put_data(&g);
+    put_listing(&g);
+    oputr(&g.out, cbuf_getr(&compiler.codegen.functions));
     if (g.clr_used) {
         put_clr(&g);
     }
@@ -1318,6 +1610,9 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
         oputz(&g.out, "    floating b_value;\n");
     }
     oputz(&g.out, "    rt_init(argc, argv);\n");
+    if (prog->analysis.data.count > 0) {
+        oprint(&g.out, "    rt_data(b_data, $N);\n", prog->analysis.data.count);
+    }
     put_constants(&g, true);
     oputc(&g.out, '\n');
 

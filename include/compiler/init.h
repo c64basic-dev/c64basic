@@ -31,6 +31,12 @@ typedef struct {
         size_t      constant_count;
         size_t      constant_cap;
         char_buffer literal;    // A literal with its control codes translated
+        // The DEF FN statements of the program, in program order, and the
+        // C functions made of them, written before the blocks
+        const ast_stmt** defs;
+        size_t      def_count;
+        size_t      def_cap;
+        char_buffer functions;
     } codegen;                  // Kept here, so an error that goes on at
                                 // common.on_error leaks nothing
 } compiler_globals;

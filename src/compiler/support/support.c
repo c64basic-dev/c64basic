@@ -35,12 +35,35 @@ typedef struct {
 } rt_frame;
 
 
+// An item of DATA, as READ takes it: its text, with control codes in
+// braces translated, its value if it can be read into a numeric variable,
+// and the line of its DATA
+typedef struct {
+    const char*     text;
+    size_t          len;
+    bool            is_number;
+    floating        number;
+    line_number     line;
+} rt_data_item;
+
+
+// A line of the program, as LIST shows it after its number
+typedef struct {
+    line_number     line;
+    const char*     text;
+} rt_listed;
+
+
 // The state of a compiled program, besides its variables
 typedef struct {
     rt_frame*   frames;     // The stack of FOR and GOSUB, innermost last
     size_t      count;
     size_t      cap;
     bool        stopwatch;  // --stopwatch: write the time used at the end
+    const rt_data_item* data;   // All items of DATA, in the order READ
+    size_t      data_count;     // takes them, and the next one
+    size_t      data_next;
+    floating    status;     // ST, the status of I/O
     int         argc;       // The arguments for the BASIC program, after
     char**      argv;       // the options of the runtime
 } rt_globals;
@@ -257,14 +280,103 @@ RT_STATIC int rt_return(line_number line)
 }
 
 
-// CLR, besides setting the variables to 0, which the generated code does:
-// the FOR and GOSUB stack is emptied, so NEXT and RETURN fail after it until
-// a new FOR or GOSUB
-// TODO: as on the C64, CLR also does RESTORE and closes the files, once READ
-//       and files are supported; arrays and strings go too
+// CLR, besides setting the variables to 0 and emptying the arrays and
+// strings, which the generated code does: the FOR and GOSUB stack is
+// emptied, so NEXT and RETURN fail after it until a new FOR or GOSUB, and
+// READ starts again at the first item of DATA
+// TODO: as on the C64, CLR also closes the files, once they are supported
 RT_STATIC void rt_clr(void)
 {
     rt.count = 0;
+    rt.data_next = 0;
+}
+
+
+// The items of DATA of the program, given at its start
+RT_STATIC void rt_data(const rt_data_item* items, size_t count)
+{
+    rt.data = items;
+    rt.data_count = count;
+    rt.data_next = 0;
+}
+
+
+// LIST: the lines of the program from line 'from' to line 'to'. As on the
+// C64, each begins with a new line, so the first one is never written after
+// what is already on the line. The program ends after it
+RT_STATIC void rt_list(const rt_listed* lines, size_t count, line_number from, line_number to)
+{
+    for (size_t i = 0; i < count && lines[i].line <= to; ++i) {
+        if (lines[i].line >= from) {
+            print_newline(&std_output);
+            oprint(&std_output, "$L $Z", lines[i].line, lines[i].text);
+        }
+    }
+}
+
+
+// RESTORE: READ starts again at the first item
+RT_STATIC void rt_restore(void)
+{
+    rt.data_next = 0;
+}
+
+
+// The next item for READ in 'line'
+static const rt_data_item* rt_read(line_number line)
+{
+    if (rt.data_next == rt.data_count) {
+        rt_fail(line, "Out of data: READ finds no more items of DATA (the program has $N)",
+                rt.data_count);
+    }
+    return &rt.data[rt.data_next++];
+}
+
+
+// READ of a number in 'line'. As on the C64, an item that is not a number is
+// a syntax error in the line of its DATA
+RT_STATIC floating rt_read_number(line_number line)
+{
+    const rt_data_item* item = rt_read(line);
+    if (!item->is_number) {
+        rt_fail(item->line, "Syntax error: \"$R\" in DATA is not a number, as READ in line "
+                "$L needs", range_n(item->text, item->len), line);
+    }
+    return item->number;
+}
+
+
+// READ of a string in 'line'
+RT_STATIC bstring rt_read_string(line_number line)
+{
+    const rt_data_item* item = rt_read(line);
+    return bstr_from_utf8_lenient(range_n(item->text, item->len));
+}
+
+
+// ST: the status of I/O, which is 0 until there is I/O
+// TODO: on the C64, ST is the byte at address 144 ($90), which the KERNAL
+//       sets with bits for each I/O (64: end of file, 128: device not
+//       present, 1 and 2: time out writing and reading); a program cannot
+//       set ST, but POKE 144 changes it and PEEK(144) reads it. When the
+//       model of the memory comes, move ST there, to address 144, so they
+//       agree
+RT_STATIC floating rt_st(void)
+{
+    return rt.status;
+}
+
+
+// TI$ = 'str' in 'line': six digits, HHMMSS, which set the clock. Anything
+// else is an error, as on the C64
+RT_STATIC void rt_set_clock(bstring str, line_number line)
+{
+    uint64_t jiffies;
+    if (!clock_parse_hms(str, &jiffies)) {
+        rt_fail(line, "Illegal quantity: TI$$ is set to \"$B\", but must be six digits, "
+                "HHMMSS, of a time of day", str);
+    }
+    clock_set(jiffies);
 }
 
 
@@ -701,6 +813,15 @@ RT_STATIC floating rt_val(bstring str, line_number line)
         rt_fail(line, "Overflow: VAL of $B is too large", str);
     }
     return value;
+}
+
+
+// FN 'name' called in 'line' before any DEF FN of it has been run, or after
+// CLR, which forgets the functions, as the C64 does
+NORETURN RT_STATIC void rt_undefined_fn(const char* name, line_number line)
+{
+    rt_fail(line, "Undef'd function: FN $Z is called, but no DEF FN $Z has been run",
+            name, name);
 }
 
 

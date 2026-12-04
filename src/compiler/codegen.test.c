@@ -706,6 +706,163 @@ static void test_integers(void)
 }
 
 
+// DEF FN is a C function that sets its parameter for the call and puts it
+// back; DEF sets which one FN calls. '<=>' computes both sides and is true
+static void test_functions(void)
+{
+    TEST(generates(
+        "10 DEF FN A(X)=X*X\n"
+        "20 PRINT FN A(2);1<=>2\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static int b_fd_A;\n"
+        "static floating b_f_X;\n"
+        "static floating b_fn_A(floating b_arg, line_number b_line);\n"
+        "\n"
+        "\n"
+        "static floating b_fn_A_1(floating b_arg)\n"
+        "{\n"
+        "    // 10 DEF FN A(X)=X*X\n"
+        "    floating b_saved = b_f_X;\n"
+        "    floating b_result;\n"
+        "    b_f_X = b_arg;\n"
+        "    b_result = rt_mul(b_f_X, b_f_X, 10);\n"
+        "    b_f_X = b_saved;\n"
+        "    return b_result;\n"
+        "}\n"
+        "\n"
+        "\n"
+        "static floating b_fn_A(floating b_arg, line_number b_line)\n"
+        "{\n"
+        "    switch (b_fd_A) {\n"
+        "        case 1: return b_fn_A_1(b_arg);\n"
+        "    }\n"
+        "    rt_undefined_fn(\"A\", b_line);\n"
+        "    return 0.0;\n"
+        "}\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 DEF FN A(X)=X*X\n"
+        "    b_fd_A = 1;\n"
+        "    // 20 PRINT FN A(2);1<=>2\n"
+        "    print_number(&std_output, b_fn_A(2.0, 20));\n"
+        "    print_number(&std_output, ((void)1.0, (void)2.0, -1.0));\n"
+        "    print_newline(&std_output);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// The items of DATA are a table given to rt_data() at the start, which READ
+// takes from and RESTORE starts again; TI, TI$ and ST are the clock and the
+// status of I/O, and setting TI$ sets the clock
+// LIST writes the lines from the table b_listing, which is there only if
+// there is LIST, and ends the program; so does NEW
+static void test_list_new(void)
+{
+    TEST(generates(
+        "10 ?\"A\":IF A THEN LIST\n"
+        "20 LIST -10:new\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_A;\n"
+        "\n"
+        "\n"
+        "static const rt_listed b_listing[] = {\n"
+        "    { 10, \"PRINT\\\"A\\\":IF A THEN LIST\" },\n"
+        "    { 20, \"LIST -10:NEW\" },\n"
+        "};\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 ?\"A\":IF A THEN LIST\n"
+        "    oputz(&std_output, \"A\");\n"
+        "    print_newline(&std_output);\n"
+        "    if (!(b_f_A != 0)) goto b_B2;\n"
+        "\n"
+        "    // 10 ?\"A\":IF A THEN LIST\n"
+        "    rt_list(b_listing, 2, 0, NO_LINE_NUMBER);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_B2:\n"
+        "    // 20 LIST -10:new\n"
+        "    rt_list(b_listing, 2, 0, 10);\n"
+        "    goto b_end;\n"
+        "\n"
+        "    // 20 LIST -10:new\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+static void test_data_clock(void)
+{
+    TEST(generates(
+        "10 DATA 1,\"A\"\n"
+        "20 READ A,B$:RESTORE:TI$=\"000000\":PRINT TI;TI$;ST\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static floating b_f_A;\n"
+        "static bstring b_s_B;\n"
+        "static bstring b_c_1;\n"
+        "\n"
+        "\n"
+        "static const rt_data_item b_data[] = {\n"
+        "    { \"1\", 1, true, 1.0, 10 },\n"
+        "    { \"A\", 1, false, 0.0, 10 },\n"
+        "};\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "    rt_data(b_data, 2);\n"
+        "    b_c_1 = bstr_constant(range_n(\"000000\", 6));\n"
+        "\n"
+        "    // 10 DATA 1,\"A\"\n"
+        "    // 20 READ A,B$:RESTORE:TI$=\"000000\":PRINT TI;TI$;ST\n"
+        "    b_f_A = rt_read_number(20);\n"
+        "    bstr_set(&b_s_B, rt_read_string(20));\n"
+        "    rt_restore();\n"
+        "    rt_set_clock(b_c_1, 20);\n"
+        "    print_number(&std_output, (floating)clock_jiffies());\n"
+        "    {\n"
+        "        bstring b_t1 = clock_hms();\n"
+        "        oputb(&std_output, b_t1);\n"
+        "        bstr_release(b_t1);\n"
+        "    }\n"
+        "    print_number(&std_output, rt_st());\n"
+        "    print_newline(&std_output);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
@@ -713,10 +870,6 @@ static void test_errors(void)
                "10 INPUT A\n"
                "   ^\n"
                "prog.bas:10: error: INPUT is not supported by the compiler yet\n"));
-    TEST(fails("10 PRINT 1:DEF FN A(X)=X\n",
-               "10 PRINT 1:DEF FN A(X)=X\n"
-               "                  ^\n"
-               "prog.bas:10: error: FN A is not supported by the compiler yet\n"));
     // e_test is never supported, so this stays true whatever is added
     parser.parse.test_syntax = true;
     TEST(fails("10 PRINT 1+!\n",
@@ -758,6 +911,9 @@ void test_codegen(void)
     test_arrays();
     test_strings();
     test_integers();
+    test_functions();
+    test_data_clock();
+    test_list_new();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {

@@ -11,6 +11,7 @@ void test_alloc(void);
 void test_bstring(void);
 void test_char(void);
 void test_chars(void);
+void test_clock(void);
 void test_cmdline(void);
 void test_error(void);
 void test_fsys(void);

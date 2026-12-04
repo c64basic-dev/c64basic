@@ -19,7 +19,7 @@
 //   =  an expression of the same type as the element before it
 //   Q  a string literal (e_string), as the prompt of INPUT
 //   L  a line number (e_lineno)
-//   V  a variable or an array element (e_varref)
+//   V  a variable or an array element (e_varref), or TI$, which LET may set
 //   F  a simple floating point variable (e_varref), as the parameter of FN
 //   C  a simple numeric variable (e_varref), floating point or integer, as
 //      in FOR and NEXT

@@ -453,3 +453,95 @@ Expected output, also in 14-integers.out (note the trailing spaces):
 
  1
 Error in line 30: Illegal quantity: 1E+19 is too large for an integer variable
+
+
+15-functions.bas and 15-fn-error.bas
+------------------------------------
+
+Purpose: DEF FN and '<=>'
+Set:     2026-12-04
+Reached: 2026-12-04
+
+As on the C64, the parameter of a function is the variable of that name: it
+is set for the call and put back after it (X is still 100 in line 40). A
+function may call another (FN B), and use strings in its body. Running a
+DEF FN again, or another DEF FN of the same name, changes what FN calls
+from then on (line 60). '<=>', which the parser warns of, is always true,
+but both sides are computed (line 90). CLR forgets the functions, as on the
+C64, so FN after it stops the program, as before any DEF FN has been run.
+
+Expected output, also in 15-functions.out (note the trailing spaces):
+
+ 7  100  13
+ 3 -2 -1 -1 -1
+
+15-fn-error.bas:
+
+ 1
+Error in line 40: Undef'd function: FN A is called, but no DEF FN A has been run
+
+
+16-data.bas, 16-clock.bas and 16-data-error.bas
+-----------------------------------------------
+
+Purpose: DATA, READ and RESTORE, and the reserved variables TI, TI$ and ST
+Set:     2026-12-04
+Reached: 2026-12-04
+
+16-data.bas: READ takes the items of DATA in order, through all DATA of the
+program; an unquoted item keeps its spaces inside and after it ("X Y "),
+an empty one is 0 or "", an integer variable gets the number rounded down
+(-8), and control codes in braces are their characters (147). RESTORE
+starts again at the first item, and so does CLR (line 80).
+
+16-clock.bas: TI counts jiffies, 60 a second, and TI$ is the same clock as
+HHMMSS. The C64 starts it at 0 at power on; here it starts at the local
+time of day, so TI$ shows the time and RND(-TI) differs from run to run.
+Setting TI$ moves this clock only, never the system's. TIME is TI, as only
+two characters of a name count. ST, the status of I/O, is 0 until there is
+I/O. The program only prints what does not depend on when it runs.
+
+Expected output, also in 16-data.out and 16-clock.out (note the trailing
+spaces):
+
+ 1 A,B|X Y | 2000 ||
+-8
+ 1 A,B
+ 1  147
+ 1
+
+-1  6  0 -1
+1234-1
+-1
+
+16-data-error.bas: READ past the last item of DATA:
+
+Error in line 20: Out of data: READ finds no more items of DATA (the program has 1)
+
+
+17-list.bas and 17-new.bas
+--------------------------
+
+Purpose: LIST and NEW in a program
+Set:     2026-12-04
+Reached: 2026-12-04
+
+17-list.bas: LIST 20-40 writes lines 20 to 40 and ends the program, so line
+60 is never run. Each line LIST writes begins on a new line, so after the
+PRINT of line 40 there is an empty line. LIST shows keywords in full ('?'
+is PRINT), the line number without its leading 0 (line 30), and no spaces
+after the line number, but keeps the other spaces as written. The control
+code {RVS ON} is listed in braces, where the C64 shows a reverse R.
+
+17-new.bas: NEW ends the program, as END does.
+
+Expected output, also in 17-list.out and 17-new.out ({RVS ON} is written
+as the control character, 18, by PRINT):
+
+LINES 20-40:A{RVS ON}B 6.28318531 
+
+20 PRINT"A{RVS ON}B";:FOR I=1TO 2
+30 NEXT  :  GO TO 40
+40 DATA X, Y:PRINT π*2:REM  π
+
+NEW

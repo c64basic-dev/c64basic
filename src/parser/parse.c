@@ -306,6 +306,50 @@ static ast_expr* parse_varref(void)
 }
 
 
+// The reserved variable that 'varref' is, e_undefined if none: TI and ST, of
+// floating point, and TI$. As on the C64, only the first two characters of
+// a name count, so TIME is TI too. TI%, ST$ and arrays are plain variables
+static expr_tag reserved_variable(const ast_expr* varref)
+{
+    const ustring name = varref->src.varref.normalized;
+    switch (varref->src.varref.type) {
+        case v_float:
+            return equals_rz(name->text, "TI") ? e_TI
+                 : equals_rz(name->text, "ST") ? e_ST : e_undefined;
+        case v_string:
+            return equals_rz(name->text, "TI") ? e_TI_dollar : e_undefined;
+        default:
+            return e_undefined;
+    }
+}
+
+
+// Stops with an error if 'varref' is a reserved variable, which 'what'
+// cannot be
+static void check_not_reserved(const ast_expr* varref, const char* what)
+{
+    expr_tag reserved = reserved_variable(varref);
+    if (reserved != e_undefined) {
+        parse_error_at(varref->source_pos, "$Z is a reserved variable, so it cannot be $Z",
+                       ast_expr_name(reserved), what);
+    }
+}
+
+
+// A reserved variable read in an expression as its own node, or 'varref'
+// as it is
+static ast_expr* reserved_or_varref(ast_expr* varref)
+{
+    expr_tag reserved = reserved_variable(varref);
+    if (reserved == e_undefined) {
+        return varref;
+    }
+    ast_expr* expr = ast_new_expr(reserved, reserved == e_TI_dollar ? r_string : r_number);
+    expr->source_pos = varref->source_pos;
+    return expr;
+}
+
+
 // Sets 'number' to the constant integer 'value'. 'value' as floating may be
 // rounded, as a double cannot hold all 64-bit integers
 static void set_integer(ast_known_number* number, integer value)
@@ -547,7 +591,7 @@ static ast_expr* parse_operand(void)
             expr = parse_literal_str();
             break;
         case t_identifier:
-            return parse_varref();
+            return reserved_or_varref(parse_varref());
         case t_pi:
             expr = ast_new_expr(e_number, r_number);
             set_number(&expr->known.number, PI_VALUE);
@@ -712,6 +756,12 @@ static ast_stmt* parse_assignment(void)
     assert(parser.lex.tag == t_identifier);
     ast_stmt* stmt = ast_new_stmt(s_LET);
     ast_expr* destination = parse_varref();
+    // TI$ sets the clock; TI and ST cannot be set, as on the C64
+    if (reserved_variable(destination) == e_TI_dollar) {
+        destination = reserved_or_varref(destination);
+    } else {
+        check_not_reserved(destination, "set");
+    }
     ast_add_expr(&stmt->param, destination);
     if (parser.lex.tag != t_eq) {
         parse_error_syntax();
@@ -781,7 +831,9 @@ static ast_stmt* parse_typed_stmt(stmt_tag tag)
 static void parse_varref_list(ast_stmt* stmt)
 {
     for (;;) {
-        ast_add_expr(&stmt->param, parse_varref());
+        ast_expr* varref = parse_varref();
+        check_not_reserved(varref, "used here");
+        ast_add_expr(&stmt->param, varref);
         if (parser.lex.tag != t_comma) {
             return;
         }
@@ -851,6 +903,7 @@ static ast_stmt* parse_DEF(void)
     ast_expr* fn = parse_fn_name();
     ast_expr* parameter = parse_varref();
     check_simple_float(parameter, "The parameter of a function");
+    check_not_reserved(parameter, "a parameter");
     ast_add_expr(&fn->arguments, parameter);
     if (parser.lex.tag != t_paren_close) {
         parse_error_syntax();
@@ -960,6 +1013,7 @@ static ast_stmt* parse_FOR(void)
     next();
     ast_expr* variable = parse_varref();
     check_simple_counter(variable, "The variable of FOR");
+    check_not_reserved(variable, "the variable of FOR");
     ast_add_expr(&stmt->param, variable);
     if (parser.lex.tag != t_eq) {
         parse_error_syntax();
@@ -1456,6 +1510,55 @@ static void parse_all_stmts(ast_stmt_list* list, bool after_then)
 // Parse line. The tree is allocated from 'region', or from the line's own
 // region if NULL. If parsing stops with an error, parser_recover() frees the
 // line
+// Put the token in 'parser.lex' to 'out' as LIST shows it
+static void list_token(char_buffer* out)
+{
+    token_tag tag = parser.lex.tag;
+    char_range text = parser.lex.text;
+    if (tag >= t_ABS) {
+        cbuf_putz(out, token_name(tag));
+    } else if (tag == t_pi) {
+        cbuf_putz(out, "\xCF\x80");     // pi in UTF-8
+    } else if (tag == t_identifier || tag == t_literal_int || tag == t_literal_float
+               || tag == t_line_number) {
+        for (size_t i = 0; i < text.len; ++i) {
+            cbuf_putc(out, to_upper(text.str[i]));
+        }
+    } else {
+        cbuf_putr(out, text);
+    }
+}
+
+
+// The text of 'line' as LIST shows it, see ast_line.listing. Lexing it once
+// more finds no errors, as the line has been parsed. What is between tokens,
+// such as spaces and the text after REM, is kept, but not the spaces after
+// the line number or at the end, which the C64 never stores either
+static const char* make_listing(const ast_line* line)
+{
+    char_buffer* out = &parser.parse.scratch;
+    cbuf_clear(out);
+    lex_start(line->source);
+    lex_next();
+    if (parser.lex.tag == t_line_number) {
+        lex_next();
+    }
+    const char* gap = parser.lex.text.str;
+    while (parser.lex.tag != t_eol) {
+        cbuf_putn(out, gap, (size_t)(parser.lex.text.str - gap));
+        list_token(out);
+        gap = parser.lex.text.str + parser.lex.text.len;
+        lex_next();
+    }
+    cbuf_putn(out, gap, (size_t)(parser.lex.text.str - gap));
+    char_range text = cbuf_getr(out);
+    while (text.len > 0 && text.str[text.len - 1] == ' ') {
+        --text.len;
+    }
+    return region_copy_r(line->region, text);
+}
+
+
 ast_line* parse_line(const char* source, mem_region* region)
 {
     assert(!parser.parse.line);     // Parsing a line already, or not recovered
@@ -1471,6 +1574,7 @@ ast_line* parse_line(const char* source, mem_region* region)
     if (has_content && parser.parse.line->stmts.count == 0) {
         ast_add_stmt(&parser.parse.line->stmts, ast_new_stmt(s_nop));
     }
+    parser.parse.line->listing = make_listing(parser.parse.line);
 #ifdef DEBUG
     // Debug builds check every line the parser builds
     ast_check_line(parser.parse.line);
