@@ -384,3 +384,41 @@ by its use, stop the program, as on the C64:
 
 An array used with different numbers of indices, which is right on the C64
 with CLR in between, is not supported by the compiler yet.
+
+
+13-strings.bas and 13-mid-error.bas
+-----------------------------------
+
+Purpose: Strings
+Set:     2026-12-04
+Reached: 2026-12-04
+
+String variables and arrays, literals, + and the comparisons, PRINT of
+strings, and LEN, LEFT$, RIGHT$, MID$, ASC, CHR$, STR$ and VAL, in LET,
+PRINT, IF and ON (line 160). Strings are Unicode, with no limit on their
+length, and are compared by code point, as the C64 compares PETSCII codes.
+Control codes in literals, such as {CLR}, are their characters, which are
+written as they are for now. CLR empties all strings (line 260).
+
+As elsewhere, the C64's limit of 255 on counts and positions is lifted: a
+count past the end of a string means its end. A negative count, MID$ from
+position 0, ASC of an empty string and CHR$ of a number that is not a code
+point of Unicode are errors, as is VAL of a number too large.
+
+Expected output, also in 13-strings.out (note the trailing spaces):
+
+HELLO, WORLD 12
+HELLO|WORLD|WORLD|WOR
+ 72 AB 42-1.5 13.5
+EQUAL
+LESS
+D 3C 2B 1A 0
+TWO
+OLLEH/ 10 // 0
+X.
+// 0
+
+13-mid-error.bas:
+
+AB
+Error in line 30: Illegal quantity: the start of MID$ is 0, but must be at least 1

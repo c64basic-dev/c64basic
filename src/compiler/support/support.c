@@ -233,14 +233,16 @@ RT_STATIC void rt_cont(void)
 }
 
 
-// An array of floating point numbers. Its number of dimensions is fixed by
-// the program, the size of each only when it is dimensioned, by DIM or by
-// its first use; until then 'data' is NULL
+// An array of floating point numbers or of strings. Its number of
+// dimensions is fixed by the program, the size of each only when it is
+// dimensioned, by DIM or by its first use; until then 'data' is NULL
 typedef struct {
     const char* name;       // As the program wrote it, for messages
     size_t      rank;       // Number of dimensions
+    bool        strings;    // Elements are bstrings, not floating
     size_t*     sizes;      // Number of elements in each: the bound + 1
-    floating*   data;       // Row by row, the last index varying fastest
+    size_t      count;      // Number of elements in all
+    void*       data;       // Row by row, the last index varying fastest
 } rt_array;
 
 
@@ -251,6 +253,7 @@ typedef struct {
 static void rt_dimension(rt_array* array, const floating* bounds, line_number line)
 {
     size_t* sizes = xmalloc_array(size_t, array->rank);
+    size_t element = array->strings ? sizeof(bstring) : sizeof(floating);
     size_t count = 1;
     for (size_t k = 0; k < array->rank; ++k) {
         if (bounds[k] < 0) {
@@ -258,15 +261,17 @@ static void rt_dimension(rt_array* array, const floating* bounds, line_number li
             rt_fail(line, "Illegal quantity: the bound of $Z() is $F, but must not be negative",
                     array->name, bounds[k]);
         }
-        if (!(bounds[k] < (floating)(SIZE_MAX / sizeof(floating)))
-            || (sizes[k] = (size_t)bounds[k] + 1) > SIZE_MAX / sizeof(floating) / count) {
+        if (!(bounds[k] < (floating)(SIZE_MAX / element))
+            || (sizes[k] = (size_t)bounds[k] + 1) > SIZE_MAX / element / count) {
             xfree(sizes);
             rt_fail(line, "Out of memory: $Z() is too large", array->name);
         }
         count *= sizes[k];
     }
     array->sizes = sizes;
-    array->data = xcalloc_array(floating, count);
+    array->count = count;
+    // Zeroed: 0 for numbers, and NULL, the empty string, for strings
+    array->data = xcalloc(count, element);
 }
 
 
@@ -282,13 +287,14 @@ RT_STATIC void rt_dim(rt_array* array, const floating* bounds, line_number line)
 }
 
 
-// The element of 'array' with an index for each dimension in 'index', in
-// 'line'. As on the C64, an array not dimensioned yet gets the bound 10 in
-// every dimension, and an index is truncated and must be within its bound
+// The place of the element of 'array' with an index for each dimension in
+// 'index', in 'line'. As on the C64, an array not dimensioned yet gets the
+// bound 10 in every dimension, and an index is truncated and must be within
+// its bound
 // PERF: a loop over the dimensions and an array of indices for each use;
 //       specialized code for one and two dimensions, and checks the
 //       analysis can show are not needed, could be left out
-RT_STATIC floating* rt_elem(rt_array* array, const floating* index, line_number line)
+static size_t rt_offset(rt_array* array, const floating* index, line_number line)
 {
     if (!array->data) {
         floating* bounds = xmalloc_array(floating, array->rank);
@@ -311,17 +317,40 @@ RT_STATIC floating* rt_elem(rt_array* array, const floating* index, line_number 
         }
         offset = offset * array->sizes[k] + (size_t)i;
     }
-    return &array->data[offset];
+    return offset;
+}
+
+
+// The element of an array of numbers, see rt_offset(). The offset is found
+// first, as it may dimension the array and so set 'data'
+RT_STATIC floating* rt_elem(rt_array* array, const floating* index, line_number line)
+{
+    size_t offset = rt_offset(array, index, line);
+    return (floating*)array->data + offset;
+}
+
+
+// The element of an array of strings, see rt_elem()
+RT_STATIC bstring* rt_selem(rt_array* array, const floating* index, line_number line)
+{
+    size_t offset = rt_offset(array, index, line);
+    return (bstring*)array->data + offset;
 }
 
 
 // CLR: the array is gone, and is dimensioned again by DIM or its next use
 RT_STATIC void rt_clr_array(rt_array* array)
 {
+    if (array->strings && array->data) {
+        for (size_t i = 0; i < array->count; ++i) {
+            bstr_release(((bstring*)array->data)[i]);
+        }
+    }
     xfree(array->data);
     xfree(array->sizes);
     array->data = NULL;
     array->sizes = NULL;
+    array->count = 0;
 }
 
 
@@ -535,6 +564,86 @@ RT_STATIC floating rt_power(floating base, floating power, line_number line)
         rt_fail(line, "Overflow: $F ^ $F is too large", base, power);
     }
     return result;
+}
+
+
+// The string functions in 'line'. As elsewhere, the C64's limit of 255 on
+// counts and positions is lifted, so only what has no meaning is an error
+
+
+// A count or position of 'what', truncated. Only a negative one is an
+// error; one past the string means its end, however large
+static size_t rt_length(floating num, line_number line, const char* what)
+{
+    if (num < 0) {
+        rt_fail(line, "Illegal quantity: the number of $Z is $F, but must not be negative",
+                what, num);
+    }
+    return num < (floating)SIZE_MAX ? (size_t)num : SIZE_MAX;
+}
+
+
+// ASC: the code point of the first character. As on the C64, the string
+// must not be empty
+RT_STATIC floating rt_asc(bstring str, line_number line)
+{
+    if (bstr_len(str) == 0) {
+        rt_fail(line, "Illegal quantity: ASC of an empty string");
+    }
+    return (floating)bstr_at(str, 0);
+}
+
+
+// CHR$: the character of a code point, truncated, which must be one that
+// Unicode allows in a string
+RT_STATIC bstring rt_chr(floating num, line_number line)
+{
+    if (!(num >= 0 && num < (floating)MAX_CODEPOINT + 1)
+        || (num >= 0xD800 && num < 0xE000)) {
+        rt_fail(line, "Illegal quantity: CHR$$ of $F, which is not a code point of Unicode",
+                num);
+    }
+    return bstr_from_codepoint((codepoint)num);
+}
+
+
+// LEFT$ and RIGHT$: the count is truncated and must not be negative
+RT_STATIC bstring rt_left(bstring str, floating count, line_number line)
+{
+    return bstr_left(str, rt_length(count, line, "LEFT$"));
+}
+
+
+RT_STATIC bstring rt_right(bstring str, floating count, line_number line)
+{
+    return bstr_right(str, rt_length(count, line, "RIGHT$"));
+}
+
+
+// MID$ with a start, counted from 1, and a count, or with 'all' the rest of
+// the string, when MID$ has no count. As on the C64, the start must be at
+// least 1
+RT_STATIC bstring rt_mid(bstring str, floating start, floating count, int all,
+                         line_number line)
+{
+    if (start < 1) {
+        rt_fail(line, "Illegal quantity: the start of MID$$ is $F, but must be at least 1",
+                start);
+    }
+    size_t from = rt_length(start, line, "MID$") - 1;
+    size_t n = all ? SIZE_MAX : rt_length(count, line, "MID$");
+    return bstr_mid(str, from, n);
+}
+
+
+// VAL: a number too large is an overflow, as on the C64
+RT_STATIC floating rt_val(bstring str, line_number line)
+{
+    floating value = bstr_val(str);
+    if (isinf(value)) {
+        rt_fail(line, "Overflow: VAL of $B is too large", str);
+    }
+    return value;
 }
 
 

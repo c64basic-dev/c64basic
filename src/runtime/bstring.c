@@ -1,5 +1,6 @@
 #include <runtime/alloc.h>
 #include <runtime/bstring.h>
+#include <runtime/char.h>
 #include <runtime/chars.h>
 #include <runtime/init.h>
 #include <runtime/pool.h>
@@ -11,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 
@@ -356,6 +358,65 @@ RT_STATIC bstring bstr_from_floating(floating num)
 
 // Make string that is never released, eg. for literals in a program. 'utf8'
 // must be valid
+RT_STATIC bstring bstr_str(floating num)
+{
+    digit_buffer buf;
+    const char* digits = float_to_dec(&buf, num);
+    char text[sizeof(buf.data) + 1];
+    text[0] = ' ';
+    size_t len = strlen(digits);
+    memcpy(text + (num < 0 ? 0 : 1), digits, len + 1);
+    return bstr_from_ascii(range_z(text));
+}
+
+
+// Copy to 'out' the characters of 'text' that make a number, skipping
+// spaces: a sign, digits, a point and digits, and an exponent with a sign
+// and digits, any of them left out. 'out' has room for all of 'text'
+static void collect_number(char* out, char_range text)
+{
+    size_t n = 0;
+    int part = 0;   // 0: start, 1: digits, 2: after the point, 4: after E,
+                    // 5: digits of the exponent
+    for (size_t i = 0; i < text.len; ++i) {
+        char ch = text.str[i];
+        if (ch == ' ') {
+            continue;
+        }
+        if (part == 0 && (ch == '+' || ch == '-')) {
+            part = 1;
+        } else if (part <= 2 && is_digit(ch)) {
+            part = part == 0 ? 1 : part;
+        } else if (part <= 1 && ch == '.') {
+            part = 2;
+        } else if (part <= 2 && (ch == 'E' || ch == 'e')) {
+            part = 4;
+        } else if (part == 4 && (ch == '+' || ch == '-')) {
+            part = 5;
+        } else if (part >= 4 && is_digit(ch)) {
+            part = 5;
+        } else {
+            break;
+        }
+        out[n++] = ch;
+    }
+    out[n] = '\0';
+}
+
+
+RT_STATIC floating bstr_val(bstring str)
+{
+    char_range text = bstr_getr(str);
+    char* number = (char*)xmalloc(text.len + 1);
+    collect_number(number, text);
+    // strtod() converts nothing in eg. "-" or "E5", which leaves 0, and
+    // stops before an exponent without digits
+    floating value = strtod(number, NULL);
+    xfree(number);
+    return value == 0 ? 0 : value;     // Not -0
+}
+
+
 RT_STATIC bstring bstr_constant(char_range utf8)
 {
     size_t points = count_valid(utf8);

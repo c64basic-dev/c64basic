@@ -26,6 +26,10 @@ typedef struct {
     bool            end_point;  // The dispatch may go to the end
     bool            dispatch;   // The program has a dispatch
     bool            clr_used;   // b_clr() is called, by CLR or RUN
+    bool            truth_used; // b_true holds a condition, see put_if()
+    bool            value_used; // b_value holds a number, see put_on()
+    const char*     ind;        // Indentation of the code: deeper in a block
+                                // of temporaries
 } generator;
 
 
@@ -83,7 +87,8 @@ static void put_expr(generator* g, const ast_expr* expr);
 static void put_array_call(generator* g, const ast_expr* expr, const char* function)
 {
     const ast_symbol* symbol = expr->analysis.symbol;
-    if (expr->src.varref.type != v_float_array || !symbol) {
+    varref_type type = expr->src.varref.type;
+    if ((type != v_float_array && type != v_string_array) || !symbol) {
         unsupported_expr(g, expr);
     }
     if (expr->arguments.count != symbol->dimensions) {
@@ -93,7 +98,8 @@ static void put_array_call(generator* g, const ast_expr* expr, const char* funct
                   symbol->dimensions, symbol->first_use->line->lineno);
         end_error();
     }
-    oprint(&g->out, "$Z(&b_a_$R, (const floating[]){", function, symbol->normalized->text);
+    oprint(&g->out, "$Z(&$Z$R, (const floating[]){", function,
+           type == v_string_array ? "b_as_" : "b_a_", symbol->normalized->text);
     for (size_t i = 0; i < expr->arguments.count; ++i) {
         if (i > 0) {
             oputz(&g->out, ", ");
@@ -126,6 +132,251 @@ static void put_variable(generator* g, const ast_expr* expr)
         unsupported_expr(g, expr);
     }
     oprint(&g->out, "b_f_$R", symbol->normalized->text);
+}
+
+
+//=============================================================================
+//  Strings
+//=============================================================================
+
+// A string is a bstring. A function returning one gives a new reference,
+// which must be released, so such an expression is computed into a
+// temporary, b_t1 and on, before the C statement that uses it, and
+// released after it, in a block of its own. Variables, elements of arrays
+// and literals are borrowed and need none. Programs without strings get
+// no blocks
+
+
+// Whether 'expr' gives a new string, which needs a temporary
+static bool is_owned(const ast_expr* expr)
+{
+    return expr->result == r_string && expr->tag != e_string && expr->tag != e_varref
+           && expr->tag != e_unary_plus;
+}
+
+
+// Whether 'expr' or any part of it needs a temporary
+static bool needs_temps(const ast_expr* expr)
+{
+    if (is_owned(expr)) {
+        return true;
+    }
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        if (needs_temps(expr->arguments.items[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+// The number of the temporary of 'expr', 0 if it has none
+static size_t temp_of(const ast_expr* expr)
+{
+    for (size_t i = 0; i < compiler.codegen.temp_count; ++i) {
+        if (compiler.codegen.temps[i] == expr) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+
+
+// Add 'expr' to the list in 'items', returning its number from 1
+static size_t add_expr(const ast_expr*** items, size_t* count, size_t* cap,
+                       const ast_expr* expr)
+{
+    if (*count == *cap) {
+        *cap = *cap == 0 ? 16 : *cap * 2;
+        *items = (const ast_expr**)xrealloc((void*)*items,
+                                            alloc_mul(*cap, sizeof(const ast_expr*)));
+    }
+    (*items)[(*count)++] = expr;
+    return *count;
+}
+
+
+// The number of the constant of the string literal 'expr', from 1. The
+// blocks are written twice, so a literal may already have one
+static size_t constant_of(const ast_expr* expr)
+{
+    for (size_t i = 0; i < compiler.codegen.constant_count; ++i) {
+        if (compiler.codegen.constants[i] == expr) {
+            return i + 1;
+        }
+    }
+    return add_expr(&compiler.codegen.constants, &compiler.codegen.constant_count,
+                    &compiler.codegen.constant_cap, expr);
+}
+
+
+// The text of a string literal, with the control codes written in braces,
+// such as {CLR}, translated to their characters; an unknown one is left as
+// it is. The result lives until the next call
+static char_range literal_text(char_range source)
+{
+    char_buffer* out = &compiler.codegen.literal;
+    cbuf_clear(out);
+    for (size_t i = 0; i < source.len; ++i) {
+        codepoint code;
+        size_t len = source.str[i] == '{'
+            ? petscii_control_parse(&code, range_n(source.str + i, source.len - i))
+            : 0;
+        if (len > 0) {
+            char utf8[4];
+            cbuf_putn(out, utf8, utf8_encode(utf8, code));
+            i += len - 1;
+        } else {
+            cbuf_putc(out, source.str[i]);
+        }
+    }
+    return cbuf_getr(out);
+}
+
+
+// A borrowed string: a temporary, a constant, a variable or an element
+static void put_sexpr(generator* g, const ast_expr* expr)
+{
+    size_t temp = temp_of(expr);
+    if (temp > 0) {
+        oprint(&g->out, "b_t$N", temp);
+        return;
+    }
+    switch (expr->tag) {
+        case e_string:
+            oprint(&g->out, "b_c_$N", constant_of(expr));
+            break;
+        case e_varref:
+            if (expr->arguments.count > 0) {
+                oputz(&g->out, "(*");
+                put_array_call(g, expr, "rt_selem");
+                oputc(&g->out, ')');
+            } else if (expr->src.varref.type == v_string && expr->analysis.symbol) {
+                oprint(&g->out, "b_s_$R", expr->analysis.symbol->normalized->text);
+            } else {
+                unsupported_expr(g, expr);
+            }
+            break;
+        case e_unary_plus:
+            put_sexpr(g, expr->arguments.items[0]);
+            break;
+        default:
+            panic("put_sexpr(): a string expression without a temporary");
+    }
+}
+
+
+// The call that computes 'expr', which gives a new string
+static void put_owned(generator* g, const ast_expr* expr)
+{
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    line_number line = expr->line->lineno;
+    switch (expr->tag) {
+        case e_concat:
+            oputz(&g->out, "bstr_concat(");
+            put_sexpr(g, arg[0]);
+            oputz(&g->out, ", ");
+            put_sexpr(g, arg[1]);
+            oputc(&g->out, ')');
+            break;
+        case e_CHR_dollar:
+            oputz(&g->out, "rt_chr(");
+            put_expr(g, arg[0]);
+            oprint(&g->out, ", $L)", line);
+            break;
+        case e_STR_dollar:
+            oputz(&g->out, "bstr_str(");
+            put_expr(g, arg[0]);
+            oputc(&g->out, ')');
+            break;
+        case e_LEFT_dollar:
+        case e_RIGHT_dollar:
+            oprint(&g->out, "$Z(", expr->tag == e_LEFT_dollar ? "rt_left" : "rt_right");
+            put_sexpr(g, arg[0]);
+            oputz(&g->out, ", ");
+            put_expr(g, arg[1]);
+            oprint(&g->out, ", $L)", line);
+            break;
+        case e_MID_dollar:
+            oputz(&g->out, "rt_mid(");
+            put_sexpr(g, arg[0]);
+            oputz(&g->out, ", ");
+            put_expr(g, arg[1]);
+            if (expr->arguments.count > 2) {
+                oputz(&g->out, ", ");
+                put_expr(g, arg[2]);
+                oprint(&g->out, ", 0, $L)", line);
+            } else {
+                oprint(&g->out, ", 0.0, 1, $L)", line);
+            }
+            break;
+        default:
+            unsupported_expr(g, expr);
+    }
+}
+
+
+// Compute the temporaries of 'expr' and its parts, those of the parts
+// first, as they are used by it
+static void hoist(generator* g, const ast_expr* expr)
+{
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        hoist(g, expr->arguments.items[i]);
+    }
+    if (is_owned(expr)) {
+        size_t temp = add_expr(&compiler.codegen.temps, &compiler.codegen.temp_count,
+                               &compiler.codegen.temp_cap, expr);
+        oprint(&g->out, "$Zbstring b_t$N = ", g->ind, temp);
+        put_owned(g, expr);
+        oputz(&g->out, ";\n");
+    }
+}
+
+
+// Release the temporaries, but the one taken, and forget them
+static void release_temps(generator* g)
+{
+    for (size_t i = 0; i < compiler.codegen.temp_count; ++i) {
+        if (i + 1 != compiler.codegen.taken) {
+            oprint(&g->out, "$Zbstr_release(b_t$N);\n", g->ind, i + 1);
+        }
+    }
+    compiler.codegen.temp_count = 0;
+    compiler.codegen.taken = 0;
+}
+
+
+// Begin a C statement that uses the 'count' expressions in 'exprs': if any
+// needs temporaries, open a block and compute them. Returns whether it did,
+// for close_temps()
+static bool open_temps(generator* g, const ast_expr* const* exprs, size_t count)
+{
+    bool needed = false;
+    for (size_t i = 0; i < count && !needed; ++i) {
+        needed = exprs[i] && needs_temps(exprs[i]);
+    }
+    if (!needed) {
+        return false;
+    }
+    oputz(&g->out, "    {\n");
+    g->ind = "        ";
+    for (size_t i = 0; i < count; ++i) {
+        if (exprs[i]) {
+            hoist(g, exprs[i]);
+        }
+    }
+    return true;
+}
+
+
+// End what open_temps() began, if it opened a block
+static void close_temps(generator* g, bool opened)
+{
+    if (opened) {
+        release_temps(g);
+        oputz(&g->out, "    }\n");
+        g->ind = "    ";
+    }
 }
 
 
@@ -227,14 +478,23 @@ static bool is_truth(const ast_expr* expr)
 // the right side, which may have an effect, as RND does
 static void put_condition(generator* g, const ast_expr* expr)
 {
-    if (is_comparison(expr->tag)) {
+    if (is_comparison(expr->tag) && expr->arguments.items[0]->result == r_string) {
+        // By code point, as the C64 compares PETSCII codes
+        oputz(&g->out, "bstr_compare(");
+        put_sexpr(g, expr->arguments.items[0]);
+        oputz(&g->out, ", ");
+        put_sexpr(g, expr->arguments.items[1]);
+        oprint(&g->out, ") $Z 0", binary_operator(expr->tag));
+    } else if (is_comparison(expr->tag)) {
         put_expr(g, expr->arguments.items[0]);
         oprint(&g->out, " $Z ", binary_operator(expr->tag));
         put_expr(g, expr->arguments.items[1]);
     } else if ((expr->tag == e_AND || expr->tag == e_OR) && is_truth(expr)) {
-        oputc(&g->out, '(');
+        // The casts tell clang that '&' and '|' are meant, so both sides
+        // are computed, which matters when they call functions
+        oputz(&g->out, "(int)(");
         put_condition(g, expr->arguments.items[0]);
-        oprint(&g->out, ") $Z (", expr->tag == e_AND ? "&" : "|");
+        oprint(&g->out, ") $Z (int)(", expr->tag == e_AND ? "&" : "|");
         put_condition(g, expr->arguments.items[1]);
         oputc(&g->out, ')');
     } else if (expr->tag == e_NOT && is_truth(expr)) {
@@ -313,11 +573,23 @@ static void put_expr(generator* g, const ast_expr* expr)
             put_expr(g, expr->arguments.items[1]);
             oprint(&g->out, ", $L)", expr->line->lineno);
             break;
+        case e_LEN:
+            oputz(&g->out, "(floating)bstr_len(");
+            put_sexpr(g, expr->arguments.items[0]);
+            oputc(&g->out, ')');
+            break;
+        case e_ASC:
+        case e_VAL:
+            oprint(&g->out, "$Z(", expr->tag == e_ASC ? "rt_asc" : "rt_val");
+            put_sexpr(g, expr->arguments.items[0]);
+            oprint(&g->out, ", $L)", expr->line->lineno);
+            break;
         case e_FRE:
         case e_POS:
-            // The argument is of any type; a string literal does nothing
+            // The argument is of any type, and a string is not used; any
+            // temporary it needs is computed and released, without effect
             oprint(&g->out, "$Z(", expr->tag == e_FRE ? "rt_fre" : "rt_pos");
-            if (expr->arguments.items[0]->tag == e_string) {
+            if (expr->arguments.items[0]->result == r_string) {
                 oputz(&g->out, "0.0");
             } else {
                 put_expr(g, expr->arguments.items[0]);
@@ -376,8 +648,9 @@ static void put_string_literal(generator* g, char_range str)
 }
 
 
-// PRINT. Numbers, string literals, ';', ',', TAB( and SPC( so far. As on the
-// C64, a newline ends it unless the last item is ';', ',', TAB( or SPC(
+// PRINT. As on the C64, a newline ends it unless the last item is ';', ',',
+// TAB( or SPC(. Each item is a C statement of its own, with its own
+// temporaries, so they are computed in order
 static void put_PRINT(generator* g, const ast_stmt* stmt)
 {
     bool newline = true;
@@ -391,17 +664,30 @@ static void put_PRINT(generator* g, const ast_stmt* stmt)
             oputz(&g->out, "    print_comma(&std_output);\n");
         } else if (item->tag == e_TAB || item->tag == e_SPC) {
             newline = false;
-            oprint(&g->out, "    $Z(", item->tag == e_TAB ? "rt_tab" : "rt_spc");
-            put_expr(g, item->arguments.items[0]);
+            const ast_expr* arg = item->arguments.items[0];
+            bool temps = open_temps(g, &arg, 1);
+            oprint(&g->out, "$Z$Z(", g->ind, item->tag == e_TAB ? "rt_tab" : "rt_spc");
+            put_expr(g, arg);
             oprint(&g->out, ", $L);\n", item->line->lineno);
-        } else if (item->tag == e_string) {
+            close_temps(g, temps);
+        } else if (item->tag == e_string
+                   && !memchr(literal_text(item->known.string.value).str, '\0',
+                              literal_text(item->known.string.value).len)) {
             oputz(&g->out, "    oputz(&std_output, ");
-            put_string_literal(g, item->known.string.value);
+            put_string_literal(g, literal_text(item->known.string.value));
             oputz(&g->out, ");\n");
+        } else if (item->result == r_string) {
+            bool temps = open_temps(g, &item, 1);
+            oprint(&g->out, "$Zoputb(&std_output, ", g->ind);
+            put_sexpr(g, item);
+            oputz(&g->out, ");\n");
+            close_temps(g, temps);
         } else if (item->result == r_number) {
-            oputz(&g->out, "    print_number(&std_output, ");
+            bool temps = open_temps(g, &item, 1);
+            oprint(&g->out, "$Zprint_number(&std_output, ", g->ind);
             put_expr(g, item);
             oputz(&g->out, ");\n");
+            close_temps(g, temps);
         } else {
             unsupported_expr(g, item);
         }
@@ -425,6 +711,53 @@ static size_t point_of(generator* g, const ast_edge* edge)
 }
 
 
+// LET 'target' = 'value'. As on the C64, an element of an array is found
+// before the value is computed, so an error in its index comes first. A
+// new string from the value is handed on to the variable as it is
+static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
+{
+    bool string = target->result == r_string;
+    bool block;
+    if (target->arguments.count > 0) {
+        block = true;
+        oputz(&g->out, "    {\n");
+        g->ind = "        ";
+        for (size_t i = 0; i < target->arguments.count; ++i) {
+            hoist(g, target->arguments.items[i]);
+        }
+        oprint(&g->out, "        $Z* b_element = ", string ? "bstring" : "floating");
+        put_array_call(g, target, string ? "rt_selem" : "rt_elem");
+        oputz(&g->out, ";\n");
+        hoist(g, value);
+        oputz(&g->out, string ? "        bstr_set(b_element, " : "        *b_element = ");
+    } else {
+        block = open_temps(g, &value, 1);
+        oputz(&g->out, g->ind);
+        if (string) {
+            oputz(&g->out, "bstr_set(&");
+            put_sexpr(g, target);
+            oputz(&g->out, ", ");
+        } else {
+            put_variable(g, target);
+            oputz(&g->out, " = ");
+        }
+    }
+    if (string && is_owned(value)) {
+        compiler.codegen.taken = temp_of(value);
+        put_sexpr(g, value);
+        oputc(&g->out, ')');
+    } else if (string) {
+        oputz(&g->out, "bstr_retain(");
+        put_sexpr(g, value);
+        oputz(&g->out, "))");
+    } else {
+        put_expr(g, value);
+    }
+    oputz(&g->out, ";\n");
+    close_temps(g, block);
+}
+
+
 // A statement other than the last of its block, or the part of the last that
 // is done before the jump
 static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* block)
@@ -434,21 +767,7 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
         case s_DATA:
             break;
         case s_LET:
-            if (stmt->param.items[0]->arguments.count > 0) {
-                // As on the C64, the element is found before the value
-                // is computed, so an error in its index comes first
-                oputz(&g->out, "    {\n        floating* b_element = ");
-                put_element(g, stmt->param.items[0]);
-                oputz(&g->out, ";\n        *b_element = ");
-                put_expr(g, stmt->param.items[1]);
-                oputz(&g->out, ";\n    }\n");
-                break;
-            }
-            oputz(&g->out, "    ");
-            put_variable(g, stmt->param.items[0]);
-            oputz(&g->out, " = ");
-            put_expr(g, stmt->param.items[1]);
-            oputz(&g->out, ";\n");
+            put_LET(g, stmt->param.items[0], stmt->param.items[1]);
             break;
         case s_DIM:
             // A simple variable in DIM only makes it exist, as it does
@@ -457,21 +776,35 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
                 if (array->arguments.count == 0) {
                     continue;
                 }
-                oputz(&g->out, "    ");
+                bool temps = open_temps(g, (const ast_expr* const*)array->arguments.items,
+                                        array->arguments.count);
+                oputz(&g->out, g->ind);
                 put_array_call(g, array, "rt_dim");
                 oputz(&g->out, ";\n");
+                close_temps(g, temps);
             }
             break;
         case s_PRINT:
             put_PRINT(g, stmt);
             break;
-        case s_FOR:
-            // As on the C64, the variable first, then TO and STEP
-            oputz(&g->out, "    ");
+        case s_FOR: {
+            // As on the C64, the variable first, then TO and STEP, which
+            // may use it. Their temporaries are in the block of the limit
+            const ast_expr* start = stmt->param.items[1];
+            bool temps = open_temps(g, &start, 1);
+            oputz(&g->out, g->ind);
             put_variable(g, stmt->param.items[0]);
             oputz(&g->out, " = ");
-            put_expr(g, stmt->param.items[1]);
-            oputz(&g->out, ";\n    {\n        floating b_limit = ");
+            put_expr(g, start);
+            oputz(&g->out, ";\n");
+            close_temps(g, temps);
+            oputz(&g->out, "    {\n");
+            g->ind = "        ";
+            hoist(g, stmt->param.items[2]);
+            if (stmt->param.count > 3) {
+                hoist(g, stmt->param.items[3]);
+            }
+            oputz(&g->out, "        floating b_limit = ");
             put_expr(g, stmt->param.items[2]);
             oputz(&g->out, ";\n        floating b_step = ");
             if (stmt->param.count > 3) {
@@ -479,10 +812,14 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             } else {
                 oputz(&g->out, "1.0");
             }
-            oputz(&g->out, ";\n        rt_for(&");
+            oputz(&g->out, ";\n");
+            release_temps(g);
+            oputz(&g->out, "        rt_for(&");
             put_variable(g, stmt->param.items[0]);
             oprint(&g->out, ", b_limit, b_step, $N);\n    }\n", point_of(g, &block->edges[0]));
+            g->ind = "    ";
             break;
+        }
         case s_NEXT:
             g->dispatch = true;
             if (stmt->param.count == 0) {
@@ -570,26 +907,48 @@ static void put_jump(generator* g, const ast_basic_block* block, const ast_edge*
 }
 
 
+// The condition of IF: b_true if it was computed into it
+static void put_if_condition(generator* g, const ast_expr* cond, bool in_truth)
+{
+    if (in_truth) {
+        oputz(&g->out, "b_true");
+    } else {
+        put_condition(g, cond);
+    }
+}
+
+
 // IF at the end of 'block': its condition and the jumps to the body and to
 // the next line, without a jump where it goes on to the next block
 static void put_if(generator* g, const ast_basic_block* block, const ast_stmt* stmt)
 {
     const ast_edge* if_true = &block->edges[0];
     const ast_edge* if_false = &block->edges[1];
+    const ast_expr* cond = stmt->param.items[0];
+    // With temporaries, the condition is computed into b_true, and they
+    // are released before the jump
+    bool temps = open_temps(g, &cond, 1);
+    if (temps) {
+        g->truth_used = true;
+        oprint(&g->out, "$Zb_true = ", g->ind);
+        put_condition(g, cond);
+        oputz(&g->out, ";\n");
+        close_temps(g, true);
+    }
     oputz(&g->out, "    if (");
     if (!goes_on(block, if_true)) {
-        put_condition(g, stmt->param.items[0]);
+        put_if_condition(g, cond, temps);
         oputz(&g->out, ") ");
         put_jump(g, block, if_true, stmt);
         oputz(&g->out, "    ");
         put_jump(g, block, if_false, stmt);
     } else if (!goes_on(block, if_false)) {
         oputz(&g->out, "!(");
-        put_condition(g, stmt->param.items[0]);
+        put_if_condition(g, cond, temps);
         oputz(&g->out, ")) ");
         put_jump(g, block, if_false, stmt);
     } else {
-        put_condition(g, stmt->param.items[0]);
+        put_if_condition(g, cond, temps);
         oputz(&g->out, ") {}\n");
     }
 }
@@ -605,8 +964,23 @@ static void put_on(generator* g, const ast_basic_block* block, const ast_stmt* s
     size_t targets = stmt->param.count - 1;
     const ast_edge* after = &block->edges[targets];
     bool gosub = stmt->tag == s_ON_GOSUB;
+    const ast_expr* number = stmt->param.items[0];
+    // With temporaries, the number is computed into b_value, and they are
+    // released before the jump
+    bool temps = open_temps(g, &number, 1);
+    if (temps) {
+        g->value_used = true;
+        oprint(&g->out, "$Zb_value = ", g->ind);
+        put_expr(g, number);
+        oputz(&g->out, ";\n");
+        close_temps(g, true);
+    }
     oputz(&g->out, "    switch (rt_on(");
-    put_expr(g, stmt->param.items[0]);
+    if (temps) {
+        oputz(&g->out, "b_value");
+    } else {
+        put_expr(g, number);
+    }
     oprint(&g->out, ", $L)) {\n", stmt->line->lineno);
     for (size_t i = 0; i < targets; ++i) {
         const ast_edge* edge = &block->edges[i];
@@ -711,16 +1085,25 @@ static void put_variables(generator* g)
     for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
          symbol = symbol->next) {
         const ast_expr* use = symbol->first_use;
-        if (symbol->type == v_float_array) {
-            oprint(&g->out, "static rt_array b_a_$R = { ", symbol->normalized->text);
-            put_string_literal(g, use->src.varref.used_name->text);
-            oprint(&g->out, ", $N, NULL, NULL };\n", symbol->dimensions);
+        const char* name = symbol->normalized->text.str;
+        if (symbol->type == v_float_array || symbol->type == v_string_array) {
+            // The name for messages as the program wrote it, with '$'
+            bool strings = symbol->type == v_string_array;
+            oprint(&g->out, "static rt_array $Z$Z = { \"", strings ? "b_as_" : "b_a_", name);
+            char_range used = use->src.varref.used_name->text;
+            oputr(&g->out, used);
+            oprint(&g->out, "$Z\", $N, $Z, NULL, 0, NULL };\n", strings ? "$" : "",
+                   symbol->dimensions, strings ? "true" : "false");
+            continue;
+        }
+        if (symbol->type == v_string) {
+            oprint(&g->out, "static bstring b_s_$Z;\n", name);
             continue;
         }
         if (symbol->type != v_float) {
             begin_error(g, use->line, use->source_pos);
-            msg_print("$R$Z is not supported by the compiler yet: only floating point "
-                      "variables and arrays are", use->src.varref.used_name->text,
+            msg_print("$R$Z is not supported by the compiler yet: only floating point and "
+                      "string variables and arrays are", use->src.varref.used_name->text,
                       ast_type_suffix(symbol->type));
             end_error();
         }
@@ -736,13 +1119,32 @@ static void put_clr(generator* g)
     oputz(&g->out, "\n\nstatic void b_clr(void)\n{\n");
     for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
          symbol = symbol->next) {
-        if (symbol->type == v_float_array) {
-            oprint(&g->out, "    rt_clr_array(&b_a_$R);\n", symbol->normalized->text);
-        } else {
-            oprint(&g->out, "    b_f_$R = 0.0;\n", symbol->normalized->text);
+        const char* name = symbol->normalized->text.str;
+        switch (symbol->type) {
+            case v_float_array:  oprint(&g->out, "    rt_clr_array(&b_a_$Z);\n", name); break;
+            case v_string_array: oprint(&g->out, "    rt_clr_array(&b_as_$Z);\n", name); break;
+            case v_string:       oprint(&g->out, "    bstr_set(&b_s_$Z, NULL);\n", name); break;
+            default:             oprint(&g->out, "    b_f_$Z = 0.0;\n", name); break;
         }
     }
     oputz(&g->out, "    rt_clr();\n}\n");
+}
+
+
+// The string literals of the program, as constants: their declarations, or
+// with 'init' the code that makes them, run once at the start
+static void put_constants(generator* g, bool init)
+{
+    for (size_t i = 0; i < compiler.codegen.constant_count; ++i) {
+        if (!init) {
+            oprint(&g->out, "static bstring b_c_$N;\n", i + 1);
+            continue;
+        }
+        char_range text = literal_text(compiler.codegen.constants[i]->known.string.value);
+        oprint(&g->out, "    b_c_$N = bstr_constant(range_n(", i + 1);
+        put_string_literal(g, text);
+        oprint(&g->out, ", $N));\n", text.len);
+    }
 }
 
 
@@ -830,6 +1232,12 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     g.dispatch = false;
     g.end_point = false;
     g.clr_used = false;
+    g.truth_used = false;
+    g.value_used = false;
+    g.ind = "    ";
+    compiler.codegen.temp_count = 0;
+    compiler.codegen.taken = 0;
+    compiler.codegen.constant_count = 0;
     for (size_t n = 0; n < g.cfg->count; ++n) {
         if (g.cfg->blocks[n]->return_point_of) {
             g.labelled[n] = true;
@@ -853,6 +1261,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     }
     oprint(&g.out, "// The program $Z\n\n", ast_prog_file(prog));
     put_variables(&g);
+    put_constants(&g, false);
     if (g.clr_used) {
         put_clr(&g);
     }
@@ -860,7 +1269,15 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     if (g.dispatch) {
         oputz(&g.out, "    int b_point;\n");
     }
-    oputz(&g.out, "    rt_init(argc, argv);\n\n");
+    if (g.truth_used) {
+        oputz(&g.out, "    int b_true;\n");
+    }
+    if (g.value_used) {
+        oputz(&g.out, "    floating b_value;\n");
+    }
+    oputz(&g.out, "    rt_init(argc, argv);\n");
+    put_constants(&g, true);
+    oputc(&g.out, '\n');
 
     // The blocks again, now with the labels that are used
     // PERF: generating twice is simple, but could be avoided by writing the

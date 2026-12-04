@@ -165,6 +165,38 @@ static void test_numbers(void)
 }
 
 
+// STR$ has a space or minus first and none after; VAL reads as the C64 does
+static void test_str_val(void)
+{
+    start();
+    bstring s = bstr_str(5);
+    bstring m = bstr_str(-0.5);
+    TEST(is(s, lit(" 5")));
+    TEST(is(m, lit("-.5")));
+    bstr_release(s);
+    bstr_release(m);
+
+    static const struct {
+        const char* text;
+        floating    value;
+    } vals[] = {
+        { "", 0 }, { "12", 12 }, { " 1 2 ", 12 }, { "12AB", 12 }, { "AB", 0 },
+        { "-3.5", -3.5 }, { "+.5", 0.5 }, { ".", 0 }, { "-", 0 }, { "1E3", 1000 },
+        { "1E", 1 }, { "1E+", 1 }, { "2e-1", 0.2 }, { "E5", 0 }, { "1.2.3", 1.2 },
+        { "0x10", 0 }, { "INF", 0 }, { "--5", 0 }, { "1E-400", 0 },
+    };
+    for (size_t i = 0; i < sizeof(vals) / sizeof(vals[0]); ++i) {
+        bstring str = make(range_z(vals[i].text));
+        TEST(bstr_val(str) == vals[i].value);
+        bstr_release(str);
+    }
+    bstring big = make(lit("1E400"));
+    TEST(bstr_val(big) > 1e308);
+    bstr_release(big);
+    finish();
+}
+
+
 static void test_references(void)
 {
     start();
@@ -376,6 +408,7 @@ void test_bstring(void)
     test_lenient();
     test_single();
     test_numbers();
+    test_str_val();
     test_references();
     test_concat();
     test_append();

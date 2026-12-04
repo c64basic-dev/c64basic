@@ -284,7 +284,18 @@ The modules:
   `rt_elem()`, which dimensions the array with 10 at its first use and
   checks the indices; LET takes the element before computing the value, so
   errors come in the C64's order. An array used with different numbers of
-  indices (right on the C64 with CLR in between) is not supported yet. The
+  indices (right on the C64 with CLR in between) is not supported yet.
+  Strings are bstrings: variables `b_s_NAME`, arrays `b_as_NAME` (an
+  `rt_array` of bstrings), literals constants `b_c_N` made at the start,
+  with their {CLR} codes translated. An expression that gives a new
+  string is computed into a temporary `b_tN` in a block before the C
+  statement that uses it, and released after it (`hoist()`,
+  `open_temps()` and `close_temps()`); LET hands such a string on to the
+  variable instead. IF and ON with temporaries compute their condition or
+  number into `b_true` or `b_value` first, so the temporaries are released
+  before the jump. Each item of PRINT is a statement of its own. Programs
+  without strings get no such blocks. AND and OR of truths cast both sides
+  to int, which tells clang that `&` and `|` are meant. The
   compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
   point variable, `b_B<n>` for the label of block n as in `flow`), the
   support code uses `rt_`, and nothing in the runtime or the support code may

@@ -70,6 +70,18 @@ RT_EXTERN bstring   bstr_mid(bstring str, size_t start, size_t count);
 RT_EXTERN codepoint bstr_at(bstring str, size_t index);
 
 
+// STR$: 'num' as PRINT writes it, a space or a minus first, but without the
+// space after it
+RT_EXTERN bstring bstr_str(floating num);
+
+
+// VAL: the number at the start of 'str', read as the C64 reads it: spaces
+// are ignored everywhere, and it ends at the first character that cannot
+// go on, so "12AB" is 12 and "", "." and "AB" are 0. A number too large
+// gives infinity, which the caller turns into an error
+RT_EXTERN floating bstr_val(bstring str);
+
+
 // Comparing, by code point, which in UTF-8 is the order of the bytes
 RT_EXTERN int  bstr_compare(bstring a, bstring b);
 RT_EXTERN bool bstr_equal(bstring a, bstring b);

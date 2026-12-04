@@ -1,0 +1,3 @@
+10 A$="AB"
+20 PRINT A$;
+30 PRINT MID$(A$,0)

@@ -6,6 +6,7 @@
     #error "Outside the compiler module, include <compiler.h>, not <compiler/...>"
 #endif
 
+#include <ast.h>
 #include <common.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -18,6 +19,18 @@ typedef struct {
                                 // which labels are used
         size_t      cap;        // Allocated size of 'labelled'
         bool*       labelled;   // For each block: it gets a label
+        // The string expressions held in temporaries for the C statement
+        // being written, b_t1 first; 'taken' is one whose reference was
+        // handed on, so it is not released, 0 if none
+        const ast_expr** temps;
+        size_t      temp_count;
+        size_t      temp_cap;
+        size_t      taken;
+        // The string literals of the program, as constants b_c_1 and on
+        const ast_expr** constants;
+        size_t      constant_count;
+        size_t      constant_cap;
+        char_buffer literal;    // A literal with its control codes translated
     } codegen;                  // Kept here, so an error that goes on at
                                 // common.on_error leaks nothing
 } compiler_globals;

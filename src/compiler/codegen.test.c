@@ -436,7 +436,7 @@ static void test_logic(void)
         "    rt_init(argc, argv);\n"
         "\n"
         "    // 10 IF A<1 OR NOT A>2 THEN A=A AND 3:A=NOT A\n"
-        "    if (!((b_f_A < 1.0) | (!(b_f_A > 2.0)))) goto b_end;\n"
+        "    if (!((int)(b_f_A < 1.0) | (int)(!(b_f_A > 2.0)))) goto b_end;\n"
         "\n"
         "    // 10 IF A<1 OR NOT A>2 THEN A=A AND 3:A=NOT A\n"
         "    b_f_A = rt_and(b_f_A, 3.0, 10);\n"
@@ -545,8 +545,8 @@ static void test_arrays(void)
         "\n"
         "// The program prog.bas\n"
         "\n"
-        "static rt_array b_a_A = { \"A\", 1, NULL, NULL };\n"
-        "static rt_array b_a_B = { \"B\", 2, NULL, NULL };\n"
+        "static rt_array b_a_A = { \"A\", 1, false, NULL, 0, NULL };\n"
+        "static rt_array b_a_B = { \"B\", 2, false, NULL, 0, NULL };\n"
         "static floating b_f_C;\n"
         "static floating b_f_I;\n"
         "\n"
@@ -583,6 +583,72 @@ static void test_arrays(void)
 }
 
 
+// Strings: literals are constants made at the start; a new string is
+// computed into a temporary before the C statement that uses it, and
+// released after it, unless LET hands it on to the variable; IF with
+// temporaries computes its condition into b_true first; CLR empties them
+static void test_strings(void)
+{
+    TEST(generates(
+        "10 A$=\"AB\"+B$:B$=A$\n"
+        "20 IF LEFT$(A$,1)=\"A\" THEN PRINT A$;LEN(A$+B$):CLR\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static bstring b_s_A;\n"
+        "static bstring b_s_B;\n"
+        "static bstring b_c_1;\n"
+        "static bstring b_c_2;\n"
+        "\n"
+        "\n"
+        "static void b_clr(void)\n"
+        "{\n"
+        "    bstr_set(&b_s_A, NULL);\n"
+        "    bstr_set(&b_s_B, NULL);\n"
+        "    rt_clr();\n"
+        "}\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    int b_true;\n"
+        "    rt_init(argc, argv);\n"
+        "    b_c_1 = bstr_constant(range_n(\"AB\", 2));\n"
+        "    b_c_2 = bstr_constant(range_n(\"A\", 1));\n"
+        "\n"
+        "    // 10 A$=\"AB\"+B$:B$=A$\n"
+        "    {\n"
+        "        bstring b_t1 = bstr_concat(b_c_1, b_s_B);\n"
+        "        bstr_set(&b_s_A, b_t1);\n"
+        "    }\n"
+        "    bstr_set(&b_s_B, bstr_retain(b_s_A));\n"
+        "    // 20 IF LEFT$(A$,1)=\"A\" THEN PRINT A$;LEN(A$+B$):CLR\n"
+        "    {\n"
+        "        bstring b_t1 = rt_left(b_s_A, 1.0, 20);\n"
+        "        b_true = bstr_compare(b_t1, b_c_2) == 0;\n"
+        "        bstr_release(b_t1);\n"
+        "    }\n"
+        "    if (!(b_true)) goto b_end;\n"
+        "\n"
+        "    // 20 IF LEFT$(A$,1)=\"A\" THEN PRINT A$;LEN(A$+B$):CLR\n"
+        "    oputb(&std_output, b_s_A);\n"
+        "    {\n"
+        "        bstring b_t1 = bstr_concat(b_s_A, b_s_B);\n"
+        "        print_number(&std_output, (floating)bstr_len(b_t1));\n"
+        "        bstr_release(b_t1);\n"
+        "    }\n"
+        "    print_newline(&std_output);\n"
+        "    b_clr();\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
@@ -590,11 +656,11 @@ static void test_errors(void)
                "10 INPUT A\n"
                "   ^\n"
                "prog.bas:10: error: INPUT is not supported by the compiler yet\n"));
-    TEST(fails("10 PRINT 1:A$=\"X\"\n",
-               "10 PRINT 1:A$=\"X\"\n"
+    TEST(fails("10 PRINT 1:A%=1\n",
+               "10 PRINT 1:A%=1\n"
                "           ^\n"
-               "prog.bas:10: error: A$ is not supported by the compiler yet: only floating "
-               "point variables and arrays are\n"));
+               "prog.bas:10: error: A% is not supported by the compiler yet: only floating "
+               "point and string variables and arrays are\n"));
     // e_test is never supported, so this stays true whatever is added
     parser.parse.test_syntax = true;
     TEST(fails("10 PRINT 1+!\n",
@@ -634,6 +700,7 @@ void test_codegen(void)
     test_math();
     test_print_spacing();
     test_arrays();
+    test_strings();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {
