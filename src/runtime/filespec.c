@@ -119,9 +119,9 @@ static char fspec_last_suffix(char_range name)
 }
 
 
-// Take a type, or a type and a mode, from the end of the native path in
-// 'spec', each a single letter after a ',', in either case, if they are
-// there. A mode alone is not a suffix
+// Take a type, a mode, or a type and a mode, from the end of the native
+// path in 'spec', each a single letter after a ',', in either case, if they
+// are there, as for a CBM name
 static void fspec_native_suffixes(file_spec* spec)
 {
     char_range name = spec->name;
@@ -130,13 +130,13 @@ static void fspec_native_suffixes(file_spec* spec)
         return;
     }
     if (strchr("RWAM", last)) {
-        char type = fspec_last_suffix(range_n(name.str, name.len - 2));
-        if (type == '\0' || !strchr("PSUL", type)) {
-            return;
-        }
-        spec->type = type;
         spec->mode = last;
-        name.len -= 4;
+        name.len -= 2;
+        char type = fspec_last_suffix(name);
+        if (type != '\0' && strchr("PSUL", type)) {
+            spec->type = type;
+            name.len -= 2;
+        }
     } else if (strchr("PSUL", last)) {
         spec->type = last;
         name.len -= 2;

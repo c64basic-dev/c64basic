@@ -23,6 +23,11 @@ typedef struct {
     const char* const* disks;   // The directory of each device from 8 to 15,
                                 // or NULL, as compile_options.disks; NULL
                                 // for device 8 as the working directory
+    bool        debug;      // The checks of debug mode in the runtime, as
+                            // for compile_options.debug
+    const char* args;       // --args: the name of the variables of the
+                            // arguments, NAME% and NAME$(), or NULL
+    bool        args_given; // As compile_options.args_given
 } codegen_options;
 
 

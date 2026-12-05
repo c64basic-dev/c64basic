@@ -185,6 +185,60 @@ static void test_decrunch(void)
 }
 
 
+// Whether crunching 'lines' gives exactly the 'size' bytes of 'expect'
+static bool crunches_to(const petscii_line* lines, size_t count, const void* expect, size_t size)
+{
+    char_buffer buf;
+    cbuf_init(&buf, 0);
+    size_t bad = 0;
+    bool ok = petscii_crunch(&buf, lines, count, &bad)
+              && cbuf_len(&buf) == size && memcmp(cbuf_getr(&buf).str, expect, size) == 0;
+    cbuf_free(&buf);
+    return ok;
+}
+
+
+// Converting text to programs: the inverse of decrunching
+static void test_crunch(void)
+{
+    static const petscii_line lines[] = {
+        { 10, "PRINT\"{CLR}HI\"" },
+        { 20, "REM PRINT" },
+        { 30, "A=\xcf\x80:IF A THEN 10" },
+        { 40, "X=Y{$CC}" },
+    };
+    // Decrunched again, it is the same text; REM PRINT stays text, as on the
+    // C64, where prog has a token for it
+    char_buffer buf;
+    cbuf_init(&buf, 0);
+    size_t bad = 0;
+    TEST(petscii_crunch(&buf, lines, 4, &bad));
+    char_buffer text;
+    cbuf_init(&text, 0);
+    petscii_decrunch(&text, cbuf_getr(&buf).str, cbuf_len(&buf), "test");
+    TEST(equals_zz(cbuf_getz(&text), prog_text));
+    cbuf_free(&text);
+    TEST(cbuf_len(&buf) == sizeof(prog) + 4);
+    // ? is PRINT; in DATA nothing is a token until ':'
+    static const petscii_line short_forms[] = { { 1, "?TO:DATA TO,\"A:B\":TO" } };
+    static const unsigned char short_prog[] = {
+        0x01, 0x08, 0x15, 0x08, 1, 0, 0x99, 0xA4, ':', 0x83, ' ', 'T', 'O', ',',
+        '"', 'A', ':', 'B', '"', ':', 0xA4, 0, 0, 0,
+    };
+    TEST(crunches_to(short_forms, 1, short_prog, sizeof(short_prog)));
+    // Lower case letters have the codes of upper case letters
+    static const petscii_line lower[] = { { 10, "PRINT\"{clr}hi\"" } };
+    static const unsigned char lower_prog[] = {
+        0x01, 0x08, 0x0C, 0x08, 10, 0, 0x99, '"', 0x93, 'H', 'I', '"', 0, 0, 0,
+    };
+    TEST(crunches_to(lower, 1, lower_prog, sizeof(lower_prog)));
+    // A character in neither
+    static const petscii_line euro[] = { { 10, "PRINT" }, { 20, "PRINT\"\xe2\x82\xac\"" } };
+    TEST(!petscii_crunch(&buf, euro, 2, &bad) && bad == 20);
+    cbuf_free(&buf);
+}
+
+
 // Messages are written here while testing errors
 static char_buffer written;
 
@@ -235,5 +289,6 @@ void test_petscii(void)
     test_parse();
     test_unicode();
     test_decrunch();
+    test_crunch();
     test_errors();
 }

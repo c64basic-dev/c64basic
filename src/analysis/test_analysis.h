@@ -5,6 +5,7 @@
 // Tests of the analysis library, one per source file
 void test_cfg(void);
 void test_check(void);
+void test_gosub(void);
 void test_init(void);
 void test_symbols(void);
 

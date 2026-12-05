@@ -8,7 +8,7 @@ are handled; this file is about our own limits.
 A program that uses something not supported by the compiler is an error
 when it is compiled, at its place:
 
-    prog.bas:10: error: WAIT is not supported by the compiler yet
+    prog.bas:10: error: SYS is not supported by the compiler yet
 
 
 By choice
@@ -56,12 +56,13 @@ Not yet
 
 These are to come.
 
-- More of the memory of the C64: WAIT, SYS and USR, and addresses that do
+- More of the memory of the C64: SYS and USR, and addresses that do
   something on the C64 beyond the screen and ST, such as the position of
   the cursor, the keyboard buffer and the sound chip (etc/memory.txt).
-- Disks as .d64 images (--disk 8=disk.d64), in RAM, or embedded in the
+- Disks as .d64 images (--disk=8:disk.d64), in RAM, or embedded in the
   program; only a native directory is a disk now (etc/disk.txt).
-- LOAD, SAVE and VERIFY with a disk while the program runs.
+- LOAD with a disk while the program runs; the compiler builds in the
+  programs that are loaded.
 - The directory of a disk as a file, "$", and LOAD "$" in the editor.
 - Reading from the screen (device 3) with INPUT# and GET# (see
   etc/screen.txt).

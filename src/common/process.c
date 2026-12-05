@@ -2,7 +2,9 @@
 #include <common/process.h>
 #include <stddef.h>
 #include <stdlib.h>
-#ifndef _WIN32
+#ifdef _WIN32
+    #include <windows.h>
+#else
     #include <sys/wait.h>
 #endif
 
@@ -48,6 +50,19 @@ void process_quote(char_buffer* out, const char* arg)
 }
 
 
+#ifdef _WIN32
+
+// Ctrl-C and Ctrl-Break go to every process of the console. While a program
+// runs, this one takes no notice, so it can clean up after the program, as
+// system() does on POSIX. A handler, unlike ignoring them, is not inherited
+static BOOL WINAPI process_ctrl(DWORD event)
+{
+    return event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT;
+}
+
+#endif
+
+
 // Run a program and wait for it
 int process_run(const char* const argv[])
 {
@@ -67,14 +82,23 @@ int process_run(const char* const argv[])
 #ifdef _WIN32
     cbuf_putc(&command, '"');
 #endif
+#ifdef _WIN32
+    SetConsoleCtrlHandler(process_ctrl, TRUE);
+#endif
     int status = system(cbuf_getz(&command));
     cbuf_free(&command);
 #ifdef _WIN32
+    SetConsoleCtrlHandler(process_ctrl, FALSE);
     return status;
 #else
-    if (status == -1 || !WIFEXITED(status)) {
+    if (status == -1) {
         return -1;
     }
-    return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) {
+        // The shell runs the last program in place of itself, so the status
+        // is the program's, and a signal is told as the shell would tell it
+        return 128 + WTERMSIG(status);
+    }
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 #endif
 }

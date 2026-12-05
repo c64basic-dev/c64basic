@@ -61,8 +61,9 @@ writing. LOAD ignores it.
 Suffixes are only recognized in CBM names. A native path may contain commas,
 and they are part of the name.
 
-For files on disk, a native path may end in ",type" or ",type,mode" too,
-each a single letter; see etc/disk.txt.
+For files on disk, a native path may end in ",type", ",mode" or
+",type,mode" too, each a single letter, as a CBM name may, so
+"out.txt,w" writes out.txt; see etc/disk.txt.
 
 
 Finding a CBM name
@@ -146,4 +147,3 @@ Not settled yet
   program runs, not in the directory of the program as for LOAD, which
   the compiler does while it compiles; see etc/disk.txt.
 - Disk images (.d64), read-only at first.
-- SAVE: which case a new file gets, and what "@" does with a native path.

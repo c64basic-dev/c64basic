@@ -203,9 +203,9 @@ static void term_init(int rows, int cols)
     term.fore = COLOUR_DEFAULT;
     term.back = COLOUR_DEFAULT;
     term.cursor_shown = true;
-    term.normal.cells = calloc(count, sizeof(cell));
-    term.alternate.cells = calloc(count, sizeof(cell));
-    term.last_alternate = calloc(count, sizeof(cell));
+    term.normal.cells = (cell*)calloc(count, sizeof(cell));
+    term.alternate.cells = (cell*)calloc(count, sizeof(cell));
+    term.last_alternate = (cell*)calloc(count, sizeof(cell));
     if (!term.normal.cells || !term.alternate.cells || !term.last_alternate) {
         fail("out of memory");
     }
@@ -692,8 +692,8 @@ typedef struct {
 // Add 'sends' of 'len' bytes to 'list'
 static void add_key(key_list* list, const char* sends, size_t len)
 {
-    char** keys = realloc(list->keys, sizeof(char*) * (list->count + 1));
-    char* copy = malloc(len + 1);
+    char** keys = (char**)realloc(list->keys, sizeof(char*) * (list->count + 1));
+    char* copy = (char*)malloc(len + 1);
     if (!keys || !copy) {
         fail("out of memory");
     }

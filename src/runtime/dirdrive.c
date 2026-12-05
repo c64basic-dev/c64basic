@@ -9,6 +9,7 @@
 #include <runtime/unicode.h>
 #include <runtime/utf8.h>
 #include <runtime/util.h>
+#include <assert.h>
 #include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -493,6 +494,17 @@ static int dir_byte(dir_file* file)
 }
 
 
+// Put 'len' bytes back, to be read again before those already put back,
+// which came after them
+static void dir_unread(dir_file* file, const char* bytes, size_t len)
+{
+    assert((size_t)file->back_len + len <= sizeof(file->back));
+    memmove(file->back + len, file->back, (size_t)file->back_len);
+    memcpy(file->back, bytes, len);
+    file->back_len += (int)len;
+}
+
+
 static int32_t dir_read(drive_file* base)
 {
     dir_file* file = (dir_file*)base;
@@ -506,7 +518,8 @@ static int32_t dir_read(drive_file* base)
     if (ch == '\r') {
         int next = dir_byte(file);
         if (next >= 0 && next != '\n') {
-            file->back[file->back_len++] = (unsigned char)next;
+            char byte = (char)next;
+            dir_unread(file, &byte, 1);
         }
         return 13;
     }
@@ -516,7 +529,9 @@ static int32_t dir_read(drive_file* base)
     if (ch < 0x80) {
         return ch;
     }
-    // UTF-8; a byte that does not begin a valid sequence is CHR$(byte)
+    // UTF-8. What is not valid is U+FFFD, the replacement character, as
+    // utf8_decode_lenient() reads it: the first byte and the continuation
+    // bytes after it
     char bytes[UTF8_MAX_UNITS];
     size_t len = 0;
     bytes[len++] = (char)ch;
@@ -532,10 +547,26 @@ static int32_t dir_read(drive_file* base)
     if (utf8_decode(&code, bytes, len) == len) {
         return (int32_t)code;
     }
-    for (size_t i = 1; i < len; ++i) {
-        file->back[file->back_len++] = (unsigned char)bytes[i];
+    size_t taken = 1;
+    while (taken < len && ((unsigned char)bytes[taken] & 0xC0u) == 0x80u) {
+        ++taken;
     }
-    return ch;
+    if (taken < len) {
+        dir_unread(file, bytes + taken, len - taken);
+        return (int32_t)REPLACEMENT_CHARACTER;
+    }
+    for (;;) {
+        int next = dir_byte(file);
+        if (next < 0) {
+            break;
+        }
+        if ((next & 0xC0) != 0x80) {
+            char byte = (char)next;
+            dir_unread(file, &byte, 1);
+            break;
+        }
+    }
+    return (int32_t)REPLACEMENT_CHARACTER;
 }
 
 

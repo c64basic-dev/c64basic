@@ -101,7 +101,8 @@ disk (etc/disk.txt). From the keyboard:
 - An empty line is an empty value, 0 or "", not the end of INPUT#.
 - INPUT# does not write the line it reads when standard input is not a
   terminal, as INPUT does, so its output is only what the program writes.
-- GET# takes keys as GET does.
+- GET# takes keys as GET does. From any device, CHR$(0) is "", as on the
+  C64, where 0 means no key.
 - At the end of standard input, INPUT# gets empty values, GET# no key, and
   ST gets 64.
 

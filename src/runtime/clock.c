@@ -1,3 +1,5 @@
+#include "features.h"   // IWYU pragma: keep (must come first)
+
 #include <runtime/bstring.h>
 #include <runtime/chars.h>
 #include <runtime/clock.h>
@@ -8,6 +10,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <time.h>
+
+#ifdef _WIN32
+    #include <windows.h>
+#endif
 
 
 // Nanoseconds in a second, and jiffies
@@ -54,6 +60,21 @@ RT_STATIC void clock_set(uint64_t jiffies)
 {
     runtime.clock.start = stats_now().wall;
     runtime.clock.offset = jiffies % CLOCK_DAY;
+}
+
+
+RT_STATIC void clock_wait_jiffy(void)
+{
+#ifdef _WIN32
+    Sleep((DWORD)(1000 / CLOCK_HZ));
+#else
+    struct timespec left;
+    left.tv_sec = 0;
+    left.tv_nsec = (long)(CLOCK_NS / CLOCK_HZ);
+    while (nanosleep(&left, &left) != 0) {
+        // Interrupted by a signal: sleep the rest
+    }
+#endif
 }
 
 

@@ -92,6 +92,31 @@ joysticks and the rest are not there. The same holds for the rest of the
 RAM that the KERNAL and BASIC use on the C64: it is plain RAM here, as
 BASIC and the KERNAL are not run.
 
+WAIT
+----
+
+WAIT address, mask, value waits until the byte at the address, XOR the
+value, has a bit of the mask set, as on the C64; the value is 0 if left
+out. The address must be 0 to 65535, the mask and the value 0 to 255.
+WAIT looks at the memory once a jiffy, a 60th of a second, and does not
+use the processor in between.
+
+On the C64 the KERNAL moves the keys typed into the keyboard buffer 60
+times a second. WAIT does so too, so the usual wait for a key works:
+
+    10 PRINT "PRESS A KEY":POKE 198,0:WAIT 198,1:POKE 198,0
+
+Keys read from a file or a pipe go into the buffer the same way, at most
+10 of them. A key that is not in PETSCII is dropped. When the input has
+ended, no key can come, so a WAIT for the keyboard buffer, address 198,
+ends there, and ST is 64, as for GET.
+
+Nothing else in the memory changes by itself while WAIT waits: the raster
+line, the timers and the joysticks are not there (see the open points). So
+a WAIT for anything but the keyboard buffer that is not met at once waits
+for ever, as it does on a C64 where nothing changes that byte, until the
+program is stopped with Ctrl-C.
+
 RAM is 0 when the program starts; on the C64 it holds a pattern of 0 and
 255 from power on, and what BASIC and the KERNAL put there.
 
@@ -99,15 +124,15 @@ RAM is 0 when the program starts; on the C64 it holds a pattern of 0 and
 Open points
 -----------
 
-- SYS, USR and WAIT, and with them machine code; the memory is laid out
-  for them.
+- SYS and USR, and with them machine code; the memory is laid out for
+  them.
 - The registers of the I/O that a BASIC program uses most, such as the
   joysticks, the raster line and the sound chip, may come one at a time.
 - Other addresses of the KERNAL and BASIC that programs use, such as 197
   for the key held down and 648 for where the screen memory is, are plain
   RAM.
 - PEEK(198) counts only the keys a program put in the buffer, not those
-  typed in the terminal and not yet taken.
+  typed in the terminal and not yet taken, except while WAIT waits.
 - In line mode, 211 and 214 are not kept, as the runtime does not know
   where the cursor of the terminal is.
 - The VIC registers repeat every 64 bytes from 53248 on the C64; here only

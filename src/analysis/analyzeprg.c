@@ -60,6 +60,7 @@ int main(int argc, char* argv[])
     resolve_variables(ast.current, true);
     build_cfg(ast.current);
     analysis_check_prog(ast.current);
+    warn_gosubs(ast.current);
 
     char_buffer out;
     cbuf_init(&out, 0);

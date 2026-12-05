@@ -43,6 +43,11 @@ RT_EXTERN uint64_t clock_jiffies(void);
 RT_EXTERN void clock_set(uint64_t jiffies);
 
 
+// Wait about a jiffy, a 60th of a second, without using the processor, as
+// WAIT does between its looks at the memory
+RT_EXTERN void clock_wait_jiffy(void);
+
+
 // TI$: the clock as six digits, HHMMSS
 RT_EXTERN bstring clock_hms(void);
 

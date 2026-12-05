@@ -105,6 +105,8 @@ Some of it may later move into a README.
   processor port that chooses between them.
 - `etc/pipes.txt` - programs as tools in a shell pipe: the end of the input,
   how to read lines, and output to a file or pipe.
+- `etc/arguments.txt` - how a program gets the
+  arguments of its command line in AR% and AR$().
 - `etc/unsupported.txt` - what this BASIC does not do, by choice or not yet:
   our own limits, where `etc/limits.txt` is about those of the C64. Update
   it whenever something is left out, or comes in.
@@ -256,7 +258,11 @@ The modules:
   target and must go through a dispatch at run time, until an analysis of
   the FOR and GOSUB stack can resolve them. That analysis need not handle a
   stack that grows without bound, as with GOSUB in a loop without RETURN:
-  the program crashes on the C64 too, and it may get a warning. Larger units of blocks, which
+  the program crashes on the C64 too. `warn_gosubs()` (`analysis/gosub.c`)
+  warns about each GOSUB that its subroutine can get back to without
+  RETURN, along the edges except RUN and RETURN, and the compiler runs it
+  with the other warnings. In debug mode (`-g`, `rt_debug()`) the stack
+  stops at 1000 FOR and GOSUB. Larger units of blocks, which
   the compiler may move into functions of their own, are to be called
   chunks.
 - `compiler` holds the compiler. `generate_c()` (`codegen.c`) writes a
@@ -267,7 +273,11 @@ The modules:
   program, `-S` to stop after the C program, `-save-temps` to keep it,
   `--cc` for the C compiler, default `cc`), and with `-run` also runs it,
   passing on the arguments after the name; the name `c64basic` is kept for
-  the editor. A compiled program takes options of the runtime first, such
+  the editor. A program run once, by `c64basic` or by `-run` without `-o`,
+  is made in a directory of its own in the temporary directory
+  (`compile_temp_names()`, `io_make_temp_dir()`), and removed with it after
+  the run, also after Ctrl-C, which `process_run()` lets stop only the
+  program; it runs in the working directory. A compiled program takes options of the runtime first, such
   as `--stopwatch`, up to `--` or the first argument that is not an option;
   the rest is for the BASIC program. Other programs are run through
   `process_run()` in `common`,
@@ -287,6 +297,11 @@ The modules:
   the table `b_listing`, generated only when there is LIST, with
   `rt_list()`, each on a new line as on the C64, and ends the program; NEW
   ends it as END does, without a warning, as no one writes it by mistake.
+  SAVE and VERIFY (`rt_save()`, `rt_verify()`) get `b_program`: the lines
+  of `b_listing`, and the program as the C64 saves it, made while compiling
+  by `petscii_crunch()` in common, the inverse of `petscii_decrunch()`, or
+  the line it cannot be made for; `disk_open_program()` opens it as PRG or
+  as text, as the name says (etc/disk.txt).
   Control codes in strings are listed in braces, such as {CLR}, where the
   C64 shows reverse characters. INPUT is a loop with `rt_input()` as its
   condition, which writes the prompt and reads a line; `rt_input_number()`
@@ -339,7 +354,10 @@ The modules:
   it, so programs and later machine code share it: the cursor at 211/214,
   reverse at 199, the colour of text at 646, the rows of the logical lines
   at 217-241 and the keyboard buffer at 198/631. Writes there go through
-  the handler of $0000-$0FFF, which tells the screen or the keyboard. `terminal.c` sets back the keyboard and the screen at exit
+  the handler of $0000-$0FFF, which tells the screen or the keyboard.
+  WAIT (`rt_wait`) looks at the memory once a jiffy, and in between
+  `keyboard_tick()` moves keys typed into the buffer at 631, as the
+  KERNAL does 60 times a second. `terminal.c` sets back the keyboard and the screen at exit
   and on SIGINT and SIGTERM. INPUT# and GET# read from `rt_in`,
   the keyboard or a channel of a disk, through the same runtime as INPUT
   and GET. Letters are taken as typed, which is to be looked at again (a
@@ -357,7 +375,7 @@ The modules:
   (`ostream.newline`), so a CHR$(10) written is not taken for one, and
   its `istream` is not a keyboard (`istream.keyboard`), so its bytes come
   as they are. Names are parsed by the runtime (`filespec.c`), for LOAD
-  as for the disk. `--disk DEVICE=PATH` of c64basicc makes the program
+  as for the disk. `--disk=DEVICE:PATH` of c64basicc makes the program
   call `rt_disk()` when it starts, if it has OPEN; without it, device 8
   is ".". AND, OR and NOT round
   down, as on the C64, but to 64-bit integers, not 16-bit ones; of

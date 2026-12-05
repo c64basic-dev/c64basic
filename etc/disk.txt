@@ -2,12 +2,12 @@ Disk drives
 ===========
 
 How disk drives work: OPEN, CLOSE, PRINT#, INPUT# and GET# with files on a
-disk, the command channel and the error channel, and what a BASIC program
-should be aware of.
+disk, SAVE and VERIFY, the command channel and the error channel, and what
+a BASIC program should be aware of.
 
 The first step of the 1541 is made, on a disk that is a native directory.
 What is left out by choice, or still to come, such as .d64 images and LOAD
-and SAVE, is in etc/unsupported.txt. The decisions behind it all are marked
+while the program runs, is in etc/unsupported.txt. The decisions behind it all are marked
 "Settled" below; how it is made is in CLAUDE.md.
 
 
@@ -16,8 +16,12 @@ Using a disk
 
 A disk is a directory, given when the program is compiled:
 
-    c64basicc --disk 8=. prog.bas         device 8 is the working directory
-    c64basicc --disk 8=data --disk 9=/tmp prog.bas
+    c64basicc --disk=8:. prog.bas         device 8 is the working directory
+    c64basicc --disk=8:data --disk=9:/tmp prog.bas
+
+As with other options with "--", the argument may also be the next
+argument, as in --disk 8:data. The device ends at the first ':', so a path
+may hold one, as 8:C:\data on Windows.
 
 Without --disk, device 8 is ".", the working directory of the program when
 it runs, not of the compiler. A relative path is so too. Devices 8 to 15 may be disks; a
@@ -79,9 +83,9 @@ Settled: three layers, the C64 layer, a drive interface and a backend for
 each kind of disk, so that each kind of disk is an addition, not a
 rebuild; they are described in CLAUDE.md.
 
-The devices are controlled at compile-time using --disk <device>=<.d64-file>
-or --disk <device>=<directory>. Device is 8-15, and usually 8 is used.
-<directory> can be '.'. If not --disk option is used, '--disk 8=.' is default.
+The devices are controlled at compile-time using --disk=<device>:<.d64-file>
+or --disk=<device>:<directory>. Device is 8-15, and usually 8 is used.
+<directory> can be '.'. If not --disk option is used, '--disk=8:.' is default.
 The generated program then sets up its disks when it starts. A .d64 image is
 not supported yet. Devices 16 to 30 are not supported.
 
@@ -126,6 +130,10 @@ bytes. And text with new lines cannot hold bytes: if CHR$(13) becomes a new
 line when written, and a new line CHR$(13) when read, a CHR$(10) written
 comes back as CHR$(13).
 
+As on the C64, GET# gives "" for byte 0, as for no key, so a program reads
+a byte with ASC(A$+CHR$(0)), which is 0 for it; ST tells the end of the
+file, not "".
+
 Settled: files in a .d64 image are bytes. In a native directory, both text
 in UTF-8 and binary files must work.
 
@@ -148,11 +156,14 @@ bytes or text, as etc/filenames.txt tells CBM names from native paths:
   all, and a program that writes a file for other tools gives it a native
   name, such as "scores.csv".
 - A text file is UTF-8. A CHR$(13) written becomes a new line, and a new
-  line read, LF or CR LF, becomes CHR$(13). Bytes that are not valid UTF-8
-  are read as CHR$(byte), so a foreign file never stops a program.
+  line read, LF or CR LF, becomes CHR$(13). What is not valid UTF-8 is
+  read as U+FFFD, the replacement character, as for INPUT and the
+  arguments, so a foreign file never stops a program. A binary file is
+  read with ",P" or ",U", as bytes, and a CBM name is always bytes.
 - A native path is SEQ unless it says otherwise. To make this possible, a
-  native path may end in ",type" or ",type,mode" as a CBM name may, when it
-  is one of the letters for those; a file named eg. "x,s" can then not be
+  native path may end in ",type", ",mode" or ",type,mode" as a CBM name
+  may, when it is one of the letters for those, so "out.txt,w" writes the
+  text file out.txt; a file named eg. "x,s" or "x,w" can then not be
   opened by its name.
 - .bas files are BASIC programs as text, which only LOAD and SAVE use.
 
@@ -258,6 +269,46 @@ Settled: files that are still open when the program ends are closed
 properly, with all their data, also when it ends with an error; and so are
 the files of a disk when CLR or RUN forgets the open files. On a 1541 such a file becomes a broken
 "splat file" (*SEQ), which no program depends on.
+
+
+SAVE and VERIFY
+---------------
+
+SAVE writes the program itself to a disk, so a program can give its user
+its own source, and VERIFY checks that a file holds it. The program is the
+one that runs, as LIST shows it; after LOAD, it is the one that was loaded.
+
+    SAVE "GAME",8           GAME.PRG, as the C64 saves it, for VICE
+    SAVE "game.bas",8       game.bas, as text, as LIST shows it
+    VERIFY "game.bas",8
+
+- The name decides the form. A CBM name, or a native path of type P, by
+  ",P" or the extension .prg, gets the program as the C64 saves it:
+  keywords as tokens, the rest in PETSCII, starting at $0801. LOAD on a C64
+  or in VICE reads it, and so does this compiler. Any other native path
+  gets text in UTF-8, the lines as LIST shows them.
+- In PETSCII, the characters are those of the character set of upper case
+  and graphics, as the C64 starts. Lower case letters, which are not in it,
+  get the codes of upper case letters, so they read back in upper case, as
+  they would be typed on the C64. A line with a character that is not in
+  PETSCII at all, such as "€", cannot be saved this way, only as text:
+
+      Error in line 20: Illegal quantity: line 10 of the program has a character that is not in PETSCII, so SAVE can only use a native path, as text
+
+- The name may be any string, as on the C64, and must not be empty:
+  "Missing file name". Without a device, or with device 1, the tape, it is
+  device 8, as for LOAD. Any device that is not a disk is an error. The
+  secondary address is ignored.
+- SAVE is silent about errors on the disk, as OPEN is: a file that is
+  there already gives "63,FILE EXISTS" in the error channel, and
+  "@0:GAME" replaces it, also for a native path. SAVE uses channel 1.
+- VERIFY compares the file with what SAVE would write. If they differ, the
+  program stops, as with ?VERIFY ERROR on the C64:
+
+      Error in line 30: Verify error: "game.bas" on device 8 is not the program
+
+  A file that cannot be read stops it with "File not found". VERIFY uses
+  channel 0.
 
 
 TODO: the directory as a file, OPEN 1,8,0,"$" and GET#. It is used more by

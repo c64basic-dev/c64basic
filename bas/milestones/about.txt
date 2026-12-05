@@ -989,3 +989,71 @@ which stays as lines, and the error follows it.
 27-line-mode.bas: Without {CLR}, the colours become those of the terminal,
 reverse ends with the line, {HOME} and {DOWN} move the cursor of the
 terminal, and POKE 646 sets the colour.
+
+
+28-wait.bas and 28-wait-error.bas
+---------------------------------
+
+Purpose: WAIT, which waits until a byte of the memory has a bit set, as
+         etc/memory.txt describes
+Set:     2026-12-05
+Reached: 2026-12-05
+
+WAIT ends at once when the byte, XOR the third value, has a bit of the
+mask set: address 1 is 55, with bit 0 set and bit 3 clear (line 10).
+WAIT 198,255 waits for the keys read from standard input, which go into
+the keyboard buffer as on the C64; three keys, X, Y and RETURN, are there
+(line 30), and GET takes the first (line 40). After POKE 198,0 the input
+has ended, so no key can come: WAIT 198,1 ends, and ST is 64 (line 50).
+
+28-wait-error.bas: The mask must be 0 to 255.
+
+Expected output, also in the .out file:
+
+PORT
+PRESS A KEY
+ 3 
+X 2 
+ 0  64 
+
+
+29-get-zero.bas
+---------------
+
+Purpose: GET# gives "" for byte 0, as on the C64, so a program reads bytes
+         with ASC(A$+CHR$(0)); etc/disk.txt
+Set:     2026-12-05
+Reached: 2026-12-05
+
+The file zero.bin, in 29-get-zero.disk, holds the bytes 65, 0 and 66, and
+is read as bytes with ",U". Byte 0 is "", of length 0, and ASC(A$+CHR$(0))
+is 0 for it.
+
+Expected output, also in the .out file:
+
+ 1  65  0  0  1  66 
+
+
+30-save.bas and 30-verify-error.bas
+-----------------------------------
+
+Purpose: SAVE and VERIFY of the program itself, as the C64 saves it for a
+         CBM name, and as text for a native path; etc/disk.txt
+Set:     2026-12-05
+Reached: 2026-12-05
+
+The program saves itself as SELF.PRG and as self.bas, and VERIFY finds
+both the same (lines 10 and 20). Saved again, SELF gives "63,FILE EXISTS"
+in the error channel, and "@0:SELF" replaces it (lines 30 and 40). The two
+files are then read with GET# to count their bytes: SELF.PRG holds 267, and
+self.bas, the lines as LIST shows them, 341.
+
+30-verify-error.bas: A file that is not the program gives a verify error.
+
+Expected output, also in the .out file:
+
+VERIFIED
+ 63 FILE EXISTS
+ 0 OK
+SELF,P 267 
+self.bas 341 

@@ -498,16 +498,53 @@ static void disk_reset_channel(disk_channel* ch)
 }
 
 
+// Open 'name' on channel 'sa' of 'dev', not 15, of 'type' and in 'mode', as
+// the name says if '\0'
+static void disk_open_file(disk_device* dev, int sa, char_range name, char type, char mode);
+
+
 RT_STATIC void disk_open(int device, int sa, char_range name)
 {
     disk_device* dev = disk_device_of(device);
-    disk_channel* ch = &dev->channels[sa];
     runtime.memory.ram[MEMORY_ST] = 0;
     if (sa == 15) {
-        disk_reset_channel(ch);
+        disk_reset_channel(&dev->channels[sa]);
         disk_run(dev, name);
         return;
     }
+    char type = '\0';
+    char mode = '\0';
+    if (sa == 0 || sa == 1) {
+        mode = sa == 1 ? 'W' : 'R';
+        type = 'P';
+    }
+    disk_open_file(dev, sa, name, type, mode);
+}
+
+
+RT_STATIC bool disk_is_prg(char_range name)
+{
+    file_spec spec;
+    if (fspec_parse_disk(&spec, name) != fspec_ok || spec.kind == fspec_cbm || spec.type == 'P') {
+        return true;
+    }
+    char_range path = spec.name;
+    return path.len >= 4 && iequals_rz(range_n(path.str + path.len - 4, 4), ".prg");
+}
+
+
+RT_STATIC bool disk_open_program(int device, bool save, char_range name)
+{
+    disk_device* dev = disk_device_of(device);
+    runtime.memory.ram[MEMORY_ST] = 0;
+    disk_open_file(dev, save ? 1 : 0, name, disk_is_prg(name) ? 'P' : 'S', save ? 'W' : 'R');
+    return dev->code == DOS_OK;
+}
+
+
+static void disk_open_file(disk_device* dev, int sa, char_range name, char type, char mode)
+{
+    disk_channel* ch = &dev->channels[sa];
     disk_close_channel(ch);
     disk_reset_channel(ch);
     file_spec spec;
@@ -516,11 +553,11 @@ RT_STATIC void disk_open(int device, int sa, char_range name)
         disk_message(dev, parsed == fspec_empty ? 34 : DOS_SYNTAX_NAME, 0, 0);
         return;
     }
-    char mode = spec.mode == 'M' || spec.mode == '\0' ? 'R' : spec.mode;
-    char type = spec.type;
-    if (sa == 0 || sa == 1) {
-        mode = sa == 1 ? 'W' : 'R';
-        type = 'P';
+    if (!mode) {
+        mode = spec.mode == 'M' || spec.mode == '\0' ? 'R' : spec.mode;
+    }
+    if (!type) {
+        type = spec.type;
     }
     if (type == 'L') {
         disk_message(dev, DOS_SYNTAX_NAME, 0, 0);      // REL files are not supported

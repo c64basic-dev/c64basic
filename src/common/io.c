@@ -1,3 +1,9 @@
+// mkdtemp() is POSIX.1-2008, not C99; this must come before any system header
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+    #define _POSIX_C_SOURCE 200809L
+#endif
+
+#include <common/cbuffer.h>
 #include <common/io.h>
 #include <common/message.h>
 #include <runtime.h>
@@ -6,7 +12,16 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+    #include <direct.h>
+    #include <process.h>
+    #include <windows.h>
+#else
+    #include <unistd.h>
+#endif
 
 
 // The bits of a mode that select the mode string for fopen() and freopen()
@@ -223,4 +238,74 @@ void io_remove(const char* path)
     if (remove(path)) {
         msg_error("Error deleting \"$Z\": $Z", path, strerror(errno));
     }
+}
+
+
+void io_make_temp_dir(char_buffer* out, const char* prefix)
+{
+    cbuf_clear(out);
+#ifdef _WIN32
+    char base[MAX_PATH + 1];
+    DWORD len = GetTempPathA((DWORD)sizeof(base), base);
+    if (len == 0 || len > sizeof(base)) {
+        msg_error("The temporary directory could not be found");
+    }
+    // A name of this process, with a number, until one is not taken
+    for (unsigned n = 0;; ++n) {
+        char name[64];
+        snprintf(name, sizeof(name), "%s%d-%u", prefix, _getpid(), n);
+        cbuf_clear(out);
+        cbuf_putz(out, base);
+        cbuf_putz(out, name);
+        errno = 0;
+        if (_mkdir(cbuf_getz(out)) == 0) {
+            break;
+        }
+        if (errno != EEXIST || n == 1000) {
+            msg_error("Error making the directory \"$Z\": $Z", cbuf_getz(out), strerror(errno));
+        }
+    }
+    cbuf_putc(out, '\\');
+#else
+    const char* base = getenv("TMPDIR");
+    if (!base || !*base) {
+        base = "/tmp";
+    }
+    cbuf_putz(out, base);
+    if (base[strlen(base) - 1] != '/') {
+        cbuf_putc(out, '/');
+    }
+    cbuf_putz(out, prefix);
+    cbuf_putz(out, "XXXXXX");
+    cbuf_getz(out);     // Ends it with '\0', which mkdtemp() needs
+    errno = 0;
+    if (!mkdtemp(cbuf_modify(out))) {
+        msg_error("Error making a directory as \"$Z\": $Z", cbuf_getz(out), strerror(errno));
+    }
+    cbuf_putc(out, '/');
+#endif
+}
+
+
+void io_remove_dir(const char* path)
+{
+    size_t len = strlen(path);
+    while (len > 1 && (path[len - 1] == '/' || path[len - 1] == '\\')) {
+        --len;
+    }
+    char_buffer dir;
+    cbuf_init(&dir, 0);
+    cbuf_putn(&dir, path, len);
+    errno = 0;
+#ifdef _WIN32
+    int failed = _rmdir(cbuf_getz(&dir));
+#else
+    int failed = rmdir(cbuf_getz(&dir));
+#endif
+    if (failed) {
+        const char* why = strerror(errno);
+        cbuf_free(&dir);
+        msg_error("Error deleting the directory \"$Z\": $Z", path, why);
+    }
+    cbuf_free(&dir);
 }

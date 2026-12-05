@@ -61,7 +61,7 @@ static bool is_disk_native(const char* text, const char* name, char type, char m
 }
 
 
-// For a file on disk, a native path may end in a type, or a type and a mode,
+// For a file on disk, a native path may end in a type, a mode, or both,
 // each one letter; anything else after a ',' is part of the name. CBM names
 // are as for LOAD
 static void test_disk(void)
@@ -71,7 +71,9 @@ static void test_disk(void)
     TEST(is_disk_native("out.csv,S,W", "out.csv", 'S', 'W'));
     TEST(is_disk_native("out.csv,s,a", "out.csv", 'S', 'A'));
     TEST(is_disk_native("data,sales.txt", "data,sales.txt", '\0', '\0'));
-    TEST(is_disk_native("x,w", "x,w", '\0', '\0'));
+    TEST(is_disk_native("x,w", "x", '\0', 'W'));
+    TEST(is_disk_native("out.txt,a", "out.txt", '\0', 'A'));
+    TEST(is_disk_native("a,b,w", "a,b", '\0', 'W'));
     TEST(is_disk_native("x,q", "x,q", '\0', '\0'));
     TEST(is_disk_native("a/,s", "a/", 'S', '\0'));
     TEST(is_native("image.png,u"));

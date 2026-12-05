@@ -54,6 +54,17 @@ typedef struct {
 } rt_listed;
 
 
+// The program for SAVE and VERIFY: its lines as LIST shows them, and the
+// program as the C64 saves it, if every character is in PETSCII
+typedef struct {
+    const rt_listed*    lines;
+    size_t              count;
+    const char*         prg;        // NULL if a character is not in PETSCII,
+    size_t              prg_len;    // in 'bad_line'
+    line_number         bad_line;
+} rt_program;
+
+
 // A logical file of OPEN: whether it is open, and its device and secondary
 // address. The file number is its index in rt_globals.files
 typedef struct {
@@ -75,6 +86,8 @@ typedef struct {
     rt_frame*   frames;     // The stack of FOR and GOSUB, innermost last
     size_t      count;
     size_t      cap;
+    size_t      most;       // The most frames on the stack, which only
+                            // debug mode sets; 0 for no limit
     bool        stopwatch;  // --stopwatch: write the time used at the end
     const rt_data_item* data;   // All items of DATA, in the order READ
     size_t      data_count;     // takes them, and the next one
@@ -198,11 +211,27 @@ RT_STATIC integer rt_integer(floating num, line_number line)
 }
 
 
-// Push a frame on the stack and return it
-// TODO: the stack grows without limit, as for GOSUB in a loop without
-//       RETURN; in debug mode it is to be checked
-static rt_frame* rt_push(rt_frame_kind kind, int point)
+// The most FOR and GOSUB on the stack at once in debug mode: far more than
+// the C64 allows, about 24 GOSUB, but a program that goes on past it is
+// almost certainly calling GOSUB without RETURN, see etc/limits.txt
+#define RT_DEBUG_STACK 1000
+
+
+// Debug mode, -g: the checks the runtime makes only then
+RT_STATIC void rt_debug(void)
 {
+    rt.most = RT_DEBUG_STACK;
+}
+
+
+// Push a frame on the stack for FOR or GOSUB in 'line', and return it. The
+// stack grows as needed; in debug mode it has a limit
+static rt_frame* rt_push(rt_frame_kind kind, int point, line_number line)
+{
+    if (rt.count == rt.most && rt.most > 0) {
+        rt_fail(line, "Out of memory: more than $N FOR and GOSUB at once, which is the most "
+                "-g allows", rt.most);
+    }
     if (rt.count == rt.cap) {
         rt.cap = rt.cap == 0 ? 64 : rt.cap * 2;
         rt.frames = (rt_frame*)xrealloc(rt.frames, alloc_mul(rt.cap, sizeof(rt_frame)));
@@ -220,8 +249,9 @@ static rt_frame* rt_push(rt_frame_kind kind, int point)
 
 // FOR, after the variable has been given its first value. As on the C64, a
 // FOR of the same variable after the innermost GOSUB is removed first,
-// together with everything after it
-static void rt_for_any(void* var, bool integer, floating limit, floating step, int point)
+// together with everything after it. 'line' is that of FOR
+static void rt_for_any(void* var, bool integer, floating limit, floating step, int point,
+                       line_number line)
 {
     for (size_t i = rt.count; i > 0 && rt.frames[i - 1].kind == rt_frame_for; --i) {
         if (rt.frames[i - 1].var == var) {
@@ -229,7 +259,7 @@ static void rt_for_any(void* var, bool integer, floating limit, floating step, i
             break;
         }
     }
-    rt_frame* frame = rt_push(rt_frame_for, point);
+    rt_frame* frame = rt_push(rt_frame_for, point, line);
     frame->var = var;
     frame->integer = integer;
     frame->limit = limit;
@@ -237,17 +267,19 @@ static void rt_for_any(void* var, bool integer, floating limit, floating step, i
 }
 
 
-RT_STATIC void rt_for(floating* var, floating limit, floating step, int point)
+RT_STATIC void rt_for(floating* var, floating limit, floating step, int point,
+                      line_number line)
 {
-    rt_for_any(var, false, limit, step, point);
+    rt_for_any(var, false, limit, step, point, line);
 }
 
 
 // FOR of an integer variable, which the C64 does not allow; NEXT stores the
 // variable plus the step as LET does, rounded down
-RT_STATIC void rt_for_int(integer* var, floating limit, floating step, int point)
+RT_STATIC void rt_for_int(integer* var, floating limit, floating step, int point,
+                          line_number line)
 {
-    rt_for_any(var, true, limit, step, point);
+    rt_for_any(var, true, limit, step, point, line);
 }
 
 
@@ -291,10 +323,10 @@ RT_STATIC int rt_next(const void* var, line_number line)
 }
 
 
-// GOSUB, which RETURN goes back to at 'point'
-RT_STATIC void rt_gosub(int point)
+// GOSUB in 'line', which RETURN goes back to at 'point'
+RT_STATIC void rt_gosub(int point, line_number line)
 {
-    rt_push(rt_frame_gosub, point);
+    rt_push(rt_frame_gosub, point, line);
 }
 
 
@@ -511,6 +543,19 @@ RT_STATIC void rt_input_end(void)
 }
 
 
+// 'key', taken by GET or GET#, as BASIC gives it: CHR$(0) is "", as on the
+// C64, where 0 means that there is no key, so a byte 0 read from a file is
+// "" too. ASC(A$+CHR$(0)) is 0 for it, as programs on the C64 read bytes
+static bstring rt_got(bstring key)
+{
+    if (bstr_len(key) == 1 && bstr_at(key, 0) == 0) {
+        bstr_release(key);
+        return NULL;
+    }
+    return key;
+}
+
+
 // GET: the key waiting, or "" if there is none. What the program
 // has written is shown first, as it may wait for a key. At the end of the
 // input there is no key, and ST is 64
@@ -521,7 +566,7 @@ RT_STATIC bstring rt_get_string(void)
     if (!input_key(&std_input, &key)) {
         rt_input_ended();
     }
-    return key;
+    return rt_got(key);
 }
 
 
@@ -652,6 +697,137 @@ RT_STATIC void rt_open(floating num, floating device, floating secondary, bstrin
     rt.files[number].secondary = sa;
     if (rt_on_disk(&rt.files[number])) {
         disk_open(dev, sa, bstr_getr(name));
+    }
+}
+
+
+// The device of SAVE or VERIFY, 'what', in 'line': a disk, 8 to 15, where
+// device 1, the tape, and no device are device 8, as for LOAD
+static int rt_program_device(floating device, const char* what, line_number line)
+{
+    int dev = rt_byte(device, line, "a device");
+    if (dev == 1) {
+        dev = DISK_FIRST;
+    }
+    if (dev < DISK_FIRST || dev >= DISK_FIRST + DISK_DEVICES) {
+        rt_fail(line, "Device not present: $Z needs a disk, device 8 to 15, not device $N", what,
+                (size_t)dev);
+    }
+    if (!disk_present(dev)) {
+        rt_fail(line, "Device not present: device $N has no disk (see --disk)", (size_t)dev);
+    }
+    return dev;
+}
+
+
+// The checks of SAVE and VERIFY, 'what', of 'prog' as 'name' in 'line'.
+// Returns whether it is of the program as the C64 saves it, or as text
+static bool rt_program_checks(const rt_program* prog, bstring name, floating secondary,
+                              const char* what, line_number line)
+{
+    rt_byte(secondary, line, "a secondary address");
+    if (bstr_len(name) == 0) {
+        rt_fail(line, "Missing file name: $Z on a disk needs the name of a file", what);
+    }
+    bool prg = disk_is_prg(bstr_getr(name));
+    if (prg && !prog->prg) {
+        rt_fail(line, "Illegal quantity: line $L of the program has a character that is not in "
+                "PETSCII, so $Z can only use a native path, as text", prog->bad_line, what);
+    }
+    return prg;
+}
+
+
+// The UTF-8 of the code point 'code', 0 to 255, into 'bytes'; its length
+static size_t rt_byte_utf8(char* bytes, unsigned char code)
+{
+    return utf8_encode(bytes, (codepoint)code);
+}
+
+
+// SAVE 'name', 'device', 'secondary' in 'line': write 'prog', as the C64
+// saves it for a CBM name, or as LIST shows it for a native path, see
+// disk_is_prg(). As on the C64, errors of the disk are silent, in the error
+// channel. The secondary address is ignored
+RT_STATIC void rt_save(const rt_program* prog, bstring name, floating device,
+                       floating secondary, line_number line)
+{
+    int dev = rt_program_device(device, "SAVE", line);
+    bool prg = rt_program_checks(prog, name, secondary, "SAVE", line);
+    if (!disk_open_program(dev, true, bstr_getr(name))) {
+        return;
+    }
+    ostream* out = disk_output(dev, 1);
+    if (prg) {
+        for (size_t i = 0; i < prog->prg_len; ++i) {
+            char bytes[UTF8_MAX_UNITS];
+            oputr(out, range_n(bytes, rt_byte_utf8(bytes, (unsigned char)prog->prg[i])));
+        }
+    } else {
+        for (size_t i = 0; i < prog->count; ++i) {
+            oprint(out, "$L $Z", prog->lines[i].line, prog->lines[i].text);
+            print_newline(out);
+        }
+    }
+    disk_close(dev, 1);
+}
+
+
+// Whether the next bytes of 'in' are 'expect'
+static bool rt_reads(istream* in, char_range expect)
+{
+    for (size_t i = 0; i < expect.len; ++i) {
+        if (istream_get(in, istream_wait) != (unsigned char)expect.str[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+
+// Whether 'in' holds 'prog' as rt_save() writes it, and nothing more
+static bool rt_reads_program(istream* in, const rt_program* prog, bool prg)
+{
+    if (prg) {
+        for (size_t i = 0; i < prog->prg_len; ++i) {
+            char bytes[UTF8_MAX_UNITS];
+            if (!rt_reads(in, range_n(bytes, rt_byte_utf8(bytes, (unsigned char)prog->prg[i])))) {
+                return false;
+            }
+        }
+    } else {
+        for (size_t i = 0; i < prog->count; ++i) {
+            char number[16];
+            snprintf(number, sizeof(number), "%lu ", (unsigned long)prog->lines[i].line);
+            if (!rt_reads(in, range_z(number)) || !rt_reads(in, range_z(prog->lines[i].text))
+                    || istream_get(in, istream_wait) != '\r') {
+                return false;
+            }
+        }
+    }
+    // Only as for a line does a disk tell its end, not with CHR$(199)
+    return istream_get(in, istream_line) == ISTREAM_END;
+}
+
+
+// VERIFY 'name', 'device', 'secondary' in 'line': whether the file holds
+// 'prog' as SAVE writes it. If not, the program stops, as on the C64, with
+// "Verify error", or "File not found" if the file cannot be read
+RT_STATIC void rt_verify(const rt_program* prog, bstring name, floating device,
+                         floating secondary, line_number line)
+{
+    int dev = rt_program_device(device, "VERIFY", line);
+    bool prg = rt_program_checks(prog, name, secondary, "VERIFY", line);
+    if (!disk_open_program(dev, false, bstr_getr(name))) {
+        disk_close(dev, 0);
+        rt_fail(line, "File not found: \"$R\" could not be read on device $N",
+                bstr_getr(name), (size_t)dev);
+    }
+    bool same = rt_reads_program(disk_input(dev, 0), prog, prg);
+    disk_close(dev, 0);
+    if (!same) {
+        rt_fail(line, "Verify error: \"$R\" on device $N is not the program", bstr_getr(name),
+                (size_t)dev);
     }
 }
 
@@ -833,7 +1009,7 @@ RT_STATIC bstring rt_get_file_string(void)
     if (!input_key(rt_in, &key) && rt_in == &std_input) {
         rt_input_ended();
     }
-    return key;
+    return rt_got(key);
 }
 
 
@@ -869,6 +1045,34 @@ RT_STATIC void rt_poke(floating address, floating value, line_number line)
 RT_STATIC floating rt_peek(floating address, line_number line)
 {
     return (floating)memory_peek(rt_address(address, line, "the address of PEEK"));
+}
+
+
+// WAIT 'address', 'mask', 'flip' in 'line': wait until the byte at 'address',
+// XOR 'flip', has a bit of 'mask' set, as on the C64. Between its looks at
+// the memory it waits a jiffy, and keys typed go into the keyboard buffer,
+// as the C64 puts them there 60 times a second, so WAIT 198,255 waits for a
+// key. What the program has written is shown first. When the input has
+// ended, no key can come, so a WAIT for the keyboard buffer ends, and ST is
+// 64, as for GET. Anything else can wait for ever, as on the C64, until the
+// program is stopped
+RT_STATIC void rt_wait(floating address, floating mask, floating flip, line_number line)
+{
+    unsigned at = rt_address(address, line, "the address of WAIT");
+    unsigned bits = (unsigned)rt_byte(mask, line, "the mask of WAIT");
+    unsigned invert = (unsigned)rt_byte(flip, line, "the XOR value of WAIT");
+    fflush(stdout);
+    screen_show(&std_output, false);
+    while (((memory_peek(at) ^ invert) & bits) == 0) {
+        if (!keyboard_tick() && at == MEMORY_KEYS) {
+            rt_input_ended();
+            break;
+        }
+        if (((memory_peek(at) ^ invert) & bits) != 0) {
+            break;
+        }
+        clock_wait_jiffy();
+    }
 }
 
 
@@ -1013,6 +1217,28 @@ RT_STATIC bstring* rt_selem(rt_array* array, const floating* index, line_number 
 {
     size_t offset = rt_offset(array, index, line);
     return (bstring*)array->data + offset;
+}
+
+
+// --args: the number of arguments for the program, for NAME%
+RT_STATIC integer rt_arg_count(void)
+{
+    return (integer)rt.argc;
+}
+
+
+// --args: the arguments for the program into 'array', NAME$(), dimensioned
+// to hold them from 1 on, with the name of the program at 0. They are read
+// as UTF-8, with U+FFFD for what is not valid UTF-8 or Unicode
+RT_STATIC void rt_args(rt_array* array)
+{
+    floating bound = (floating)rt.argc;
+    rt_dimension(array, &bound, NO_LINE_NUMBER);
+    bstring* strings = (bstring*)array->data;
+    strings[0] = bstr_from_utf8_lenient(cmdline_ego());
+    for (int i = 0; i < rt.argc; ++i) {
+        strings[i + 1] = bstr_from_utf8_lenient(range_z(rt.argv[i]));
+    }
 }
 
 

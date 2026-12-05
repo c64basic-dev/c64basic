@@ -28,8 +28,11 @@ typedef struct {
     bool            clr_used;   // b_clr() is called, by CLR or RUN
     bool            list_used;  // The lines are in b_listing, for LIST
     bool            open_used;  // OPEN is used, so the disks are set up
+    bool            save_used;  // SAVE or VERIFY: b_program holds the program
     bool            truth_used; // b_true holds a condition, see put_if()
     bool            value_used; // b_value holds a number, see put_on()
+    const ast_symbol* arg_count;    // --args: NAME%, if the program uses it
+    const ast_symbol* arg_strings;  // --args: NAME$(), if the program uses it
     const char*     ind;        // Indentation of the code: deeper in a block
                                 // of temporaries
 } generator;
@@ -780,6 +783,24 @@ static void put_call(generator* g, const char* function, const ast_stmt* stmt, s
 }
 
 
+// WAIT address, mask, value to XOR; as on the C64, the value is 0 if left out
+static void put_WAIT(generator* g, const ast_stmt* stmt)
+{
+    if (stmt->param.count == 3) {
+        put_call(g, "rt_wait", stmt, 3);
+        return;
+    }
+    const ast_expr* const* params = (const ast_expr* const*)stmt->param.items;
+    bool temps = open_temps(g, params, 2);
+    oprint(&g->out, "$Zrt_wait(", g->ind);
+    put_expr(g, params[0]);
+    oputz(&g->out, ", ");
+    put_expr(g, params[1]);
+    oprint(&g->out, ", 0.0, $L);\n", stmt->line->lineno);
+    close_temps(g, temps);
+}
+
+
 // OPEN file, device, secondary address, name; as on the C64, the device is
 // 1 (the tape) if left out, the secondary address 0 and the name ""
 static void put_OPEN(generator* g, const ast_stmt* stmt)
@@ -807,6 +828,40 @@ static void put_OPEN(generator* g, const ast_stmt* stmt)
         put_sexpr(g, params[3]);
     } else {
         oputz(&g->out, "NULL");
+    }
+    oprint(&g->out, ", $L);\n", stmt->line->lineno);
+    close_temps(g, temps);
+}
+
+
+// SAVE or VERIFY, as 'function', of name, device, secondary address, each
+// of which may be left out: the name is "" then, which is an error, and the
+// device 1, the tape, which means 8. The program is in b_program
+static void put_program_stmt(generator* g, const ast_stmt* stmt, const char* function)
+{
+    g->open_used = true;
+    g->list_used = true;
+    g->save_used = true;
+    size_t count = stmt->param.count;
+    const ast_expr* const* params = (const ast_expr* const*)stmt->param.items;
+    bool temps = open_temps(g, params, count);
+    oprint(&g->out, "$Z$Z(&b_program, ", g->ind, function);
+    if (count > 0) {
+        put_sexpr(g, params[0]);
+    } else {
+        oputz(&g->out, "NULL");
+    }
+    oputz(&g->out, ", ");
+    if (count > 1) {
+        put_expr(g, params[1]);
+    } else {
+        oputz(&g->out, "1.0");
+    }
+    oputz(&g->out, ", ");
+    if (count > 2) {
+        put_expr(g, params[2]);
+    } else {
+        oputz(&g->out, "0.0");
     }
     oprint(&g->out, ", $L);\n", stmt->line->lineno);
     close_temps(g, temps);
@@ -1087,6 +1142,15 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
         case s_POKE:
             put_call(g, "rt_poke", stmt, 2);
             break;
+        case s_WAIT:
+            put_WAIT(g, stmt);
+            break;
+        case s_SAVE:
+            put_program_stmt(g, stmt, "rt_save");
+            break;
+        case s_VERIFY:
+            put_program_stmt(g, stmt, "rt_verify");
+            break;
         case s_PRINT_hash:
             put_PRINT_hash(g, stmt);
             break;
@@ -1171,7 +1235,8 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             release_temps(g);
             oputz(&g->out, integer ? "        rt_for_int(&" : "        rt_for(&");
             put_var_name(g, stmt->param.items[0]);
-            oprint(&g->out, ", b_limit, b_step, $N);\n    }\n", point_of(g, &block->edges[0]));
+            oprint(&g->out, ", b_limit, b_step, $N, $L);\n    }\n", point_of(g, &block->edges[0]),
+                   stmt->line->lineno);
             g->ind = "    ";
             break;
         }
@@ -1189,7 +1254,8 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             }
             break;
         case s_GOSUB:
-            oprint(&g->out, "    rt_gosub($N);\n", point_of(g, &block->edges[1]));
+            oprint(&g->out, "    rt_gosub($N, $L);\n", point_of(g, &block->edges[1]),
+                   stmt->line->lineno);
             break;
         case s_RETURN:
             g->dispatch = true;
@@ -1355,7 +1421,7 @@ static void put_on(generator* g, const ast_basic_block* block, const ast_stmt* s
         const ast_edge* edge = &block->edges[i];
         oprint(&g->out, "        case $N: ", i + 1);
         if (gosub && edge->kind != edge_error) {
-            oprint(&g->out, "rt_gosub($N); ", point_of(g, after));
+            oprint(&g->out, "rt_gosub($N, $L); ", point_of(g, after), stmt->line->lineno);
         }
         if (edge->kind == edge_error || !edge->target) {
             put_jump(g, block, edge, stmt);
@@ -1393,10 +1459,19 @@ static void put_jumps(generator* g, const ast_basic_block* block)
             case edge_run:
             case edge_cont:
             case edge_done:
-            case edge_exit:
             case edge_error:
                 oputz(&g->out, "    ");
                 put_jump(g, block, edge, last);
+                break;
+            case edge_exit:
+                // GOSUB last in the program still jumps to the subroutine,
+                // which returns to the end
+                oputz(&g->out, "    ");
+                if (last->tag == s_GOSUB && block->edges[0].kind == edge_call) {
+                    put_jump(g, block, &block->edges[0], last);
+                } else {
+                    put_jump(g, block, edge, last);
+                }
                 break;
             case edge_resume:
                 // After the call: GOSUB jumps to the subroutine
@@ -1600,8 +1675,93 @@ static void put_variables(generator* g)
 }
 
 
+// The symbol of the variable 'name' of 'type' in the program, NULL if it is
+// not used
+static const ast_symbol* find_symbol(const generator* g, const char* name, varref_type type)
+{
+    ast_varref ref;
+    ref.used_name = ustr_get_z(name);
+    ref.normalized = normalize(ref.used_name);
+    ref.type = type;
+    ref.key = ast_varref_key(&ref);
+    return (const ast_symbol*)symtab_find(&g->prog->analysis.symbols.table, ref.key);
+}
+
+
+// The variables of --args 'name' that the program uses: NAME% and NAME$().
+// The array is set up by --args, so it cannot be in DIM, and has one index.
+// With --args given, that is an error; by default, the program keeps its
+// own NAME$() and NAME%, with a warning, and gets no arguments
+static void find_args(generator* g, const char* name, bool given)
+{
+    g->arg_count = name ? find_symbol(g, name, v_integer) : NULL;
+    g->arg_strings = name ? find_symbol(g, name, v_string_array) : NULL;
+    const ast_symbol* array = g->arg_strings;
+    const ast_line* line = NULL;
+    size_t pos = 0;
+    char_range used = range_z("");
+    size_t indices = 0;
+    if (array && array->dim) {
+        line = array->dim->line;
+        pos = array->dim->source_pos;
+        used = array->dim->src.varref.used_name->text;
+    } else if (array && array->dimensions != 1) {
+        line = array->first_use->line;
+        pos = array->first_use->source_pos;
+        used = array->first_use->src.varref.used_name->text;
+        indices = array->dimensions;
+    }
+    if (!line) {
+        return;
+    }
+    if (given) {
+        begin_error(g, line, pos);
+        if (indices) {
+            msg_print("$R$$() gets the arguments of the program by --args, so it has 1 index, "
+                      "not $N", used, indices);
+        } else {
+            msg_print("$R$$() gets the arguments of the program by --args, so it cannot be in "
+                      "DIM", used);
+        }
+        end_error();
+    }
+    location loc = { ast_prog_file(g->prog), line->lineno };
+    msg_begin(msg_class_warning, &loc);
+    msg_prog_line(line->source, pos);
+    if (indices) {
+        msg_print("$R$$() has $N indices", used, indices);
+    } else {
+        msg_print("$R$$() is in DIM", used);
+    }
+    msg_print(", so it is the program's own, and the arguments of the program are not "
+              "given to it; --args=NAME gives them other names, and --no-args none");
+    msg_report();
+    g->arg_count = NULL;
+    g->arg_strings = NULL;
+}
+
+
+// The function that gives the variables of --args the arguments, at the
+// start and after CLR, or nothing if the program does not use them
+static void put_args(generator* g)
+{
+    if (!g->arg_count && !g->arg_strings) {
+        return;
+    }
+    oputz(&g->out, "\n\nstatic void b_args(void)\n{\n");
+    if (g->arg_count) {
+        oprint(&g->out, "    b_i_$R = rt_arg_count();\n", g->arg_count->normalized->text);
+    }
+    if (g->arg_strings) {
+        oprint(&g->out, "    rt_args(&b_as_$R);\n", g->arg_strings->normalized->text);
+    }
+    oputz(&g->out, "}\n");
+}
+
+
 // The function of CLR, also called by RUN: all variables are 0 again, and
-// the run-time state is cleared
+// the run-time state is cleared; the variables of --args get the arguments
+// again
 static void put_clr(generator* g)
 {
     oputz(&g->out, "\n\nstatic void b_clr(void)\n{\n");
@@ -1618,7 +1778,11 @@ static void put_clr(generator* g)
             default:             oprint(&g->out, "    b_f_$Z = 0.0;\n", name); break;
         }
     }
-    oputz(&g->out, "    rt_clr();\n}\n");
+    oputz(&g->out, "    rt_clr();\n");
+    if (g->arg_count || g->arg_strings) {
+        oputz(&g->out, "    b_args();\n");
+    }
+    oputz(&g->out, "}\n");
 }
 
 
@@ -1695,6 +1859,36 @@ static void put_listing(generator* g)
         oputz(&g->out, " },\n");
     }
     oputz(&g->out, "};\n");
+}
+
+
+// The program for SAVE and VERIFY: b_listing, and as the C64 saves it, if
+// every character is in PETSCII, or nothing if they are not used
+static void put_program(generator* g)
+{
+    if (!g->save_used) {
+        return;
+    }
+    const ast_line_array* lines = &g->prog->lines;
+    petscii_line* crunch = xmalloc_array(petscii_line, lines->count + 1);
+    for (size_t i = 0; i < lines->count; ++i) {
+        const ast_line* line = lines->items[i];
+        crunch[i].number = (size_t)line->lineno;
+        crunch[i].text = line->listing ? line->listing : line->source;
+    }
+    char_buffer prg;
+    cbuf_init(&prg, 0);
+    size_t bad = 0;
+    bool ok = petscii_crunch(&prg, crunch, lines->count, &bad);
+    xfree(crunch);
+    oprint(&g->out, "\n\nstatic const rt_program b_program = { b_listing, $N, ", lines->count);
+    if (ok) {
+        put_string_literal(g, cbuf_getr(&prg));
+        oprint(&g->out, ", $N, 0 };\n", cbuf_len(&prg));
+    } else {
+        oprint(&g->out, "NULL, 0, $N };\n", bad);
+    }
+    cbuf_free(&prg);
 }
 
 
@@ -1789,6 +1983,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     g.clr_used = false;
     g.list_used = false;
     g.open_used = false;
+    g.save_used = false;
     g.truth_used = false;
     g.value_used = false;
     g.ind = "    ";
@@ -1804,6 +1999,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     // The variables and blocks first, as they find the errors, and the blocks
     // decide which labels are used. Nothing goes to 'out' before that
     cbuf_ostream(&g.out, body);
+    find_args(&g, options ? options->args : NULL, options && options->args_given);
     put_variables(&g);
     compiler.codegen.def_count = 0;
     ast_visit_stmts(prog, collect_def, NULL);
@@ -1827,7 +2023,9 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     put_constants(&g, false);
     put_data(&g);
     put_listing(&g);
+    put_program(&g);
     oputr(&g.out, cbuf_getr(&compiler.codegen.functions));
+    put_args(&g);
     if (g.clr_used) {
         put_clr(&g);
     }
@@ -1842,6 +2040,9 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
         oputz(&g.out, "    floating b_value;\n");
     }
     oputz(&g.out, "    rt_init(argc, argv);\n");
+    if (options && options->debug) {
+        oputz(&g.out, "    rt_debug();\n");
+    }
     if (g.open_used) {
         put_disks(&g, options ? options->disks : NULL);
     }
@@ -1849,6 +2050,9 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
         oprint(&g.out, "    rt_data(b_data, $N);\n", prog->analysis.data.count);
     }
     put_constants(&g, true);
+    if (g.arg_count || g.arg_strings) {
+        oputz(&g.out, "    b_args();\n");
+    }
     oputc(&g.out, '\n');
 
     // The blocks again, now with the labels that are used

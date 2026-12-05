@@ -1,0 +1,3 @@
+10 OPEN 1,8,2,"zero.bin,u"
+20 GET#1,A$:PRINT LEN(A$);ASC(A$+CHR$(0));:IF ST=0 THEN 20
+30 PRINT:CLOSE 1

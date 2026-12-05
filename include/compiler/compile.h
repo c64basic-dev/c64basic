@@ -29,23 +29,38 @@ typedef struct {
     const char* cc;         // The C compiler; NULL for DEFAULT_CC. One named
                             // cl or clang-cl gets the options of Microsoft's
                             // compiler
-    bool        debug;      // -g: debug information, and #line into the
-                            // BASIC program, unless it was loaded from a
-                            // .prg file; otherwise optimized
+    bool        debug;      // -g: debug information, #line into the BASIC
+                            // program, unless it was loaded from a .prg
+                            // file, and the checks of debug mode in the
+                            // runtime; otherwise optimized
     bool        save_temps; // -save-temps: keep the generated C program
     const char* disks[8];   // --disk: the directory that is each device from
                             // 8 to 15, or NULL; if all are NULL, device 8 is
                             // the working directory, "."
+    const char* args;       // --args: the name of the variables that get
+                            // the arguments of the program, by default
+                            // "AR"; NULL with --no-args
+    bool        args_given; // --args was given, so a program that cannot
+                            // have them is an error, not a warning
 } compile_options;
 
 
-// Take the argument of --disk, DEVICE=PATH, into 'options'. A device is 8
+// Take the argument of --disk, DEVICE:PATH, into 'options'. A device is 8
 // to 15, and a path a directory; a .d64 image is not supported yet
 void compile_disk_option(compile_options* options, const char* arg);
 
 
+// The options as they are when none is given
+void compile_default_options(compile_options* options);
+
+
+// Take --args, with 'arg' the name after '=', or NULL for the default, AR,
+// into 'options'. The name must be one a program can write
+void compile_args_option(compile_options* options, const char* arg);
+
+
 // Load the BASIC program NAME, found as by LOAD, as ast.current, and run all
-// analysis with warnings
+// analysis with warnings, also for GOSUB that can grow the stack
 void compile_load(const char* name);
 
 
@@ -53,6 +68,20 @@ void compile_load(const char* name);
 // its file without directory and extension, followed by 'suffix'. It is in
 // the working directory
 void compile_default_name(char_buffer* out, const char* suffix);
+
+
+// Where to make a program that is run once and then removed, as by
+// c64basic and c64basicc -run: 'exe_path' is set to the name of ast.current
+// in a new directory of its own in the temporary directory, set in 'dir', so
+// runs at the same time, or a working directory that cannot be written, do
+// not matter. With 'save_temps' it is NAME.tmp in the working directory, to
+// be kept, and 'dir' is empty
+void compile_temp_names(char_buffer* dir, char_buffer* exe_path, bool save_temps);
+
+
+// Remove what compile_temp_names() made, unless 'save_temps': the program
+// 'exe_path' and its directory 'dir'
+void compile_remove_temp(const char* dir, const char* exe_path, bool save_temps);
 
 
 // The name of the C program to make 'exe_path' from: 'exe_path' without the

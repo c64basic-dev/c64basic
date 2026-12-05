@@ -118,6 +118,14 @@ it found it, as other tools do:
   as full-screen programs such as less do, even after {CLR}.
 
 
+Arguments
+---------
+
+A tool usually takes arguments, such as a number of lines or the name of a
+file. A program gets them in AR% and AR$(), see
+etc/arguments.txt.
+
+
 Open points
 -----------
 
@@ -127,6 +135,3 @@ Open points
   10 GET K$:IF K$="" THEN 10, keeps a processor busy, as GET does not wait
   there; a game calls GET in its main loop. To be looked at with the
   screen.
-- A BASIC program cannot yet see arguments from the command line, so a
-  tool cannot take a number of lines or a file name; only the options of
-  the runtime, such as --disk, are taken.

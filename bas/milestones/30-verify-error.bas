@@ -1,0 +1,2 @@
+10 OPEN 1,8,2,"x.bas,w":PRINT#1,"10 END":CLOSE 1
+20 VERIFY "x.bas"

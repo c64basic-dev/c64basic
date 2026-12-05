@@ -19,7 +19,7 @@
 
 
 // The options
-enum { opt_o, opt_g, opt_S, opt_save_temps, opt_run, opt_cc, opt_disk };
+enum { opt_o, opt_g, opt_S, opt_save_temps, opt_run, opt_cc, opt_disk, opt_args, opt_no_args };
 
 static const cmdline_opt opts[] = {
     { "-o",          NULL,           "FILE", "Name of the program, or of the C program with -S" },
@@ -28,7 +28,9 @@ static const cmdline_opt opts[] = {
     { "-save-temps", "--save-temps", NULL,   "Keep the C program" },
     { "-run",        NULL,           NULL,   "Run the program, with ARGS, and remove it" },
     { "--cc",        NULL,           "CMD",  "The C compiler, by default " DEFAULT_CC },
-    { "--disk",      NULL,           "DEV=PATH", "Device 8-15 is the directory PATH, by default 8=." },
+    { "--disk",      NULL,           "DEV:PATH", "Device 8-15 is the directory PATH, by default 8:." },
+    { "--args",      NULL,           "[NAME]", "The arguments in NAME$(1) on, their number in NAME%; AR" },
+    { "--no-args",   NULL,           NULL,   "The arguments are not given to the program" },
 };
 
 static const cmdline_spec spec = {
@@ -72,8 +74,6 @@ static int run(const char* exe_path)
 
 
 // Compile a BASIC program, as 'spec' says
-// TODO: -run makes NAME.tmp in the working directory; a temporary directory
-//       would keep two runs at once apart
 int main(int argc, char* argv[])
 {
     init_runtime(argc, argv);
@@ -83,7 +83,8 @@ int main(int argc, char* argv[])
     init_analysis();
     init_compiler();
 
-    compile_options options = { NULL, false, false, { NULL } };
+    compile_options options;
+    compile_default_options(&options);
     const char* output = NULL;
     bool only_c = false;
     bool run_it = false;
@@ -97,6 +98,8 @@ int main(int argc, char* argv[])
             case opt_run:        run_it = true; break;
             case opt_cc:         options.cc = arg; break;
             case opt_disk:       compile_disk_option(&options, arg); break;
+            case opt_args:       compile_args_option(&options, arg); break;
+            case opt_no_args:    options.args = NULL; break;
             default:             break;
         }
     }
@@ -113,8 +116,10 @@ int main(int argc, char* argv[])
     }
 
     compile_load(name);
+    char_buffer dir;
     char_buffer exe_path;
     char_buffer c_path;
+    cbuf_init(&dir, 0);
     cbuf_init(&exe_path, 0);
     cbuf_init(&c_path, 0);
     int status = EXIT_SUCCESS;
@@ -130,8 +135,10 @@ int main(int argc, char* argv[])
         bool temporary = run_it && !output;
         if (output) {
             cbuf_putz(&exe_path, output);
+        } else if (temporary) {
+            compile_temp_names(&dir, &exe_path, options.save_temps);
         } else {
-            compile_default_name(&exe_path, temporary ? ".tmp" PROGRAM_EXT : PROGRAM_EXT);
+            compile_default_name(&exe_path, PROGRAM_EXT);
         }
         compile_c_name(&c_path, cbuf_getz(&exe_path));
         compile_write_c(cbuf_getz(&c_path), &options);
@@ -140,13 +147,14 @@ int main(int argc, char* argv[])
         ast.current = NULL;
         if (run_it) {
             status = run(cbuf_getz(&exe_path));
-            if (temporary && !options.save_temps) {
-                io_remove(cbuf_getz(&exe_path));
+            if (temporary) {
+                compile_remove_temp(cbuf_getz(&dir), cbuf_getz(&exe_path), options.save_temps);
             }
         }
     }
     cbuf_free(&c_path);
     cbuf_free(&exe_path);
+    cbuf_free(&dir);
     if (ast.current) {
         ast_free_prog(ast.current);
         ast.current = NULL;

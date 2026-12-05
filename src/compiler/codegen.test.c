@@ -60,8 +60,9 @@ static bool generates(const char* source, const char* expect)
 }
 
 
-// Whether generating code for 'source' fails with exactly 'expect'
-static bool fails(const char* source, const char* expect)
+// Whether generating code for 'source' with 'options' fails with exactly
+// 'expect'
+static bool fails_with(const char* source, const codegen_options* options, const char* expect)
 {
     build(source);
     cbuf_clear(&code);
@@ -72,7 +73,7 @@ static bool fails(const char* source, const char* expect)
     common.interactive = true;
     bool failed = false;
     if (setjmp(here) == 0) {
-        generate_c(&code, ast.current, NULL);
+        generate_c(&code, ast.current, options);
     } else {
         failed = true;
     }
@@ -84,6 +85,13 @@ static bool fails(const char* source, const char* expect)
         fprintf(stderr, "expected: %s\ngot:      %s\n", expect, failed ? got : "no error");
     }
     return ok;
+}
+
+
+// Whether generating code for 'source' fails with exactly 'expect'
+static bool fails(const char* source, const char* expect)
+{
+    return fails_with(source, NULL, expect);
 }
 
 
@@ -115,7 +123,7 @@ static void test_milestone(void)
         "    {\n"
         "        floating b_limit = 50.0;\n"
         "        floating b_step = 1.0;\n"
-        "        rt_for(&b_f_I, b_limit, b_step, 1);\n"
+        "        rt_for(&b_f_I, b_limit, b_step, 1, 10);\n"
         "    }\n"
         "    // on to the next block\n"
         "\n"
@@ -127,7 +135,7 @@ static void test_milestone(void)
         "    {\n"
         "        floating b_limit = b_f_UP;\n"
         "        floating b_step = 1.0;\n"
-        "        rt_for(&b_f_J, b_limit, b_step, 2);\n"
+        "        rt_for(&b_f_J, b_limit, b_step, 2, 30);\n"
         "    }\n"
         "    // on to the next block\n"
         "\n"
@@ -196,7 +204,7 @@ static void test_statements(void)
         "    rt_init(argc, argv);\n"
         "\n"
         "    // 10 GOSUB 30:PRINT \"A\\?\";-X^2:END\n"
-        "    rt_gosub(1);\n"
+        "    rt_gosub(1, 10);\n"
         "    goto b_B2;\n"
         "\n"
         "b_B1:\n"
@@ -221,7 +229,7 @@ static void test_statements(void)
         "    {\n"
         "        floating b_limit = 1.0;\n"
         "        floating b_step = (-1.0);\n"
-        "        rt_for(&b_f_K, b_limit, b_step, 5);\n"
+        "        rt_for(&b_f_K, b_limit, b_step, 5, 40);\n"
         "    }\n"
         "    // on to the next block\n"
         "\n"
@@ -236,7 +244,7 @@ static void test_statements(void)
         "    {\n"
         "        floating b_limit = 2.0;\n"
         "        floating b_step = 1.0;\n"
-        "        rt_for(&b_f_L, b_limit, b_step, 7);\n"
+        "        rt_for(&b_f_L, b_limit, b_step, 7, 40);\n"
         "    }\n"
         "    goto b_end;\n"
         "\n"
@@ -289,7 +297,7 @@ static void test_small(void)
 // again. Here the C file begins with 99 lines of prelude
 static void test_line_directives(void)
 {
-    codegen_options options = { "p\\x.c", 100, "prog.bas", NULL };
+    codegen_options options = { "p\\x.c", 100, "prog.bas", NULL, true, NULL, false };
     TEST(generates_with("\n10 A=1\n20 RETURN\n", &options,
         "\n\n"
         "#line 103 \"p\\\\x.c\"\n"
@@ -300,6 +308,7 @@ static void test_line_directives(void)
         "{\n"
         "    int b_point;\n"
         "    rt_init(argc, argv);\n"
+        "    rt_debug();\n"
         "\n"
         "    // 10 A=1\n"
         "#line 2 \"prog.bas\"\n"
@@ -310,7 +319,7 @@ static void test_line_directives(void)
         "#line 3 \"prog.bas\"\n"
         "    goto b_dispatch;\n"
         "\n"
-        "#line 123 \"p\\\\x.c\"\n"
+        "#line 124 \"p\\\\x.c\"\n"
         "b_dispatch:\n"
         "    switch (b_point) {\n"
         "    }\n"
@@ -356,8 +365,8 @@ static void test_on_stop(void)
         "b_B2:\n"
         "    // 30 ON X GOSUB 20,30\n"
         "    switch (rt_on(b_f_X, 30)) {\n"
-        "        case 1: rt_gosub(3); goto b_B1;\n"
-        "        case 2: rt_gosub(3); goto b_B2;\n"
+        "        case 1: rt_gosub(3, 30); goto b_B1;\n"
+        "        case 2: rt_gosub(3, 30); goto b_B2;\n"
         "    }\n"
         "    goto b_end;\n"
         "\n"
@@ -684,7 +693,7 @@ static void test_integers(void)
         "    {\n"
         "        floating b_limit = (floating)b_i_A;\n"
         "        floating b_step = 1.0;\n"
-        "        rt_for_int(&b_i_I, b_limit, b_step, 1);\n"
+        "        rt_for_int(&b_i_I, b_limit, b_step, 1, 20);\n"
         "    }\n"
         "    // on to the next block\n"
         "\n"
@@ -983,13 +992,201 @@ static void test_data_clock(void)
 }
 
 
+// GOSUB last in the program jumps to the subroutine, which returns to the
+// end
+static void test_gosub_last(void)
+{
+    TEST(generates(
+        "10 GOTO 30\n20 PRINT \"SUB\":RETURN\n30 GOSUB 20\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    int b_point;\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 GOTO 30\n"
+        "    goto b_B2;\n"
+        "\n"
+        "b_B1:\n"
+        "    // 20 PRINT \"SUB\":RETURN\n"
+        "    oputz(rt_out, \"SUB\");\n"
+        "    print_newline(rt_out);\n"
+        "    b_point = rt_return(20);\n"
+        "    goto b_dispatch;\n"
+        "\n"
+        "b_B2:\n"
+        "    // 30 GOSUB 20\n"
+        "    rt_gosub(3, 30);\n"
+        "    goto b_B1;\n"
+        "\n"
+        "b_dispatch:\n"
+        "    switch (b_point) {\n"
+        "        case 3: goto b_end;\n"
+        "    }\n"
+        "    rt_error(NO_LINE_NUMBER, \"Bad point in the dispatch\");\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// SAVE and VERIFY get the program, as listed and as the C64 saves it; a
+// name left out is NULL, and a device left out 1, the tape
+static void test_save(void)
+{
+    TEST(generates(
+        "10 SAVE \"X\",8:VERIFY\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static bstring b_c_1;\n"
+        "\n"
+        "\n"
+        "static const rt_listed b_listing[] = {\n"
+        "    { 10, \"SAVE \\\"X\\\",8:VERIFY\" },\n"
+        "};\n"
+        "\n"
+        "\n"
+        "static const rt_program b_program = { b_listing, 1, \"\\001\\010\\017\\010\\012\\000\\224 \\\"X\\\",8:\\225\\000\\000\\000\", 18, 0 };\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "    rt_disk(8, \".\");\n"
+        "    b_c_1 = bstr_constant(range_n(\"X\", 1));\n"
+        "\n"
+        "    // 10 SAVE \"X\",8:VERIFY\n"
+        "    rt_save(&b_program, b_c_1, 8.0, 0.0, 10);\n"
+        "    rt_verify(&b_program, NULL, 1.0, 0.0, 10);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
+// --args: NAME% and NAME$() get the arguments at the start and after CLR;
+// the array cannot be in DIM, and has one index
+static void test_args(void)
+{
+    codegen_options options = { NULL, 0, NULL, NULL, false, "ARGS", true };
+    TEST(generates_with(
+        "10 PRINT AR%;AR$(1)\n20 CLR\n", &options,
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static integer b_i_AR;\n"
+        "static rt_array b_as_AR = { \"AR$\", 1, rt_strings, NULL, 0, NULL };\n"
+        "\n"
+        "\n"
+        "static void b_args(void)\n"
+        "{\n"
+        "    b_i_AR = rt_arg_count();\n"
+        "    rt_args(&b_as_AR);\n"
+        "}\n"
+        "\n"
+        "\n"
+        "static void b_clr(void)\n"
+        "{\n"
+        "    b_i_AR = 0;\n"
+        "    rt_clr_array(&b_as_AR);\n"
+        "    rt_clr();\n"
+        "    b_args();\n"
+        "}\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "    b_args();\n"
+        "\n"
+        "    // 10 PRINT AR%;AR$(1)\n"
+        "    print_number(rt_out, (floating)b_i_AR);\n"
+        "    oputb(rt_out, (*rt_selem(&b_as_AR, (const floating[]){1.0}, 10)));\n"
+        "    print_newline(rt_out);\n"
+        "    // 20 CLR\n"
+        "    b_clr();\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+    TEST(fails_with("10 DIM AR$(5)\n", &options,
+                    "10 DIM AR$(5)\n"
+                    "       ^\n"
+                    "prog.bas:10: error: AR$() gets the arguments of the program by --args, so "
+                    "it cannot be in DIM\n"));
+    TEST(fails_with("10 PRINT AR$(1,2)\n", &options,
+                    "10 PRINT AR$(1,2)\n"
+                    "         ^\n"
+                    "prog.bas:10: error: AR$() gets the arguments of the program by --args, so "
+                    "it has 1 index, not 2\n"));
+    // By default, without --args given, the program keeps its own AR$(),
+    // with a warning
+    codegen_options by_default = { NULL, 0, NULL, NULL, false, "AR", false };
+    build("10 DIM AR$(5):PRINT AR%\n");
+    cbuf_clear(&code);
+    cbuf_clear(&written);
+    generate_c(&code, ast.current, &by_default);
+    TEST(!strstr(cbuf_getz(&code), "b_args"));
+    TEST(equals_zz(cbuf_getz(&written),
+                   "10 DIM AR$(5):PRINT AR%\n"
+                   "       ^\n"
+                   "prog.bas:10: warning: AR$() is in DIM, so it is the program's own, and the "
+                   "arguments of the program are not given to it; --args=NAME gives them other "
+                   "names, and --no-args none\n"));
+}
+
+
+// POKE, PEEK and WAIT call the support code; WAIT without its third value
+// XORs with 0
+static void test_memory(void)
+{
+    TEST(generates(
+        "10 POKE 53281,PEEK(1):WAIT 198,255:WAIT 1,8,8\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 POKE 53281,PEEK(1):WAIT 198,255:WAIT 1,8,8\n"
+        "    rt_poke(53281.0, rt_peek(1.0, 10), 10);\n"
+        "    rt_wait(198.0, 255.0, 0.0, 10);\n"
+        "    rt_wait(1.0, 8.0, 8.0, 10);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
-    TEST(fails("10 WAIT 1,2\n",
-               "10 WAIT 1,2\n"
+    TEST(fails("10 SYS 49152\n",
+               "10 SYS 49152\n"
                "   ^\n"
-               "prog.bas:10: error: WAIT is not supported by the compiler yet\n"));
+               "prog.bas:10: error: SYS is not supported by the compiler yet\n"));
     // e_test is never supported, so this stays true whatever is added
     parser.parse.test_syntax = true;
     TEST(fails("10 PRINT 1+!\n",
@@ -1037,6 +1234,10 @@ void test_codegen(void)
     test_input();
     test_get();
     test_files();
+    test_memory();
+    test_gosub_last();
+    test_args();
+    test_save();
     cbuf_clear(&written);
     test_errors();
     if (ast.current) {

@@ -57,6 +57,13 @@ RT_EXTERN void keyboard_restore(void);
 RT_EXTERN void keyboard_keys_poked(void);
 
 
+// As the C64 does 60 times a second: move keys typed, or read, and not yet
+// taken into the keyboard buffer at 631, as long as there is room, so 198
+// counts them. It does not wait for a key. A key that is not in PETSCII is
+// dropped. Returns false at the end of the input, after which no key comes
+RT_EXTERN bool keyboard_tick(void);
+
+
 // The code of the C64 for a key that a terminal sends as the escape sequence
 // ESC 'intro' 'params' 'final', where 'intro' is '[' or 'O': {UP}, {F1} and
 // so on, with SHIFT+Home as {CLR}; 0 for a key the C64 does not have

@@ -8,6 +8,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
+#include "cbuffer.h"
 
 
 // File mode: a combination of the bits below. It is an unsigned rather than
@@ -52,6 +53,17 @@ size_t io_read(io_file* file, void* data, size_t size);
 size_t io_read_exact(io_file* file, void* data, size_t size);
 size_t io_write(io_file* file, const void* data, size_t size);
 void io_remove(const char* path);
+
+
+// Make a new directory that no other run has, in the temporary directory of
+// the system: $TMPDIR, or /tmp, and on Windows the one GetTempPath() gives.
+// Its name begins with 'prefix'. Its path, with a directory separator at the
+// end, is put in 'out'
+void io_make_temp_dir(char_buffer* out, const char* prefix);
+
+
+// Remove the empty directory 'path', which may end with a separator
+void io_remove_dir(const char* path);
 
 
 #endif // COMMON_IO_H

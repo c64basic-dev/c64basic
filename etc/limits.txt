@@ -143,9 +143,20 @@ The stack of FOR and GOSUB
 
 C64:  A few hundred bytes of stack: GOSUB nested more than about 24 deep, or
       many FOR loops, gives ?OUT OF MEMORY.
-Here: As deep as the memory of the computer allows.
+Here: As deep as the memory of the computer allows. Compiled with -g, for
+      debugging, at most 1000 FOR and GOSUB at once:
+
+          Error in line 10: Out of memory: more than 1000 FOR and GOSUB at once, which is the most -g allows
+
+      The compiler warns about a GOSUB that its subroutine can get back to
+      without RETURN, by calling itself, directly or through other
+      subroutines, or by jumping back out, as to a menu or to start a new
+      game:
+
+          prog.bas:20: warning: The subroutine in line 100 can get back to this GOSUB without RETURN, so the stack of GOSUB grows
 Means: A program that calls GOSUB in a loop without RETURN grows its stack
-       until the memory runs out, much later than on the C64.
+       until the memory runs out, much later than on the C64. Such a program
+       is almost always wrong, even if it has not run out on the C64 yet.
 
 
 FRE and POS

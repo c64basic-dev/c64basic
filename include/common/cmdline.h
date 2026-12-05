@@ -24,7 +24,9 @@ size_t cmdline_rest(char_buffer* buf);
 typedef struct {
     const char* name;       // As it is written: "-o", "--cc", "-save-temps"
     const char* other;      // Another way to write it, or NULL: "--save-temps"
-    const char* arg;        // Name of its argument, NULL if it has none
+    const char* arg;        // Name of its argument, NULL if it has none; in
+                            // brackets, "[NAME]", if it may be left out,
+                            // when it can only be given after '='
     const char* help;       // What it does, in one line
 } cmdline_opt;
 
@@ -42,7 +44,8 @@ typedef struct {
 // Take the next argument, which cmdline_option() has found to be an option,
 // and find it in 'spec'. Returns its index there, and sets '*arg' to its
 // argument if it has one: the next argument, or after '=' in an option that
-// begins with "--". "--help" is always known: it writes cmdline_help() to
+// begins with "--"; an argument that may be left out only after '=', and
+// NULL without it. "--help" is always known: it writes cmdline_help() to
 // standard output and ends the program. An unknown option or a missing
 // argument is an error
 size_t cmdline_take(const cmdline_spec* spec, const char** arg);

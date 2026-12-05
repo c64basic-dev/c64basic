@@ -348,16 +348,26 @@ static bool keyboard_starts_key(int ch)
 
 
 static int keyboard_get(void* user, istream_how how);
+static int keyboard_typed(istream_how how);
 
 
-// A key typed, as a code point, into 'key', with RETURN as 13 and the key
-// that deletes backwards as DEL, 20. Returns false at the end of the input
-static bool keyboard_read_key(codepoint* key)
+// The next byte of a key whose first byte has been taken: the rest of a key
+// turned into a code of the C64, or what is typed or read
+static int keyboard_more(void)
 {
-    int ch = keyboard_get(NULL, istream_wait);
-    if (ch < 0) {
-        return false;
+    keyboard_state* kb = &runtime.keyboard;
+    if (kb->key_pos < kb->key_len) {
+        return kb->key[kb->key_pos++];
     }
+    return keyboard_typed(istream_wait);
+}
+
+
+// The key whose first byte is 'ch', as a code point, into 'key', with RETURN
+// as 13 and the key that deletes backwards as DEL, 20. Returns false at the
+// end of the input
+static bool keyboard_decode(int ch, codepoint* key)
+{
     codepoint code = (codepoint)ch;
     int more = 0;
     if ((ch & 0xE0) == 0xC0) {
@@ -371,7 +381,7 @@ static bool keyboard_read_key(codepoint* key)
         more = 3;
     }
     for (; more > 0; --more) {
-        ch = keyboard_get(NULL, istream_wait);
+        ch = keyboard_more();
         if (ch < 0) {
             return false;
         }
@@ -383,6 +393,50 @@ static bool keyboard_read_key(codepoint* key)
         code = 20;
     }
     *key = code;
+    return true;
+}
+
+
+// A key typed, as a code point, into 'key', as keyboard_decode() gives it.
+// Returns false at the end of the input
+static bool keyboard_read_key(codepoint* key)
+{
+    int ch = keyboard_get(NULL, istream_wait);
+    return ch >= 0 && keyboard_decode(ch, key);
+}
+
+
+// The PETSCII code of 'key' in the character set in use, or -1 if it has
+// none: the code that keyboard_from_buffer() turns back into 'key'
+static int keyboard_petscii(codepoint key)
+{
+    for (unsigned code = 0; code < 256; ++code) {
+        if (petscii_unicode(runtime.screen.charset, (unsigned char)code) == key) {
+            return (int)code;
+        }
+    }
+    return -1;
+}
+
+
+RT_STATIC bool keyboard_tick(void)
+{
+    keyboard_state* kb = &runtime.keyboard;
+    unsigned char* ram = runtime.memory.ram;
+    while (ram[MEMORY_KEYS] < MEMORY_KEY_BUFFER_SIZE && kb->key_pos == kb->key_len) {
+        int ch = keyboard_typed(istream_now);
+        if (ch == ISTREAM_NONE) {
+            return true;
+        }
+        codepoint key;
+        if (ch < 0 || !keyboard_decode(ch, &key)) {
+            return false;
+        }
+        int code = keyboard_petscii(key);
+        if (code >= 0) {
+            ram[MEMORY_KEY_BUFFER + ram[MEMORY_KEYS]++] = (unsigned char)code;
+        }
+    }
     return true;
 }
 
@@ -459,6 +513,17 @@ static int keyboard_get(void* user, istream_how how)
     if (runtime.memory.ram[MEMORY_KEYS] > 0) {
         return keyboard_from_buffer();
     }
+    return keyboard_typed(how);
+}
+
+
+// The first byte of the next key typed, or of what is read, after the
+// keyboard buffer: from a terminal set up for keys or for a line, and with
+// istream_now only if something has come. See keyboard_get()
+static int keyboard_typed(istream_how how)
+{
+    keyboard_state* kb = &runtime.keyboard;
+    bool terminal = keyboard_is_terminal();
     for (;;) {
         if (kb->ahead_pos == kb->ahead_len && terminal) {
             screen_show(&std_output, false);

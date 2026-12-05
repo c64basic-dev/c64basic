@@ -360,3 +360,197 @@ void petscii_decrunch(char_buffer* buf, const char* data, size_t size,
         pos = eol + 1;
     }
 }
+
+
+//=============================================================================
+//  Crunching
+//=============================================================================
+
+// Tokens that change how the rest of a line is crunched
+#define DATA_TOKEN  0x83
+#define REM_TOKEN   0x8F
+#define PRINT_TOKEN 0x99
+
+
+// The PETSCII code of 'code' in 'set', or -1. Some characters have two
+// codes, as 0x60 to 0x7F are also 0xC0 to 0xDF, and 0xE0 to 0xFE also 0xA0
+// to 0xBE; the code the keyboard of the C64 gives is taken
+static int petscii_code(petscii_charset set, codepoint code)
+{
+    static const unsigned char ranges[][2] = {
+        { 0x00, 0x5F }, { 0xC0, 0xDF }, { 0xA0, 0xBF }, { 0x80, 0x9F }, { 0x60, 0x7F },
+        { 0xE0, 0xFF },
+    };
+    for (size_t r = 0; r < elements(ranges); ++r) {
+        for (unsigned c = ranges[r][0]; c <= ranges[r][1]; ++c) {
+            if (petscii_unicode(set, (unsigned char)c) == code) {
+                return (int)c;
+            }
+        }
+    }
+    return -1;
+}
+
+
+// The value of the hexadecimal digit 'ch', or -1 if it is not one
+static int hex_digit(char ch)
+{
+    if (is_digit(ch)) {
+        return ch - '0';
+    }
+    ch = to_upper(ch);
+    return ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1;
+}
+
+
+// A control code written in braces at 'text': its name, as
+// petscii_control_parse() reads it, or "{$CC}" with two hexadecimal digits,
+// as petscii_decrunch() writes a code without a name. The length of the
+// notation, with the code in 'code', or 0 if there is none
+static size_t crunch_control(unsigned char* code, char_range text)
+{
+    codepoint named;
+    size_t len = petscii_control_parse(&named, text);
+    if (len > 0 && named < 256) {
+        *code = (unsigned char)named;
+        return len;
+    }
+    if (text.len >= 5 && text.str[0] == '{' && text.str[1] == '$' && text.str[4] == '}'
+            && hex_digit(text.str[2]) >= 0 && hex_digit(text.str[3]) >= 0) {
+        *code = (unsigned char)(hex_digit(text.str[2]) * 16 + hex_digit(text.str[3]));
+        return 5;
+    }
+    return 0;
+}
+
+
+// The token of the keyword at 'text', with its length in 'len', or 0. As on
+// the C64, the first keyword in the table that matches is taken, so INPUT#
+// comes before INPUT and GOTO before GO
+static unsigned char crunch_keyword(char_range text, size_t* len)
+{
+    for (size_t k = 0; k < elements(keywords); ++k) {
+        const char* word = keywords[k];
+        size_t n = strlen(word);
+        if (n <= text.len && iequals_rz(range_n(text.str, n), word)) {
+            *len = n;
+            return (unsigned char)(FIRST_TOKEN + k);
+        }
+    }
+    return 0;
+}
+
+
+// The code of a character in a program: in the character set of upper case
+// and graphics, as the C64 starts, or, for lower case letters, in that of
+// lower and upper case, where they have the codes of upper case letters in
+// the first set; -1 if it is in neither
+static int crunch_code(codepoint code)
+{
+    int found = petscii_code(petscii_upper_graphics, code);
+    return found >= 0 ? found : petscii_code(petscii_lower_upper, code);
+}
+
+
+// Append the text of one line, crunched, to 'buf'. Returns false if a
+// character has no code
+static bool crunch_line(char_buffer* buf, char_range text)
+{
+    bool in_string = false;
+    bool rest = false;      // After REM: nothing is a token
+    bool data = false;      // In DATA: nothing is a token until ':'
+    size_t pos = 0;
+    while (pos < text.len) {
+        char_range at = range_n(text.str + pos, text.len - pos);
+        char ch = at.str[0];
+        unsigned char code;
+        size_t len;
+        if (ch == '"') {
+            in_string = !in_string;
+            cbuf_putc(buf, '"');
+            ++pos;
+            continue;
+        }
+        if (!in_string && !rest && !data) {
+            unsigned char token = crunch_keyword(at, &len);
+            if (token) {
+                cbuf_putc(buf, (char)token);
+                pos += len;
+                rest = token == REM_TOKEN;
+                data = token == DATA_TOKEN;
+                continue;
+            }
+            if (ch == '?') {
+                cbuf_putc(buf, (char)PRINT_TOKEN);
+                ++pos;
+                continue;
+            }
+        }
+        if (data && !in_string && ch == ':') {
+            data = false;
+        }
+        if (ch == '{' && (len = crunch_control(&code, at)) > 0) {
+            cbuf_putc(buf, (char)code);
+            pos += len;
+            continue;
+        }
+        codepoint unicode;
+        len = utf8_decode(&unicode, at.str, at.len);
+        if (len == 0) {
+            return false;
+        }
+        int found;
+        if (!in_string && !rest && is_alpha(ch)) {
+            // Letters of BASIC itself are always in upper case
+            found = to_upper(ch);
+        } else if (!in_string && !rest && petscii_unicode(petscii_upper_graphics, PI_BYTE) == unicode) {
+            found = PI_BYTE;
+        } else {
+            found = crunch_code(unicode);
+        }
+        if (found < 0) {
+            return false;
+        }
+        cbuf_putc(buf, (char)found);
+        pos += len;
+    }
+    return true;
+}
+
+
+// Append a little-endian 16-bit number
+static void put_word(char_buffer* buf, size_t value)
+{
+    cbuf_putc(buf, (char)(value & 0xFF));
+    cbuf_putc(buf, (char)((value >> 8) & 0xFF));
+}
+
+
+bool petscii_crunch(char_buffer* buf, const petscii_line* lines, size_t count,
+                    size_t* bad_line)
+{
+    cbuf_clear(buf);
+    put_word(buf, BASIC_START);
+    char_buffer text;
+    cbuf_init(&text, 0);
+    bool ok = true;
+    for (size_t i = 0; i < count && ok; ++i) {
+        cbuf_clear(&text);
+        ok = crunch_line(&text, range_z(lines[i].text));
+        if (!ok) {
+            *bad_line = lines[i].number;
+            break;
+        }
+        // The link is the address of the next line: this one, its link and
+        // number, its text and the '\0' that ends it
+        size_t here = BASIC_START + cbuf_len(buf) - 2;
+        put_word(buf, here + 4 + cbuf_len(&text) + 1);
+        put_word(buf, lines[i].number);
+        cbuf_putr(buf, cbuf_getr(&text));
+        cbuf_putc(buf, '\0');
+    }
+    put_word(buf, 0);
+    cbuf_free(&text);
+    return ok;
+}
+

@@ -1178,6 +1178,23 @@ static void test_parse_prog_error(void)
 }
 
 
+// Names for --args: one identifier, in any case, with no keyword in it
+static void test_is_name(void)
+{
+    TEST(parse_is_name("AR"));
+    TEST(parse_is_name("args"));
+    TEST(parse_is_name("A1"));
+    TEST(parse_is_name("X"));
+    TEST(!parse_is_name(""));
+    TEST(!parse_is_name("1A"));
+    TEST(!parse_is_name("A R"));
+    TEST(!parse_is_name("AR$"));
+    TEST(!parse_is_name("TOTAL"));
+    TEST(!parse_is_name("total"));
+    TEST(!parse_is_name("FNX"));
+}
+
+
 void test_parse(void)
 {
     cbuf_init(&written, 0);
@@ -1207,6 +1224,7 @@ void test_parse(void)
     test_error_position();
     test_positions();
     test_prog();
+    test_is_name();
     test_parse_prog();
     test_parse_prg();
     test_parse_prog_error();

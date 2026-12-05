@@ -26,6 +26,7 @@ void compile_load(const char* name)
     resolve_variables(ast.current, true);
     build_cfg(ast.current);
     analysis_check_prog(ast.current);
+    warn_gosubs(ast.current);
 }
 
 
@@ -37,6 +38,36 @@ void compile_default_name(char_buffer* out, const char* suffix)
     cbuf_clear(out);
     cbuf_putr(out, path_basename(&parts));
     cbuf_putz(out, suffix);
+}
+
+
+void compile_temp_names(char_buffer* dir, char_buffer* exe_path, bool save_temps)
+{
+    cbuf_clear(dir);
+    if (save_temps) {
+        compile_default_name(exe_path, ".tmp" PROGRAM_EXT);
+        return;
+    }
+    io_make_temp_dir(dir, "c64basic-");
+    char_buffer name;
+    cbuf_init(&name, 0);
+    compile_default_name(&name, PROGRAM_EXT);
+    cbuf_clear(exe_path);
+    cbuf_putz(exe_path, cbuf_getz(dir));
+    cbuf_putz(exe_path, cbuf_getz(&name));
+    cbuf_free(&name);
+}
+
+
+void compile_remove_temp(const char* dir, const char* exe_path, bool save_temps)
+{
+    if (save_temps) {
+        return;
+    }
+    io_remove(exe_path);
+    if (*dir) {
+        io_remove_dir(dir);
+    }
 }
 
 
@@ -54,6 +85,32 @@ void compile_c_name(char_buffer* out, const char* exe_path)
 }
 
 
+void compile_default_options(compile_options* options)
+{
+    options->cc = NULL;
+    options->debug = false;
+    options->save_temps = false;
+    for (size_t i = 0; i < elements(options->disks); ++i) {
+        options->disks[i] = NULL;
+    }
+    options->args = "AR";
+    options->args_given = false;
+}
+
+
+void compile_args_option(compile_options* options, const char* arg)
+{
+    if (!arg) {
+        arg = "AR";
+    }
+    if (!parse_is_name(arg)) {
+        msg_error("--args=$Z: give the name of a variable, such as AR", arg);
+    }
+    options->args = arg;
+    options->args_given = true;
+}
+
+
 void compile_disk_option(compile_options* options, const char* arg)
 {
     char_range text = range_z(arg);
@@ -62,8 +119,8 @@ void compile_disk_option(compile_options* options, const char* arg)
     while (i < text.len && is_digit(text.str[i]) && device < 100) {
         device = device * 10 + (unsigned)(text.str[i++] - '0');
     }
-    if (i == 0 || i >= text.len || text.str[i] != '=' || i + 1 == text.len) {
-        msg_error("--disk $Z: give DEVICE=PATH, such as 8=.", arg);
+    if (i == 0 || i >= text.len || text.str[i] != ':' || i + 1 == text.len) {
+        msg_error("--disk $Z: give DEVICE:PATH, such as 8:.", arg);
     }
     if (device < 8 || device > 15) {
         msg_error("--disk $Z: the device must be 8 to 15", arg);
@@ -102,6 +159,9 @@ void compile_write_c(const char* c_path, const compile_options* options)
     bool prg = iequals_rz(path_extension(&parts), ".prg");
     codegen.bas_file = options->debug && !prg ? bas_file : NULL;
     codegen.disks = options->disks;
+    codegen.debug = options->debug;
+    codegen.args = options->args;
+    codegen.args_given = options->args_given;
 
     char_buffer code;
     cbuf_init(&code, 0);

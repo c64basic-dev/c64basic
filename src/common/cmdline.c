@@ -120,7 +120,7 @@ size_t cmdline_take(const cmdline_spec* spec, const char** arg)
                 if (value) {
                     msg_error("Option $Z takes no argument", opt->name);
                 }
-            } else if (!value) {
+            } else if (!value && opt->arg[0] != '[') {
                 // Not through cmdline_shift(), which would skip "--"
                 if (runtime.cmdline.shift == runtime.cmdline.argc) {
                     msg_error("Option $Z must be followed by $Z", opt->name, opt->arg);
@@ -147,8 +147,13 @@ static void help_option(char_buffer* out, const char* name, const char* other,
         cbuf_putz(out, ", ");
         cbuf_putz(out, other);
     }
-    if (arg) {
-        cbuf_putc(out, ' ');
+    if (arg && arg[0] == '[') {
+        // It may be left out, and is then only given after '='
+        cbuf_putz(out, "[=");
+        cbuf_putz(out, arg + 1);
+    } else if (arg) {
+        // As an option with "--" takes it: after '=', or as the next argument
+        cbuf_putc(out, name[1] == '-' ? '=' : ' ');
         cbuf_putz(out, arg);
     }
     size_t width = cbuf_len(out) - begin;

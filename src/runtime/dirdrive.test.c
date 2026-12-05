@@ -142,20 +142,27 @@ static void test_bytes(drive* disk)
 }
 
 
-// A native path is text in UTF-8, a new line being CHR$(13); bytes that are
-// not UTF-8 are read as CHR$(byte)
+// A native path is text in UTF-8, a new line being CHR$(13); what is not
+// valid UTF-8 is read as U+FFFD, but read as bytes with ",U"
 static void test_text(drive* disk)
 {
     static const uint32_t chars[] = { 'a', 0xE6, 13 };
     static const int32_t back[] = { 'a', 0xE6, 13 };
+    remove(in_dir("drv_text.txt"));     // Left by a run that was stopped
     TEST(write_file(disk, "drv_text.txt", chars, 3) == DOS_OK);
     TEST(file_holds("drv_text.txt", "a\xC3\xA6\n", 4));
     TEST(reads_as(disk, "drv_text.txt", back, 3));
     make_file("drv_raw.txt", "x\xFF\r\ny", 5);
-    static const int32_t raw[] = { 'x', 0xFF, 13, 'y' };
+    static const int32_t raw[] = { 'x', 0xFFFD, 13, 'y' };
     TEST(reads_as(disk, "drv_raw.txt", raw, 4));
     static const int32_t bytes[] = { 'x', 0xFF, '\r', '\n', 'y' };
     TEST(reads_as(disk, "drv_raw.txt,u", bytes, 5));
+    // Bad sequences one after the other: a U+FFFD for each first byte with
+    // the continuation bytes after it, and what follows is read again
+    make_file("drv_bad.txt", "\xF0\xC2\xC2\x41\x80\x80\x80Z\xC3", 9);
+    static const int32_t bad[] = { 0xFFFD, 0xFFFD, 0xFFFD, 'A', 0xFFFD, 'Z', 0xFFFD };
+    TEST(reads_as(disk, "drv_bad.txt", bad, 7));
+    remove(in_dir("drv_bad.txt"));
     remove(in_dir("drv_text.txt"));
     remove(in_dir("drv_raw.txt"));
 }

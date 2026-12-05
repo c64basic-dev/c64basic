@@ -10,6 +10,7 @@
 #include <ast.h>
 #include <common.h>
 #include <runtime.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 
@@ -22,6 +23,12 @@ ast_line* parse_line(const char* source, mem_region* region);
 // lines are skipped. Lines are allocated as for parse_line(), and get their
 // line in 'text' as ast_line.text_line
 void parse_lines(const char* text, mem_region* region);
+
+
+// Whether 'text' is the name of a variable, without a type, as a program
+// can write it: a letter, then letters and digits, with no keyword in it and
+// no spaces, as "AR" or "ARGS", but not "TOTAL", which holds TO
+bool parse_is_name(const char* text);
 
 
 // Load a program as prog_load() finds it, and parse it into a new program,

@@ -1,0 +1,62 @@
+Arguments
+=========
+
+How a compiled program gets the arguments from its command line, so it can
+be used as a tool that takes, say, a number of lines or the name of a file.
+The C64 has no command line, so this is our own.
+
+
+The variables
+-------------
+
+A program gets its arguments in two variables:
+
+    AR%         the number of arguments
+    AR$(1) on   the arguments, AR$(AR%) the last
+    AR$(0)      the name of the program, without its directory
+
+This is so by default, as a tool should be easy to make. With --args=NAME
+the variables are NAME% and NAME$() instead, for a program that uses AR%
+or AR$() for something else. NAME follows the rules of all names: only the
+first two characters count, case does not matter, and it must not hold a
+keyword, so --args=ARGS gives AR% and AR$(), and --args=TOTAL is an error,
+as it holds TO. --args alone is --args=AR. With --no-args, the program does
+not get its arguments, and AR% and AR$() are plain variables.
+
+    c64basicc count.bas
+    ./count -- 10 data.txt
+
+    10 IF AR%<2 THEN PRINT "USAGE: ";AR$(0);" LINES FILE":END
+    20 N=VAL(AR$(1)):F$=AR$(2)
+
+The options of the runtime, such as --stopwatch, come first and are not
+arguments of the program; "--" ends them, so an argument may begin with
+"-". With c64basic and c64basicc -run, the arguments follow the name of the
+BASIC program in the same way:
+
+    c64basicc -run count.bas -- 10 data.txt
+
+An argument is read as UTF-8 and checked: a byte that is not part of a
+character, an overlong form, a surrogate or a value beyond Unicode becomes
+U+FFFD, the replacement character, as for INPUT and text files.
+
+The variables are set as the program starts, and again after CLR and RUN,
+which clear all other variables, so a program can always read them. The
+program may change them, as other variables. A program that does not use
+them gets no code for them.
+
+AR$() is dimensioned to hold the arguments, so it cannot be in DIM, and has
+one index. A program, such as one from a C64, that has AR$() in DIM or with
+two indices keeps its own AR$() and AR%, and gets no arguments, with a
+warning when it is compiled:
+
+    prog.bas:10: warning: AR$() is in DIM, so it is the program's own, and the arguments of the program are not given to it; --args=NAME gives them other names, and --no-args none
+
+With --args given, that is an error instead, as the arguments were asked
+for:
+
+    prog.bas:10: error: AR$() gets the arguments of the program by --args, so it cannot be in DIM
+
+A C64 program that only uses AR% or AR$() as plain variables, without DIM,
+gets the arguments in them at the start; it would usually set them before
+it reads them anyway. Compile it with --no-args to be sure.

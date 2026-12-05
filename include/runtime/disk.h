@@ -55,6 +55,20 @@ RT_EXTERN bool disk_present(int device);
 RT_EXTERN void disk_open(int device, int sa, char_range name);
 
 
+// Whether SAVE and VERIFY of 'name' are of a program as the C64 saves it,
+// of bytes: for a CBM name, or a native path of type P, by ",P" or the
+// extension .prg; otherwise they are of the program as text, as LIST shows
+// it. See etc/disk.txt
+RT_EXTERN bool disk_is_prg(char_range name);
+
+
+// Open 'name' on device 'device' as SAVE does, to write it on channel 1, or
+// as VERIFY does, to read it on channel 0, as disk_is_prg() says: of type
+// PRG, or as text. Returns false if it could not be opened, and the error
+// channel says why
+RT_EXTERN bool disk_open_program(int device, bool save, char_range name);
+
+
 // CLOSE of a channel; nothing if it is not open. Closing the command channel
 // closes every file of the device, as on the 1541
 RT_EXTERN void disk_close(int device, int sa);

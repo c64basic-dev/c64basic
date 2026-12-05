@@ -150,6 +150,7 @@ static const cmdline_opt test_opts[] = {
     { "-o",          NULL,           "FILE", "Name of the result" },
     { "-save-temps", "--save-temps", NULL,   "Keep the files between" },
     { "--cc",        NULL,           "CMD",  "The C compiler" },
+    { "--args",      NULL,           "[NAME]", "The arguments" },
 };
 static const cmdline_spec test_spec = {
     "[OPTION...] NAME", "Does something.\n", test_opts, elements(test_opts)
@@ -160,7 +161,8 @@ static const cmdline_spec test_spec = {
 static void test_take(void)
 {
     static const char* argv[] = {
-        NULL, "-o", "x", "--save-temps", "--cc=gcc", "-save-temps", "--cc", "--", "name",
+        NULL, "-o", "x", "--save-temps", "--cc=gcc", "-save-temps", "--cc", "--",
+        "--args", "--args=AB", "name",
     };
     set_args(elements(argv), argv);
     const char* arg = NULL;
@@ -169,6 +171,9 @@ static void test_take(void)
     TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 2 && equals_zz(arg, "gcc"));
     TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 1 && !arg);
     TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 2 && equals_zz(arg, "--"));
+    // An argument that may be left out is only taken after '='
+    TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 3 && !arg);
+    TEST(cmdline_option() && cmdline_take(&test_spec, &arg) == 3 && equals_zz(arg, "AB"));
     TEST(!cmdline_option() && equals_zz(cmdline_shift(), "name"));
 }
 
@@ -187,7 +192,8 @@ static void test_help(void)
         "Options:\n"
         "  -o FILE                     Name of the result\n"
         "  -save-temps, --save-temps   Keep the files between\n"
-        "  --cc CMD                    The C compiler\n"
+        "  --cc=CMD                    The C compiler\n"
+        "  --args[=NAME]               The arguments\n"
         "  --help                      Write this help and stop\n"));
     cbuf_free(&out);
 }

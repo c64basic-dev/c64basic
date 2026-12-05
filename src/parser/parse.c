@@ -1643,3 +1643,26 @@ ast_prog* parse_prog(const file_spec* spec, char_range dir, mem_region* region)
     parser.parse.prog = NULL;
     return prog;
 }
+
+
+bool parse_is_name(const char* text)
+{
+    // In capitals, as keywords are found in them
+    char_buffer name;
+    cbuf_init(&name, 0);
+    bool ok = is_alpha(*text);
+    for (const char* p = text; *p && ok; ++p) {
+        ok = is_alpha(*p) || is_digit(*p);
+        cbuf_putc(&name, to_upper(*p));
+    }
+    if (ok) {
+        lex_start(cbuf_getz(&name));
+        lex_next();
+        ok = parser.lex.tag == t_identifier
+             && equals_rz(cbuf_getr(&parser.lex.no_spaces), cbuf_getz(&name));
+        lex_next();
+        ok = ok && parser.lex.tag == t_eol;
+    }
+    cbuf_free(&name);
+    return ok;
+}

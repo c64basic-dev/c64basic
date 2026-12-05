@@ -90,6 +90,7 @@ GET
 GET takes one key into each of its variables, without showing it:
 
 - GET does not wait. When no key has come, it gives "", as on the C64.
+  CHR$(0), as Ctrl-@ or a byte 0 from a pipe, gives "" too.
   From a terminal it gives "" at once. From a pipe it waits at most a
   millisecond for a key to come, so a program that loops on GET until the
   input ends does not keep a processor busy while the program before it
