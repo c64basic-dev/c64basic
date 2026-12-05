@@ -1088,3 +1088,31 @@ SECOND 1 HEJ 7  2
  9 
 
 10 PRINT "SECOND";A;B$;C(2);I
+
+
+32-integers.bas
+---------------
+
+Purpose: Variables that only hold whole numbers within bounds are kept as
+         integers, and checks that can never fail are left out, without
+         changing a result; etc/limits.txt
+Set:     2026-12-05
+Reached: 2026-12-05
+
+FOR with a step that passes the limit, down with an integer variable, a
+sum that is unbounded beside a bounded loop variable, a DEF FN parameter
+called with whole numbers, divisions that are not whole, a division by a
+variable that can be 0, READ of whole numbers, and IF with an integer
+expression as its condition.
+
+Expected output, also in the .out file:
+
+ 1  4  7  10  13 
+ 5  3  1 -1 
+ 30 
+ 10  17  0 
+ 2.5  1.4 
+-1 -1 -1 
+ 42 -1  .857142857 
+YES
+ 4000  1333.33333 

@@ -390,6 +390,9 @@ struct ast_symbol {
     const ast_expr* dim;        // Arrays: the array in the first DIM in the
                                 // text, NULL if none
     size_t          definitions;// v_FN: number of DEF FN
+    ast_known_int   known;      // Numbers: what analyse_integers() found
+                                // about every value of it in the program
+                                // complex; not 'good' until then
 };
 
 

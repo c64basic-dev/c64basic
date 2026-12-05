@@ -164,8 +164,8 @@ does what it does on the C64, except where the C64 goes wrong:
 - LIST, SAVE and VERIFY are of the program that runs.
 
 LOAD "DATA",8,1, which loads machine code or data into the memory, as games
-do, is not supported, by choice (etc/unsupported.txt): a file that is not a
-BASIC program is an error when compiling.
+do, is not supported yet (etc/unsupported.txt): a file that is not a BASIC
+program is an error when compiling.
 
 
 Not settled yet

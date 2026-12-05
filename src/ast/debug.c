@@ -252,6 +252,18 @@ static void dump_symbol(char_buffer* out, const ast_symbol* symbol)
         cbuf_putz(out, " defined ");
         cbuf_putz(out, uint_to_dec(&buf, symbol->definitions));
     }
+    if (symbol->known.good) {
+        // What analyse_integers() found, as [min..max] with no bound empty
+        cbuf_putz(out, " integer [");
+        if (symbol->known.min_value != INTEGER_MIN) {
+            cbuf_putz(out, int_to_dec(&buf, symbol->known.min_value));
+        }
+        cbuf_putz(out, "..");
+        if (symbol->known.max_value != INTEGER_MAX) {
+            cbuf_putz(out, int_to_dec(&buf, symbol->known.max_value));
+        }
+        cbuf_putc(out, ']');
+    }
 }
 
 
@@ -375,9 +387,9 @@ static void tree_number(tree_dump* t, const ast_known_number* number)
 {
     if (!number->got_value) {
         oputz(&t->out, " floating");
-        return;
+    } else {
+        oprint(&t->out, " floating=$F", number->value);
     }
-    oprint(&t->out, " floating=$F", number->value);
     if (number->int_val.good) {
         if (number->int_val.got_value) {
             oprint(&t->out, " integer=$I", number->int_val.value);

@@ -30,8 +30,11 @@ typedef struct {
     int             point;
     void*           var;    // FOR: the variable, a floating or an integer
     bool            integer;// FOR: the variable is an integer
+    bool            whole;  // FOR: so are TO and STEP, and NEXT is exact
     floating        limit;  // FOR: TO
     floating        step;   // FOR: STEP
+    integer         ilimit; // FOR: TO, if whole
+    integer         istep;  // FOR: STEP, if whole
 } rt_frame;
 
 
@@ -264,6 +267,7 @@ static void rt_for_any(void* var, bool integer, floating limit, floating step, i
     frame->integer = integer;
     frame->limit = limit;
     frame->step = step;
+    frame->whole = false;
 }
 
 
@@ -280,6 +284,20 @@ RT_STATIC void rt_for_int(integer* var, floating limit, floating step, int point
                           line_number line)
 {
     rt_for_any(var, true, limit, step, point, line);
+}
+
+
+// FOR of a variable that, as the analysis found, only holds whole numbers
+// within bounds, with a whole limit and step, so NEXT adds in integers, and
+// cannot overflow: rt_for_int() without its checks
+RT_STATIC void rt_for_whole(integer* var, integer limit, integer step, int point,
+                            line_number line)
+{
+    rt_for_any(var, true, (floating)limit, (floating)step, point, line);
+    rt_frame* frame = &rt.frames[rt.count - 1];
+    frame->whole = true;
+    frame->ilimit = limit;
+    frame->istep = step;
 }
 
 
@@ -301,6 +319,17 @@ RT_STATIC int rt_next(const void* var, line_number line)
     }
     rt.count = i;
     rt_frame* frame = &rt.frames[i - 1];
+    if (frame->whole) {
+        integer whole = *(integer*)frame->var + frame->istep;
+        *(integer*)frame->var = whole;
+        int compared = (whole > frame->ilimit) - (whole < frame->ilimit);
+        int sign = (frame->istep > 0) - (frame->istep < 0);
+        if (compared == sign) {
+            --rt.count;
+            return -1;
+        }
+        return frame->point;
+    }
     floating old = frame->integer ? (floating)*(integer*)frame->var : *(floating*)frame->var;
     floating value = old + frame->step;
     if (isinf(value)) {

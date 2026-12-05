@@ -29,13 +29,37 @@ Numbers
 -------
 
 C64:  Floating point numbers of 5 bytes: about 9 digits, up to 1.7E+38.
-Here: Doubles of 8 bytes: about 16 digits, up to 1.8E+308.
+Here: Doubles of 8 bytes, as IEEE 754 says: about 16 digits, up to 1.8E+308.
 Means: Numbers are printed with 9 digits, as on the C64, which hides most
        differences in the last digits. A result that is an overflow on the
        C64 may not be one here. Overflow and division by zero are still
-       errors, so infinity and "not a number" never reach a program.
-       A number in the program too large to be read is an error before the
+       errors, so infinity and "not a number" never reach a program. A
+       number in the program too large to be read is an error before the
        program runs, where the C64 stops when it comes to it.
+
+       Numbers are rounded as on any computer with IEEE 754, not as on the
+       C64. Both round after each operation, but at different places, so
+       A/B*B is not always A on either, and where one gives A, the other
+       may not. = compares exactly on both, but PRINT hides the difference:
+
+           10 A=1/49*49:PRINT A=1;A
+
+       prints " 0  1": A is printed as 1, but it is not 1. A program that
+       depends on such a rounding of the C64 may give another result here.
+       One division, as in IF A/B=INT(A/B), is safe: when B goes up in A,
+       A/B is exactly the whole number.
+
+       A program gives the same results on all computers: the C compiler is
+       told not to join operations, which would round less
+       (-ffp-contract=off), and the compiler of BASIC never changes the
+       order or form of a calculation.
+
+       Where the compiler can show that a variable only holds whole
+       numbers within bounds, as the variable of FOR I=1 TO 10 does, it
+       keeps it as an integer, and leaves out checks for overflow and
+       division by zero that can never fail. That is faster, and gives
+       exactly the same results, as whole numbers up to 2^53 are exact as
+       doubles, so a program cannot tell the difference.
 
 
 Integer variables (A%, A%())

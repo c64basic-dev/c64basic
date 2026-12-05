@@ -68,6 +68,11 @@ static ast_symbol* find_symbol(ast_prog* prog, const ast_expr* expr)
     symbol->index = symbols->count++;
     symbol->first_use = expr;
     symbol->dimensions = expr->arguments.count;
+    symbol->known.good = false;
+    symbol->known.got_value = false;
+    symbol->known.value = 0;
+    symbol->known.min_value = INTEGER_MIN;
+    symbol->known.max_value = INTEGER_MAX;
     if (symbols->last) {
         symbols->last->next = symbol;
     } else {

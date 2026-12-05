@@ -131,6 +131,84 @@ static void put_element(generator* g, const ast_expr* expr)
 
 // The name of the simple numeric variable of 'expr', an e_varref: b_f_ for
 // floating point, b_i_ for an integer
+// Whether 'known' is whole numbers with both bounds, as analyse_integers()
+// finds them: computed in C integers, they give exactly what doubles give
+static bool bounded(const ast_known_int* known)
+{
+    return known->good && known->min_value != INTEGER_MIN && known->max_value != INTEGER_MAX;
+}
+
+
+// Whether the numeric variable of 'symbol', not an array, only holds whole
+// numbers with bounds, so it is a C integer: 'integer', but still b_f_
+static bool whole_var(const ast_symbol* symbol)
+{
+    return symbol && symbol->type == v_float && bounded(&symbol->known);
+}
+
+
+// Whether 'expr' can be computed in C integers with the same result as in
+// doubles: its value and those below it are whole numbers with bounds,
+// within 2^53, of literals, integer variables and + - *
+static bool int_expr(const ast_expr* expr)
+{
+    if (expr->result != r_number || !bounded(&expr->known.number.int_val)) {
+        return false;
+    }
+    switch (expr->tag) {
+        case e_number:
+            return true;
+        case e_varref:
+            return expr->arguments.count == 0
+                   && (expr->src.varref.type == v_integer || whole_var(expr->analysis.symbol));
+        case e_unary_plus:
+        case e_unary_minus:
+            return int_expr(expr->arguments.items[0]);
+        case e_add:
+        case e_sub:
+        case e_mul:
+            return int_expr(expr->arguments.items[0]) && int_expr(expr->arguments.items[1]);
+        default:
+            return false;
+    }
+}
+
+
+static void put_var_name(generator* g, const ast_expr* expr);
+
+
+// 'expr', for which int_expr() is true, as a C expression of type integer.
+// No operation can overflow, as every result is within 2^53
+static void put_int_expr(generator* g, const ast_expr* expr)
+{
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    switch (expr->tag) {
+        case e_number:
+            oprint(&g->out, "$I", expr->known.number.int_val.value);
+            break;
+        case e_varref:
+            put_var_name(g, expr);
+            break;
+        case e_unary_plus:
+            put_int_expr(g, arg[0]);
+            break;
+        case e_unary_minus:
+            oputz(&g->out, "(-");
+            put_int_expr(g, arg[0]);
+            oputc(&g->out, ')');
+            break;
+        default:
+            // A literal on the left is cast, so the operation is in 64 bits
+            oputz(&g->out, arg[0]->tag == e_number ? "((integer)" : "(");
+            put_int_expr(g, arg[0]);
+            oprint(&g->out, " $Z ", expr->tag == e_add ? "+" : expr->tag == e_sub ? "-" : "*");
+            put_int_expr(g, arg[1]);
+            oputc(&g->out, ')');
+            break;
+    }
+}
+
+
 static void put_var_name(generator* g, const ast_expr* expr)
 {
     const ast_symbol* symbol = expr->analysis.symbol;
@@ -156,7 +234,7 @@ static void put_variable(generator* g, const ast_expr* expr)
         oputz(&g->out, "(*");
         put_element(g, expr);
         oputc(&g->out, ')');
-    } else if (type == v_integer) {
+    } else if (type == v_integer || whole_var(expr->analysis.symbol)) {
         oputz(&g->out, "(floating)");
         put_var_name(g, expr);
     } else {
@@ -438,6 +516,20 @@ static const char* arithmetic_function(expr_tag tag)
 }
 
 
+// Whether the arithmetic 'expr' needs no check: + - * whose result is whole
+// with bounds cannot overflow, and / by a whole number that is never 0
+// cannot divide by zero, nor overflow, as the result is at most the
+// dividend
+static bool no_check(const ast_expr* expr)
+{
+    if (expr->tag == e_div) {
+        const ast_known_int* divisor = &expr->arguments.items[1]->known.number.int_val;
+        return divisor->good && (divisor->min_value > 0 || divisor->max_value < 0);
+    }
+    return bounded(&expr->known.number.int_val);
+}
+
+
 // The C operator of a comparison, NULL if it has none
 static const char* binary_operator(expr_tag tag)
 {
@@ -521,6 +613,11 @@ static void put_condition(generator* g, const ast_expr* expr)
         oputz(&g->out, ", ");
         put_sexpr(g, expr->arguments.items[1]);
         oprint(&g->out, ") $Z 0", binary_operator(expr->tag));
+    } else if (is_comparison(expr->tag) && int_expr(expr->arguments.items[0])
+               && int_expr(expr->arguments.items[1])) {
+        put_int_expr(g, expr->arguments.items[0]);
+        oprint(&g->out, " $Z ", binary_operator(expr->tag));
+        put_int_expr(g, expr->arguments.items[1]);
     } else if (is_comparison(expr->tag)) {
         put_expr(g, expr->arguments.items[0]);
         oprint(&g->out, " $Z ", binary_operator(expr->tag));
@@ -537,6 +634,9 @@ static void put_condition(generator* g, const ast_expr* expr)
         oputz(&g->out, "!(");
         put_condition(g, expr->arguments.items[0]);
         oputc(&g->out, ')');
+    } else if (int_expr(expr)) {
+        put_int_expr(g, expr);
+        oputz(&g->out, " != 0");
     } else {
         put_expr(g, expr);
         oputz(&g->out, " != 0");
@@ -577,6 +677,21 @@ static void put_expr(generator* g, const ast_expr* expr)
         case e_div:
         case e_add:
         case e_sub:
+            if (int_expr(expr)) {
+                oputz(&g->out, "(floating)");
+                put_int_expr(g, expr);
+                break;
+            }
+            if (no_check(expr)) {
+                // It cannot overflow or divide by zero, as the analysis found
+                oputc(&g->out, '(');
+                put_expr(g, expr->arguments.items[0]);
+                oprint(&g->out, " $Z ", expr->tag == e_add ? "+" : expr->tag == e_sub ? "-"
+                                        : expr->tag == e_mul ? "*" : "/");
+                put_expr(g, expr->arguments.items[1]);
+                oputc(&g->out, ')');
+                break;
+            }
             // Checked for overflow and division by zero
             oprint(&g->out, "$Z(", arithmetic_function(expr->tag));
             put_expr(g, expr->arguments.items[0]);
@@ -941,6 +1056,19 @@ static size_t point_of(generator* g, const ast_edge* edge)
 // LET 'target' = 'value'. As on the C64, an element of an array is found
 // before the value is computed, so an error in its index comes first. A
 // new string from the value is handed on to the variable as it is
+// 'expr', which the analysis found whole with bounds, as a C integer: in
+// integers if it can be, else the double cast, which is exact
+static void put_whole(generator* g, const ast_expr* expr)
+{
+    if (int_expr(expr)) {
+        put_int_expr(g, expr);
+    } else {
+        oputz(&g->out, "(integer)");
+        put_expr(g, expr);
+    }
+}
+
+
 static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
 {
     if (target->tag == e_TI_dollar) {
@@ -988,11 +1116,22 @@ static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
         oputz(&g->out, "bstr_retain(");
         put_sexpr(g, value);
         oputz(&g->out, "))");
+    } else if (integer && target->arguments.count == 0 && int_expr(value)) {
+        // Whole already, and within the bounds of an integer
+        put_int_expr(g, value);
     } else if (integer) {
         // Rounded down, as on the C64, but to 64 bits
         oputz(&g->out, "rt_integer(");
         put_expr(g, value);
         oprint(&g->out, ", $L)", value->line->lineno);
+    } else if (target->arguments.count == 0 && whole_var(target->analysis.symbol)) {
+        // A whole number, as the analysis found, so the cast is exact
+        if (int_expr(value)) {
+            put_int_expr(g, value);
+        } else {
+            oputz(&g->out, "(integer)");
+            put_expr(g, value);
+        }
     } else {
         put_expr(g, value);
     }
@@ -1038,6 +1177,8 @@ static void put_store(generator* g, const ast_expr* target, const char* value, l
     }
     if (integer) {
         oprint(&g->out, "rt_integer($Z, $L);\n", value, line);
+    } else if (!block && whole_var(target->analysis.symbol)) {
+        oprint(&g->out, "(integer)$Z;\n", value);
     } else {
         oprint(&g->out, "$Z$Z;\n", value, string ? ")" : "");
     }
@@ -1231,13 +1372,23 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             // may use it. Their temporaries are in the block of the limit
             const ast_expr* start = stmt->param.items[1];
             bool integer = stmt->param.items[0]->src.varref.type == v_integer;
+            // A whole number with bounds, as the analysis found, so the
+            // start and every value NEXT gives are whole: an integer
+            const ast_symbol* symbol = stmt->param.items[0]->analysis.symbol;
+            bool whole = symbol && bounded(&symbol->known)
+                         && (symbol->type == v_float || symbol->type == v_integer);
             bool temps = open_temps(g, &start, 1);
             oputz(&g->out, g->ind);
             put_var_name(g, stmt->param.items[0]);
-            oputz(&g->out, integer ? " = rt_integer(" : " = ");
-            put_expr(g, start);
-            if (integer) {
-                oprint(&g->out, ", $L)", stmt->line->lineno);
+            if (whole || (integer && int_expr(start))) {
+                oputz(&g->out, " = ");
+                put_whole(g, start);
+            } else {
+                oputz(&g->out, integer ? " = rt_integer(" : " = ");
+                put_expr(g, start);
+                if (integer) {
+                    oprint(&g->out, ", $L)", stmt->line->lineno);
+                }
             }
             oputz(&g->out, ";\n");
             close_temps(g, temps);
@@ -1247,17 +1398,30 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             if (stmt->param.count > 3) {
                 hoist(g, stmt->param.items[3]);
             }
-            oputz(&g->out, "        floating b_limit = ");
-            put_expr(g, stmt->param.items[2]);
-            oputz(&g->out, ";\n        floating b_step = ");
-            if (stmt->param.count > 3) {
-                put_expr(g, stmt->param.items[3]);
+            if (whole) {
+                // The analysis found the limit and step whole with bounds
+                oputz(&g->out, "        integer b_limit = ");
+                put_whole(g, stmt->param.items[2]);
+                oputz(&g->out, ";\n        integer b_step = ");
+                if (stmt->param.count > 3) {
+                    put_whole(g, stmt->param.items[3]);
+                } else {
+                    oputz(&g->out, "1");
+                }
             } else {
-                oputz(&g->out, "1.0");
+                oputz(&g->out, "        floating b_limit = ");
+                put_expr(g, stmt->param.items[2]);
+                oputz(&g->out, ";\n        floating b_step = ");
+                if (stmt->param.count > 3) {
+                    put_expr(g, stmt->param.items[3]);
+                } else {
+                    oputz(&g->out, "1.0");
+                }
             }
             oputz(&g->out, ";\n");
             release_temps(g);
-            oputz(&g->out, integer ? "        rt_for_int(&" : "        rt_for(&");
+            oputz(&g->out, whole ? "        rt_for_whole(&" : integer ? "        rt_for_int(&"
+                                                                      : "        rt_for(&");
             put_var_name(g, stmt->param.items[0]);
             oprint(&g->out, ", b_limit, b_step, $N, $L);\n    }\n", point_of(g, &block->edges[0]),
                    stmt->line->lineno);
@@ -1604,11 +1768,13 @@ static void put_def_function(generator* g, const ast_stmt* stmt)
     oprint(&g->out, "\n\nstatic floating b_fn$Z_$R_$N(floating b_arg)\n{\n", g->sfx,
            def_symbol(stmt)->normalized->text, def_number(stmt));
     put_line_comment(g, stmt->line);
-    oputz(&g->out, "    floating b_saved = ");
+    // The parameter may be an integer, if every argument is a whole number
+    bool whole = whole_var(parameter->analysis.symbol);
+    oprint(&g->out, "    $Z b_saved = ", whole ? "integer" : "floating");
     put_var_name(g, parameter);
     oputz(&g->out, ";\n    floating b_result;\n    ");
     put_var_name(g, parameter);
-    oputz(&g->out, " = b_arg;\n");
+    oputz(&g->out, whole ? " = (integer)b_arg;\n" : " = b_arg;\n");
     bool temps = open_temps(g, &body, 1);
     oprint(&g->out, "$Zb_result = ", g->ind);
     put_expr(g, body);
@@ -1694,7 +1860,9 @@ static void put_variable_decl(generator* g, const ast_symbol* symbol)
             oprint(&g->out, "static int b_fd_$Z;\n", name);
             return;
         }
-        oprint(&g->out, "static floating b_f_$R;\n", symbol->normalized->text);
+        // A whole number with bounds, as the analysis found, is an integer
+        oprint(&g->out, "static $Z b_f_$R;\n", whole_var(symbol) ? "integer" : "floating",
+               symbol->normalized->text);
     }
 }
 

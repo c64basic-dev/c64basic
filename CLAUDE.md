@@ -262,7 +262,25 @@ The modules:
   warns about each GOSUB that its subroutine can get back to without
   RETURN, along the edges except RUN and RETURN, and the compiler runs it
   with the other warnings. In debug mode (`-g`, `rt_debug()`) the stack
-  stops at 1000 FOR and GOSUB. Larger units of blocks, which
+  stops at 1000 FOR and GOSUB. `analyse_integers()` (`analysis/integers.c`)
+  is the first step of optimizing: an interval analysis that finds which
+  numeric variables, arrays and expressions only hold whole numbers, and
+  between which bounds, for the whole program complex at once, as it shares
+  its variables. It is flow-insensitive, one result per variable: every
+  variable starts at [0, 0], and assignments, FOR, READ, INPUT, GET and the
+  arguments of FN widen it until a fixed point, with a bound widened to none
+  after a few moves, and bounds kept only within 2^53, where whole numbers
+  are exact as doubles. The results are `ast_symbol.known` and
+  `known.number.int_val` of the expressions. `codegen.c` uses them: a
+  scalar float variable with both bounds is declared `integer` (still
+  `b_f_X`, `whole_var()`), its FOR uses `rt_for_whole()`, which adds in
+  integers without checks, + - * and comparisons of such values are done
+  in C integers (`int_expr()`, `put_int_expr()`), + - * with bounds need no
+  overflow check, and / by a whole number that excludes 0 needs no check
+  for division by zero (`no_check()`). Everything within 2^53 is exact in
+  both, so no result changes. A
+  division, the power and functions such as RND are never whole, as the
+  optimizer must never change a result (etc/limits.txt). Larger units of blocks, which
   the compiler may move into functions of their own, are to be called
   chunks.
 - `compiler` holds the compiler. `generate_c()` (`codegen.c`) writes a

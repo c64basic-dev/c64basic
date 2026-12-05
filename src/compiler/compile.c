@@ -137,6 +137,7 @@ void compile_load(const char* name)
                                                       compiler.complex.loads[i]);
         }
     }
+    analyse_integers(compiler.complex.progs, compiler.complex.count);
 }
 
 
@@ -334,13 +335,17 @@ static bool is_msc(const char* cc)
 }
 
 
-// Compile the C program
+// Compile the C program. Floating point is as IEEE 754 says, with one
+// rounding for each operation, so a program gives the same results on all
+// computers: GCC and Clang may otherwise make a*b+c one fused instruction,
+// as they do by default on ARM, and that rounds once (-ffp-contract=off);
+// Microsoft's compiler does not by default (-fp:precise)
 void compile_c(const char* c_path, const char* exe_path, const compile_options* options)
 {
     const char* cc = options->cc ? options->cc : DEFAULT_CC;
     char_buffer fe;
     cbuf_init(&fe, 0);
-    const char* argv[8];
+    const char* argv[10];
     size_t argc = 0;
     argv[argc++] = cc;
     if (is_msc(cc)) {
@@ -348,10 +353,12 @@ void compile_c(const char* c_path, const char* exe_path, const compile_options* 
         cbuf_putz(&fe, exe_path);
         argv[argc++] = "-nologo";
         argv[argc++] = options->debug ? "-Zi" : "-O2";
+        argv[argc++] = "-fp:precise";
         argv[argc++] = cbuf_getz(&fe);
         argv[argc++] = c_path;
     } else {
         argv[argc++] = options->debug ? "-g" : "-O2";
+        argv[argc++] = "-ffp-contract=off";
         argv[argc++] = "-o";
         argv[argc++] = exe_path;
         argv[argc++] = c_path;

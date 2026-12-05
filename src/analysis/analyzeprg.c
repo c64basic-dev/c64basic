@@ -61,6 +61,7 @@ int main(int argc, char* argv[])
     build_cfg(ast.current);
     analysis_check_prog(ast.current);
     warn_gosubs(ast.current);
+    analyse_integers(&ast.current, 1);
 
     char_buffer out;
     cbuf_init(&out, 0);
