@@ -22,7 +22,7 @@ static void written_put(void* user, char ch)
 }
 
 
-static ostream out = { written_put, NULL, 0, '\n' };
+static ostream out = { written_put, NULL, 0, '\n', OSTREAM_PLAIN, 0 };
 
 
 // Whether 'expect' was written since the last call, which clears it

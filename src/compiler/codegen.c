@@ -469,6 +469,7 @@ static const char* math_function(expr_tag tag)
         case e_SIN: return "sin";
         case e_SQR: return "rt_sqr";
         case e_TAN: return "tan";
+        case e_PEEK: return "rt_peek";
         default:    return NULL;
     }
 }
@@ -477,7 +478,7 @@ static const char* math_function(expr_tag tag)
 // Whether the function of 'tag' may stop with an error, and so takes the line
 static bool takes_line(expr_tag tag)
 {
-    return tag == e_EXP || tag == e_LOG || tag == e_SQR;
+    return tag == e_EXP || tag == e_LOG || tag == e_SQR || tag == e_PEEK;
 }
 
 
@@ -1082,6 +1083,9 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             break;
         case s_CLOSE:
             put_call(g, "rt_close", stmt, 1);
+            break;
+        case s_POKE:
+            put_call(g, "rt_poke", stmt, 2);
             break;
         case s_PRINT_hash:
             put_PRINT_hash(g, stmt);

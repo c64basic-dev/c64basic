@@ -1,21 +1,28 @@
 #include "features.h"   // IWYU pragma: keep (must come first)
 
+#include <runtime/chars.h>
 #include <runtime/init.h>
 #include <runtime/istream.h>
 #include <runtime/keyboard.h>
+#include <runtime/memory.h>
+#include <runtime/ostream.h>
+#include <runtime/petscii.h>
+#include <runtime/screen.h>
+#include <runtime/terminal.h>
 #include <runtime/types.h>
+#include <runtime/utf8.h>
 #include <runtime/util.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifdef _WIN32
     #include <conio.h>
     #include <io.h>
 #else
     #include <poll.h>
-    #include <signal.h>
     #include <termios.h>
     #include <unistd.h>
 #endif
@@ -41,31 +48,15 @@ RT_STATIC bool keyboard_is_terminal(void)
 // as struct termios is not for every system
 static struct termios keyboard_saved;
 static int keyboard_raw_fd = -1;       // The terminal, while it gives keys
-static bool keyboard_hooked = false;   // atexit() and signals call keyboard_cooked()
 
 
 // Make the terminal take lines again, and show them, as before GET
-static void keyboard_cooked(void)
+RT_STATIC void keyboard_restore(void)
 {
     if (keyboard_raw_fd >= 0) {
         tcsetattr(keyboard_raw_fd, TCSANOW, &keyboard_saved);
         keyboard_raw_fd = -1;
     }
-}
-
-
-static void keyboard_at_exit(void)
-{
-    keyboard_cooked();
-}
-
-
-// Ctrl-C and the like must not leave the terminal without echo
-static void keyboard_on_signal(int sig)
-{
-    keyboard_cooked();
-    signal(sig, SIG_DFL);
-    raise(sig);
 }
 
 
@@ -76,12 +67,7 @@ static void keyboard_raw(void)
     if (keyboard_raw_fd == fd || tcgetattr(fd, &keyboard_saved) != 0) {
         return;
     }
-    if (!keyboard_hooked) {
-        atexit(keyboard_at_exit);
-        signal(SIGINT, keyboard_on_signal);
-        signal(SIGTERM, keyboard_on_signal);
-        keyboard_hooked = true;
-    }
+    terminal_hook();
     struct termios raw = keyboard_saved;
     raw.c_lflag &= ~(tcflag_t)(ICANON | ECHO);
     raw.c_cc[VMIN] = 1;
@@ -92,14 +78,15 @@ static void keyboard_raw(void)
 }
 
 
-// Whether a byte, or the end, can be read at once
-static bool keyboard_ready(void)
+// Whether a byte, or the end, can be read, waiting at most 'wait_ms' for
+// one to come
+static bool keyboard_ready(int wait_ms)
 {
     struct pollfd poller;
     poller.fd = fileno(stdin);
     poller.events = POLLIN;
     poller.revents = 0;
-    return poll(&poller, 1, 0) > 0;
+    return poll(&poller, 1, wait_ms) > 0;
 }
 
 
@@ -111,7 +98,7 @@ static long keyboard_fill(void)
 
 #else
 
-static void keyboard_cooked(void)
+RT_STATIC void keyboard_restore(void)
 {
 }
 
@@ -122,8 +109,9 @@ static void keyboard_raw(void)
 
 
 // TODO: a pipe makes GET wait on Windows; PeekNamedPipe() can tell
-static bool keyboard_ready(void)
+static bool keyboard_ready(int wait_ms)
 {
+    unused(wait_ms);
     return !keyboard_is_terminal() || _kbhit();
 }
 
@@ -142,22 +130,30 @@ static long keyboard_fill(void)
 #endif
 
 
-// The keyboard as an input device: bytes read ahead are taken first; when
-// there are none, a terminal is set up for keys or for a line, and with
-// istream_now nothing is read unless something has come
-static int keyboard_get(void* user, istream_how how)
+// How long istream_now waits for a pipe that has nothing yet. A program
+// that loops on GET until the input ends would otherwise keep a processor
+// busy while the program before it in the pipe works. A terminal is not
+// waited for, as a game calls GET in its main loop
+#define KEYBOARD_PIPE_WAIT_MS 1
+
+
+// How long the rest of an escape sequence may take after ESC. A terminal
+// sends a whole sequence at once, so if nothing comes, ESC was typed alone
+#define KEYBOARD_ESCAPE_WAIT_MS 25
+
+
+// What keyboard_key() gives when a sequence was not a key of the C64
+#define KEYBOARD_NO_KEY (-3)
+
+
+// The next byte typed or read: one read ahead, or else what is read, waiting
+// at most 'wait_ms' for it to come, or for ever if negative. ISTREAM_NONE if
+// nothing came, ISTREAM_END at the end
+static int keyboard_next(int wait_ms)
 {
-    unused(user);
     keyboard_state* kb = &runtime.keyboard;
     if (kb->ahead_pos == kb->ahead_len) {
-        if (keyboard_is_terminal()) {
-            if (how == istream_line) {
-                keyboard_cooked();
-            } else {
-                keyboard_raw();
-            }
-        }
-        if (how == istream_now && !keyboard_ready()) {
+        if (wait_ms >= 0 && !keyboard_ready(wait_ms)) {
             return ISTREAM_NONE;
         }
         long got = keyboard_fill();
@@ -168,6 +164,329 @@ static int keyboard_get(void* user, istream_how how)
         }
     }
     return kb->ahead[kb->ahead_pos++];
+}
+
+
+// Put the character 'ch' in kb->key, as its UTF-8, and give its first byte
+static int keyboard_put_char(codepoint ch)
+{
+    keyboard_state* kb = &runtime.keyboard;
+    kb->key_pos = 0;
+    kb->key_len = utf8_encode((char*)kb->key, ch);
+    return kb->key[kb->key_pos++];
+}
+
+
+// Put 'code', a control code of the C64, in kb->key, as its UTF-8, and give
+// its first byte
+static int keyboard_put_code(unsigned code)
+{
+    return keyboard_put_char(code);
+}
+
+
+// The first key of the keyboard buffer in the memory, which is taken out of
+// it, as UTF-8 in kb->key. Its first byte is given
+static int keyboard_from_buffer(void)
+{
+    unsigned char* ram = runtime.memory.ram;
+    unsigned char code = ram[MEMORY_KEY_BUFFER];
+    memmove(ram + MEMORY_KEY_BUFFER, ram + MEMORY_KEY_BUFFER + 1, MEMORY_KEY_BUFFER_SIZE - 1);
+    --ram[MEMORY_KEYS];
+    return keyboard_put_char(petscii_unicode(runtime.screen.charset, code));
+}
+
+
+// Drop what has been typed in a terminal and not yet taken
+static void keyboard_drop(void)
+{
+    keyboard_state* kb = &runtime.keyboard;
+    kb->ahead_pos = kb->ahead_len;
+    kb->key_pos = kb->key_len;
+#ifdef _WIN32
+    while (_kbhit()) {
+        (void)_getch();
+    }
+#else
+    tcflush(fileno(stdin), TCIFLUSH);
+#endif
+}
+
+
+RT_STATIC void keyboard_keys_poked(void)
+{
+    unsigned char* keys = &runtime.memory.ram[MEMORY_KEYS];
+    if (*keys > MEMORY_KEY_BUFFER_SIZE) {
+        *keys = MEMORY_KEY_BUFFER_SIZE;
+    }
+    if (*keys == 0 && keyboard_is_terminal()) {
+        keyboard_drop();
+    }
+}
+
+
+RT_STATIC unsigned keyboard_escape_code(char intro, char_range params, char final)
+{
+    bool shift = params.len >= 2 && params.str[params.len - 2] == ';' &&
+                 params.str[params.len - 1] == '2';
+    switch (final) {
+        case 'A': return 145;                       // UP
+        case 'B': return 17;                        // DOWN
+        case 'C': return 29;                        // RGHT
+        case 'D': return 157;                       // LEFT
+        case 'H': return shift ? 147 : 19;          // CLR with SHIFT, HOME
+        case 'P': return 133;                       // F1
+        case 'Q': return 137;                       // F2
+        case 'R': return 134;                       // F3
+        case 'S': return 138;                       // F4
+        case '~':
+            break;
+        default:
+            return 0;
+    }
+    if (intro != '[') {
+        return 0;
+    }
+    // The number before any ';', as in "15~" or "15;2~"
+    unsigned num = 0;
+    for (size_t i = 0; i < params.len && params.str[i] != ';'; ++i) {
+        if (params.str[i] < '0' || params.str[i] > '9' || num > 100) {
+            return 0;
+        }
+        num = num * 10 + (unsigned)(params.str[i] - '0');
+    }
+    switch (num) {
+        case 1:  return shift ? 147 : 19;           // Home
+        case 7:  return shift ? 147 : 19;           // Home
+        case 2:  return 148;                        // Insert: INST
+        case 11: return 133;                        // F1
+        case 12: return 137;                        // F2
+        case 13: return 134;                        // F3
+        case 14: return 138;                        // F4
+        case 15: return 135;                        // F5
+        case 17: return 139;                        // F6
+        case 18: return 136;                        // F7
+        case 19: return 140;                        // F8
+        default: return 0;
+    }
+}
+
+
+#ifndef _WIN32
+
+// ESC from a terminal: a key, such as a cursor key, that the terminal sends
+// as an escape sequence, which becomes the code of the C64. ESC typed alone
+// is CHR$(27); a sequence for a key the C64 does not have is no key
+static int keyboard_key(void)
+{
+    keyboard_state* kb = &runtime.keyboard;
+    int intro = keyboard_next(KEYBOARD_ESCAPE_WAIT_MS);
+    if (intro != '[' && intro != 'O') {
+        if (intro >= 0) {
+            --kb->ahead_pos;        // Not a sequence: ESC, and then the key
+        }
+        return 0x1B;
+    }
+    char params[16];
+    size_t len = 0;
+    for (;;) {
+        int ch = keyboard_next(KEYBOARD_ESCAPE_WAIT_MS);
+        if (ch < 0) {
+            return KEYBOARD_NO_KEY;
+        }
+        if (ch >= 0x40 && ch <= 0x7E) {
+            unsigned code = keyboard_escape_code((char)intro, range_n(params, len), (char)ch);
+            return code ? keyboard_put_code(code) : KEYBOARD_NO_KEY;
+        }
+        if (ch >= 0x30 && ch <= 0x3F && len < sizeof(params)) {
+            params[len++] = (char)ch;
+        }
+    }
+}
+
+#else
+
+// TODO: not tried. The console gives 0 or 0xE0 before the scan code of a
+// cursor or function key
+static int keyboard_key(void)
+{
+    int scan = keyboard_next(-1);
+    unsigned code = 0;
+    switch (scan) {
+        case 72: code = 145; break;     // Up
+        case 80: code = 17;  break;     // Down
+        case 77: code = 29;  break;     // Right
+        case 75: code = 157; break;     // Left
+        case 71: code = 19;  break;     // Home
+        case 82: code = 148; break;     // Insert
+        case 59: code = 133; break;     // F1
+        case 60: code = 137; break;     // F2
+        case 61: code = 134; break;     // F3
+        case 62: code = 138; break;     // F4
+        case 63: code = 135; break;     // F5
+        case 64: code = 139; break;     // F6
+        case 65: code = 136; break;     // F7
+        case 66: code = 140; break;     // F8
+        default: break;
+    }
+    return code ? keyboard_put_code(code) : KEYBOARD_NO_KEY;
+}
+
+#endif
+
+
+// Whether 'ch' from a terminal begins a key that keyboard_key() turns into
+// a code of the C64
+static bool keyboard_starts_key(int ch)
+{
+#ifdef _WIN32
+    return ch == 0 || ch == 0xE0;
+#else
+    return ch == 0x1B;
+#endif
+}
+
+
+static int keyboard_get(void* user, istream_how how);
+
+
+// A key typed, as a code point, into 'key', with RETURN as 13 and the key
+// that deletes backwards as DEL, 20. Returns false at the end of the input
+static bool keyboard_read_key(codepoint* key)
+{
+    int ch = keyboard_get(NULL, istream_wait);
+    if (ch < 0) {
+        return false;
+    }
+    codepoint code = (codepoint)ch;
+    int more = 0;
+    if ((ch & 0xE0) == 0xC0) {
+        code = (codepoint)ch & 0x1Fu;
+        more = 1;
+    } else if ((ch & 0xF0) == 0xE0) {
+        code = (codepoint)ch & 0x0Fu;
+        more = 2;
+    } else if ((ch & 0xF8) == 0xF0) {
+        code = (codepoint)ch & 0x07u;
+        more = 3;
+    }
+    for (; more > 0; --more) {
+        ch = keyboard_get(NULL, istream_wait);
+        if (ch < 0) {
+            return false;
+        }
+        code = (code << 6) | ((codepoint)ch & 0x3Fu);
+    }
+    if (code == '\n' || code == '\r') {
+        code = 13;
+    } else if (code == 127 || code == 8) {
+        code = 20;
+    }
+    *key = code;
+    return true;
+}
+
+
+// In screen mode, a line for INPUT is typed on the screen, as with the
+// screen editor of the C64: keys are written at the cursor, over what is
+// there, DEL and the cursor keys left and right edit, and RETURN takes the
+// logical line from where the cursor was when INPUT began. Ctrl-D before
+// anything is typed ends the input. The line, with a newline, goes into
+// 'ahead', and its first byte is given, or ISTREAM_END
+static int keyboard_edit_line(void)
+{
+    keyboard_state* kb = &runtime.keyboard;
+    keyboard_raw();
+    screen_mark();
+    for (;;) {
+        screen_show(&std_output, true);
+        codepoint key;
+        if (!keyboard_read_key(&key)) {
+            screen_show(&std_output, false);
+            return ISTREAM_END;
+        }
+        if (key == 13) {
+            break;
+        }
+        if (key == 4) {
+            char probe[4];
+            if (!screen_after_mark() && screen_marked_text(probe, sizeof(probe)) == 0) {
+                screen_show(&std_output, false);
+                return ISTREAM_END;
+            }
+        } else if (key == 20 || key == 157) {
+            if (screen_after_mark()) {
+                screen_control(&std_output, key);
+            }
+        } else if (key == 29 || key == 148) {
+            screen_control(&std_output, key);
+        } else if (key >= 0x20u && key != 0x7Fu && (key < 0x80u || key > 0x9Fu)) {
+            char bytes[UTF8_MAX_UNITS];
+            size_t len = utf8_encode(bytes, key);
+            oputr(&std_output, range_n(bytes, len));
+        }
+    }
+    size_t len = screen_marked_text((char*)kb->ahead, sizeof(kb->ahead) - 1);
+    kb->ahead[len++] = '\n';
+    kb->ahead_pos = 0;
+    kb->ahead_len = len;
+    oputc(&std_output, '\r');
+    screen_show(&std_output, false);
+    return kb->ahead[kb->ahead_pos++];
+}
+
+
+// The keyboard as an input device: the rest of a key turned into a code of
+// the C64 is taken first, then bytes read ahead; when there are none, a
+// terminal is set up for keys or for a line, and with istream_now nothing
+// is read unless something has come, at once from a terminal, or within
+// KEYBOARD_PIPE_WAIT_MS from a pipe. From a terminal, a to z become A to Z,
+// as the C64 gives capitals for keys without SHIFT, unless --keep-case;
+// and keys sent as escape sequences become the codes of the C64 for GET. In
+// screen mode, the screen is shown before the keyboard is read, and INPUT
+// types its line on it
+static int keyboard_get(void* user, istream_how how)
+{
+    unused(user);
+    keyboard_state* kb = &runtime.keyboard;
+    if (kb->key_pos < kb->key_len) {
+        return kb->key[kb->key_pos++];
+    }
+    bool terminal = keyboard_is_terminal();
+    if (how == istream_line && terminal && runtime.screen.full && kb->ahead_pos == kb->ahead_len) {
+        return keyboard_edit_line();
+    }
+    if (runtime.memory.ram[MEMORY_KEYS] > 0) {
+        return keyboard_from_buffer();
+    }
+    for (;;) {
+        if (kb->ahead_pos == kb->ahead_len && terminal) {
+            screen_show(&std_output, false);
+            if (how == istream_line) {
+                keyboard_restore();
+            } else {
+                keyboard_raw();
+            }
+        }
+        int wait_ms = how != istream_now ? -1 : terminal ? 0 : KEYBOARD_PIPE_WAIT_MS;
+        int ch = keyboard_next(wait_ms);
+        if (ch < 0 || !terminal) {
+            return ch;
+        }
+        if (ch >= 'a' && ch <= 'z' && !kb->keep_case) {
+            return ch - 'a' + 'A';
+        }
+        if (how == istream_line || !keyboard_starts_key(ch)) {
+            return ch;
+        }
+        ch = keyboard_key();
+        if (ch != KEYBOARD_NO_KEY) {
+            return ch;
+        }
+        if (how == istream_now) {
+            return ISTREAM_NONE;
+        }
+    }
 }
 
 

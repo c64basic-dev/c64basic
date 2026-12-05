@@ -20,9 +20,9 @@
 // what a BASIC program sees of a 1541. A device has 16 channels, its
 // secondary addresses: 0 and 1 for LOAD and SAVE, 2 to 14 for data, and 15
 // for commands and the error channel. Errors on the disk are silent, as on
-// the C64: they are only in the error channel. ST, runtime.io_status, is 0
-// after OPEN, 64 with the last character of a file, and 66 with CHR$(199)
-// after its end
+// the C64: they are only in the error channel. ST, at address 144 of the
+// memory, is 0 after OPEN, 64 with the last character of a file, and 66
+// with CHR$(199) after its end
 
 
 // The first device, and how many there are

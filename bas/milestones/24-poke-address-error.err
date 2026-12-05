@@ -1,0 +1,1 @@
+Error in line 10: Illegal quantity: 65536 is not 0 to 65535, as the address of POKE must be

@@ -59,14 +59,8 @@ typedef struct {
 } msg_data;
 
 
-// Character set used when converting characters in strings
-typedef enum {
-    petscii_upper_graphics,     // Upper case and graphics, as at power-on
-    petscii_lower_upper,        // Lower and upper case
-} petscii_charset;
-
-
-// Settings, in common.petscii
+// Settings, in common.petscii. 'charset' is the character set used when
+// converting characters in strings
 typedef struct {
     petscii_charset charset;
     bool            lower_names;    // Write {clr} rather than {CLR}

@@ -1,0 +1,243 @@
+The screen
+==========
+
+How PRINT shows what it writes, and what the control codes of the C64,
+such as {CLR}, the colours and the cursor keys, do here. How they are
+written in strings is in etc/petscii.txt.
+
+The open points are listed at the end.
+
+
+The screen is standard output
+-----------------------------
+
+The screen of a program is its standard output. That may be a terminal, or
+a file or a pipe:
+
+    ./prog                  shown in the terminal
+    ./prog > out.txt        written to a file
+    ./prog | other          read by another program
+
+The screen works in one of two ways:
+
+- Line mode, which is how every program starts. Output flows into the
+  terminal as for other programs, and stays in its scrollback. A program
+  that only writes lines and reads answers, or is used in a pipe, stays in
+  line mode.
+- Screen mode, which the first {CLR} turns on, as a program that clears the
+  screen means to use it as a screen. The screen is then the 40 by 25
+  characters of the C64, which behave as on the C64.
+
+To a file or a pipe, the screen is always in line mode.
+
+
+Line mode
+---------
+
+PRINT writes where the cursor of the terminal is, as wide as the terminal
+is, and what is written stays when the program ends. On a terminal, the
+control codes are carried out with what the terminal can do:
+
+    {HOME}      the cursor goes to the top left of the terminal
+    {UP}        the cursor goes one line up
+    {DOWN}      the cursor goes one line down; at the bottom, the terminal
+                scrolls up
+    {LEFT}      the cursor goes one column left, but not past the start of
+                the line
+    {RGHT}      the cursor goes one column right
+    {DEL}       the character left of the cursor is deleted, and the rest
+                of the line moves left
+    {INST}      a space is inserted at the cursor, and the rest of the line
+                moves right
+    {RVON}      what follows is in reverse
+    {RVOF}      reverse ends
+    colours     what follows is in that colour (see below)
+    {RETURN}    the cursor goes to the start of the next line, and reverse
+                ends, as on the C64; so do CHR$(141), SHIFT+RETURN, and
+                CHR$(10)
+
+The other codes, such as the function keys, {STOP} and {ESC}, do nothing.
+{SWLC} and {SWUC} change the character set of the screen memory (see
+below), but not the text that PRINT writes in line mode, as strings are
+Unicode.
+
+The colours of the C64 become the 16 colours of the terminal, so they
+follow its theme and stay readable on a dark or a light background:
+
+    Code   C64           Terminal
+    ----   ---           --------
+    {BLK}  black         black
+    {WHT}  white         bright white
+    {RED}  red           red
+    {CYN}  cyan          cyan
+    {PUR}  purple        magenta
+    {GRN}  green         green
+    {BLU}  blue          blue
+    {YEL}  yellow        bright yellow
+    {ORNG} orange        yellow
+    {BRN}  brown         yellow
+    {LRED} light red     bright red
+    {GRY1} dark grey     bright black
+    {GRY2} grey          white
+    {LGRN} light green   bright green
+    {LBLU} light blue    bright blue
+    {GRY3} light grey    white
+
+The terminal has no orange and brown, and only two greys between black and
+white, so orange and brown look the same, and so do grey and light grey.
+Before the first colour, text is in the colour of the terminal.
+
+Colours and reverse are turned off when the program ends, also when it
+stops with an error or is stopped with Ctrl-C, so the terminal is left as
+it was found.
+
+
+Screen mode
+-----------
+
+The first {CLR} on a terminal turns screen mode on. The terminal then shows
+the screen of the C64 in its alternate screen, as full-screen programs such
+as less do, in the middle of the terminal, with the border around it:
+
+- The screen is 40 by 25, in the colours of the C64: light blue text on
+  blue, with a light blue border, unless a colour was set before {CLR}.
+  The colours are those of the VICE emulator, shown as they are, not as
+  the terminal's theme would show them.
+- A line wraps at 40 characters. A logical line, which RETURN and INPUT
+  work on, is one row or two: when a line of one row goes on into the next
+  row, an empty row is inserted below it, and the rows below move down, as
+  on the C64. This is why a PRINT of exactly 40 characters leaves an empty
+  row. A line of two rows is full, and goes on in a new logical line.
+- RETURN goes to the start of the next logical line, and ends reverse.
+- At the bottom, the screen scrolls up by its first logical line, of one
+  row or two. A character in the bottom right corner makes it scroll, as
+  on the C64.
+- {LEFT} at the start of a row goes to the end of the row above; {RGHT} at
+  the end of a row goes to the start of the next; {UP} at the top does
+  nothing; {DOWN} at the bottom scrolls.
+- {DEL} and {INST} move the rest of the logical line. {INST} in a full row
+  makes the logical line two rows.
+- TAB( and SPC( move the cursor right, without writing over what is there,
+  and so does the comma of PRINT.
+- POS is the column in the logical line, from 0 to 79.
+
+INPUT types its line on the screen, as the screen editor of the C64 does:
+the cursor shows where, keys are written over what is there, in capitals
+unless --keep-case (etc/keyboard.txt), DEL deletes left, the cursor keys
+left and right move, and RETURN takes the logical line from where INPUT
+began. Ctrl-D before anything is typed ends the input.
+
+What has changed on the screen is drawn on the terminal before the program
+reads the keyboard, and every 20 milliseconds or so while it runs, so the
+screen can change many times between two pictures.
+
+At the end, also when the program stops with an error, the alternate
+screen is left, and the last screen is written to the terminal as lines,
+so it stays, as on the C64. The colours are left out there.
+
+If the terminal is smaller than 40 by 25, the program says so on standard
+error, and stays in line mode.
+
+
+The screen memory
+-----------------
+
+As on the C64, the screen is in the memory (etc/memory.txt), where POKE
+and PEEK reach it:
+
+    1024-2023      the screen memory: a screen code for each character,
+                   row by row, so the character at row R and column C,
+                   from 0, is at 1024+40*R+C
+    55296-56295    the colour memory: the colour of each character, 0 to 15
+    53280          the border colour
+    53281          the background colour
+    53272          the character set: 21 for upper case and graphics, as
+                   the C64 starts, and 23 for lower and upper case
+
+A screen code is not PETSCII: 1 is A, 32 a space, 81 a ball, and 128 or
+more is the same character in reverse. The screen memory holds the codes,
+as on the C64, and the screen shows each as its character in the
+character set in use. So PEEK gives the code of what is in a place, and a
+game can see what is there:
+
+    10 IF PEEK(1024+40*Y+X)<>32 THEN PRINT "CRASH"
+
+PRINT puts the screen code of each character it writes there. A character
+that is only in the other character set, such as a lower case letter in
+upper case and graphics, gets its code there; one the C64 does not have at
+all, such as æ, gets 63, the code of "?". Both are shown as PRINT wrote
+them, until something else is put in their place.
+
+PEEK of the colour memory gives the colour, 0 to 15; on the C64 the high
+four bits are random. PEEK of 53280 and 53281 has the high four bits set,
+so light blue is 254, as on the C64.
+
+On a terminal, a POKE to the screen memory, the colour memory, 53280 or
+53281 turns screen mode on, as {CLR} does, for a program may draw without
+clearing the screen first. The screen is then cleared, and the cursor is
+at the top left.
+
+The character set can also be chosen with {SWLC} and {SWUC}. When it
+changes, the whole screen is shown in the other set, as on the C64: the
+codes stay, so "HELLO" in upper case and graphics becomes "hello". The
+characters that PRINT wrote without a code in the set stay as they are.
+
+
+To a file or a pipe
+-------------------
+
+When standard output is not a terminal, the control codes are left out, so
+a file or the next program in a pipe only gets the text. {RETURN} still
+ends the line. See etc/pipes.txt.
+
+The column the program is at, which POS gives and TAB( and the comma use,
+follows the codes as in line mode on a terminal: {LEFT} and {DEL} move it
+back, {RGHT} on, {CLR} and {HOME} to 0. So a program behaves the same, also
+where its output goes to a file. In a file, the text may then not be where
+it would be on the screen:
+
+    10 PRINT "AB{LEFT}{LEFT}X"
+
+shows X over A on the screen, and writes ABX to a file.
+
+
+Output is shown when
+--------------------
+
+In line mode on a terminal, what PRINT has written is shown at the end of
+each line, and before the program reads from the keyboard. Text without a
+newline, such as a PRINT ending in ";", may otherwise not be seen until
+later. In screen mode, see above.
+
+
+Open points
+-----------
+
+- In line mode, PRINT does not put what it writes in the screen memory,
+  so PEEK only sees what POKE put there. Screen mode is needed for PEEK to
+  see what PRINT wrote.
+- The screen memory is always at 1024; on the C64 it can be moved with
+  53272 and 648, and the character set too, to one of the program's own.
+- When the C64 clears the screen, the KERNAL that most C64s have fills the
+  colour memory with the colour of text, and so is it here; the first
+  KERNAL filled it with the background colour, so characters put there by
+  POKE without a colour could not be seen.
+- Quote mode: on the C64, after PRINT of an odd number of quotes, control
+  codes are shown as reverse symbols instead of being carried out, until
+  RETURN. That is not done.
+- Whether the C64 inserts a row when a line of one row goes on into the
+  next, also when that row is empty, is to be checked against the C64.
+- A character that is two columns wide in the terminal, such as many
+  Chinese characters and emoji, takes one cell, and spoils the rows after
+  it.
+- When the terminal changes size, the screen is not moved; it is redrawn
+  in its old place.
+- INPUT in screen mode takes what is on the logical line from where it
+  began, also what was there before; the C64 does the same.
+- {LEFT} at the start of a line in line mode goes nowhere; {DEL} at the
+  start of a line does nothing either.
+- The printer, device 4, is standard output too, so the codes are carried
+  out for it as for the screen, and it is in screen mode when the screen
+  is.
+- On Windows, the terminal is set up to understand the escape sequences,
+  but this has not been tried.

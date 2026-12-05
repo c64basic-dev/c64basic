@@ -114,6 +114,8 @@ RT_STATIC void rt_init(int argc, char* argv[])
             break;
         } else if (equals_zz(option, "--stopwatch")) {
             rt.stopwatch = true;
+        } else if (equals_zz(option, "--keep-case")) {
+            runtime.keyboard.keep_case = true;
         } else if (equals_zz(option, "--help")) {
             oprint(&std_output,
                    "Usage: $R [OPTION...] [--] [ARGS...]\n"
@@ -121,6 +123,8 @@ RT_STATIC void rt_init(int argc, char* argv[])
                    "arguments for the program after them, or after \"--\".\n"
                    "\n"
                    "Options:\n"
+                   "  --keep-case                 Keep a to z typed in a terminal as they are; by\n"
+                   "                              default they become A to Z, as on the C64\n"
                    "  --stopwatch                 Write the processor and wall time used at the end\n"
                    "  --help                      Write this help and stop\n", cmdline_ego());
             exit(EXIT_SUCCESS);
@@ -393,7 +397,7 @@ RT_STATIC bstring rt_read_string(line_number line)
 // for INPUT# and GET#, not for INPUT and GET
 static void rt_input_ended(void)
 {
-    runtime.io_status |= 64;
+    runtime.memory.ram[MEMORY_ST] |= 64;
 }
 
 
@@ -834,16 +838,37 @@ RT_STATIC bstring rt_get_file_string(void)
 
 
 // ST: the status of I/O, which is 0 until there is I/O, and 64 once standard
-// input has ended
-// TODO: on the C64, ST is the byte at address 144 ($90), which the KERNAL
-//       sets with bits for each I/O (64: end of file, 128: device not
-//       present, 1 and 2: time out writing and reading); a program cannot
-//       set ST, but POKE 144 changes it and PEEK(144) reads it. When the
-//       model of the memory comes, move ST there, to address 144, so they
-//       agree
+// input has ended. As on the C64, it is the byte at address 144, so POKE 144
+// changes it and PEEK(144) reads it (runtime/memory.h)
 RT_STATIC floating rt_st(void)
 {
-    return (floating)runtime.io_status;
+    return (floating)runtime.memory.ram[MEMORY_ST];
+}
+
+
+// 'num' as an address of the memory for 'what' in 'line': 0 to 65535
+static unsigned rt_address(floating num, line_number line, const char* what)
+{
+    integer whole = rt_whole(num, line, what);
+    if (whole < 0 || whole > 65535) {
+        rt_fail(line, "Illegal quantity: $F is not 0 to 65535, as $Z must be", num, what);
+    }
+    return (unsigned)whole;
+}
+
+
+// POKE 'address', 'value' in 'line'
+RT_STATIC void rt_poke(floating address, floating value, line_number line)
+{
+    unsigned at = rt_address(address, line, "the address of POKE");
+    memory_poke(at, (unsigned)rt_byte(value, line, "the value of POKE"));
+}
+
+
+// PEEK('address') in 'line'
+RT_STATIC floating rt_peek(floating address, line_number line)
+{
+    return (floating)memory_peek(rt_address(address, line, "the address of PEEK"));
 }
 
 

@@ -6,6 +6,7 @@
 #include <runtime/filespec.h>
 #include <runtime/init.h>
 #include <runtime/istream.h>
+#include <runtime/memory.h>
 #include <runtime/ostream.h>
 #include <runtime/types.h>
 #include <runtime/unicode.h>
@@ -252,9 +253,9 @@ static int disk_get_message(disk_device* dev)
         dev->message_pos = 0;
     }
     int byte = (unsigned char)dev->message[dev->message_pos++];
-    runtime.io_status = 0;
+    runtime.memory.ram[MEMORY_ST] = 0;
     if (dev->message_pos == dev->message_len) {
-        runtime.io_status = ST_END;
+        runtime.memory.ram[MEMORY_ST] = ST_END;
         disk_message(dev, DOS_OK, 0, 0);
     }
     return byte;
@@ -282,7 +283,7 @@ static int disk_get(void* user, istream_how how)
         }
         if (ch->at_end) {
             if (how == istream_line) {
-                runtime.io_status |= ST_END;
+                runtime.memory.ram[MEMORY_ST] |= ST_END;
                 return ISTREAM_END;
             }
             disk_take(ch, DISK_AFTER_END, false);
@@ -290,12 +291,12 @@ static int disk_get(void* user, istream_how how)
     }
     int byte = ch->bytes[ch->bytes_pos++];
     if (ch->at_end) {
-        runtime.io_status = ST_END | ST_TIMEOUT_READ;
+        runtime.memory.ram[MEMORY_ST] = ST_END | ST_TIMEOUT_READ;
     } else if (ch->bytes_pos == ch->bytes_len && ch->bytes_last) {
         ch->at_end = true;
-        runtime.io_status = ST_END;
+        runtime.memory.ram[MEMORY_ST] = ST_END;
     } else {
-        runtime.io_status = 0;
+        runtime.memory.ram[MEMORY_ST] = 0;
     }
     return byte;
 }
@@ -501,7 +502,7 @@ RT_STATIC void disk_open(int device, int sa, char_range name)
 {
     disk_device* dev = disk_device_of(device);
     disk_channel* ch = &dev->channels[sa];
-    runtime.io_status = 0;
+    runtime.memory.ram[MEMORY_ST] = 0;
     if (sa == 15) {
         disk_reset_channel(ch);
         disk_run(dev, name);

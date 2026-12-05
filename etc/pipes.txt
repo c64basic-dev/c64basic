@@ -1,0 +1,132 @@
+Programs in pipes
+=================
+
+How a compiled BASIC program can be used as a tool in a shell, as sort,
+cut or tail are: read standard input to its end, write standard output,
+and go on in a pipe.
+
+This is about what the program sees. How INPUT and GET work is in
+etc/keyboard.txt, and logical files on the keyboard in etc/devices.txt.
+
+The open points are listed at the end.
+
+
+An example
+----------
+
+bas/milestones/22-tail.bas writes the last 10 lines of its standard
+input, as tail does without arguments:
+
+    10 REM WRITE THE LAST 10 LINES OF STANDARD INPUT, AS TAIL DOES
+    20 N=10:DIM L$(N-1):C=0:P$=""
+    30 OPEN 1,0
+    40 GET#1,K$
+    50 IF K$=CHR$(13) THEN GOSUB 200:GOTO 40
+    60 IF K$<>"" THEN P$=P$+K$:GOTO 40
+    70 IF ST<>64 THEN 40
+    80 IF P$<>"" THEN GOSUB 200
+    90 CLOSE 1:IF C=0 THEN END
+    100 S=0:IF C>N THEN S=C-N
+    110 FOR I=S TO C-1:PRINT L$(I-INT(I/N)*N):NEXT
+    120 END
+    200 L$(C-INT(C/N)*N)=P$:C=C+1:P$="":RETURN
+
+It is used as any other tool:
+
+    c64basicc -o tail tail.bas
+    seq 1 1000 | ./tail
+    ./tail < log.txt | sort
+
+
+Reading to the end
+------------------
+
+The input ends when ST is 64. ST is set by the read that found the end,
+so it is tested right after that read, and before the next one:
+
+- GET and GET# give "" at the end, and ST is 64.
+- INPUT and INPUT# give an empty line at the end, so the variables keep
+  their values, and ST is 64.
+
+The end never stops the program. It goes on as with any other value, and
+it is up to the program to test ST; a loop that does not, runs for ever.
+
+GET from a pipe also gives "" when nothing has come yet, with ST still 0,
+after waiting at most a millisecond. So "" alone is not the end: only ""
+with ST 64 is (line 70 above). The short wait keeps a loop such as this
+one from using a processor while it waits for a slow program before it in
+the pipe.
+
+A line from a file or a pipe ends with CHR$(13), whether it ends with LF
+or CR LF. The last line may have no newline; it is still read, and the end
+comes after it (line 80 above).
+
+
+Reading lines
+-------------
+
+Which statement to read with depends on what the lines are:
+
+- GET# on the keyboard, OPEN 1,0, as above, takes a line as it is: with
+  ',', ':', quotes and spaces at both ends. It writes nothing. This is
+  what a tool on text should use.
+- INPUT# on the keyboard reads values, not lines: it cuts at ',' and ':'
+  and skips leading spaces, as INPUT does. It writes nothing either. It
+  suits input of numbers or of fields separated by ','.
+- INPUT writes its prompt, "? ", and, when standard input is not a
+  terminal, the line it read. That makes the output look as on the screen,
+  which is right for a program that talks to a person, and wrong in a pipe.
+  A tool does not use INPUT.
+
+
+Writing
+-------
+
+What PRINT writes goes to standard output, which may be a terminal, a file
+or a pipe:
+
+- To a terminal, output is shown at once at the end of each line, and
+  always before the program reads from the keyboard, so a prompt without a
+  newline is seen while the program waits.
+- To a file or a pipe, output is collected and written in large blocks,
+  as other tools do, which is much faster. It is all written when the
+  program ends, also when it stops with an error.
+- Errors go to standard error, never to standard output, so they are not
+  part of what the next tool in the pipe reads. A program that stops with
+  an error ends with a status that is not 0, so the shell sees it failed.
+- When standard output is not a terminal, the control codes for the
+  screen, such as {CLR}, colours and cursor movement, are left out, so a
+  file or the next tool only gets the text. PRINT CHR$(147) to a pipe
+  writes nothing. CHR$(13) ends a line, as on the screen. See
+  etc/screen.txt.
+
+A program is its own process, and nothing is shared with others in the
+pipe: in "./a | ./b", a's PRINT is b's keyboard.
+
+
+The terminal
+------------
+
+When standard input or output is a terminal, the program must leave it as
+it found it, as other tools do:
+
+- The first GET from a terminal turns off its line editing and echo;
+  INPUT turns them on while it reads, and they are turned on again when
+  the program ends, also when it is stopped with Ctrl-C (etc/keyboard.txt).
+- The program writes on the terminal where the cursor is, and what it has
+  written stays when it ends. It does not switch to a screen of its own,
+  as full-screen programs such as less do, even after {CLR}.
+
+
+Open points
+-----------
+
+- Whether a full-screen program may switch to a screen of its own, and
+  how it asks for it, is to be looked at again with more programs.
+- A loop that waits for a key from a terminal, such as
+  10 GET K$:IF K$="" THEN 10, keeps a processor busy, as GET does not wait
+  there; a game calls GET in its main loop. To be looked at with the
+  screen.
+- A BASIC program cannot yet see arguments from the command line, so a
+  tool cannot take a number of lines or a file name; only the options of
+  the runtime, such as --disk, are taken.

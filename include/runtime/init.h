@@ -14,9 +14,11 @@
 #include "disk.h"
 #include "input.h"
 #include "keyboard.h"
+#include "memory.h"
 #include "pool.h"
 #include "region.h"
 #include "rnd.h"
+#include "screen.h"
 #include "stats.h"
 #include "util.h"
 
@@ -41,8 +43,9 @@ typedef struct {
     clock_state     clock;          // The clock of TI and TI$
     input_state     input;          // The line INPUT takes apart
     keyboard_state  keyboard;       // The keyboard, standard input
+    screen_state    screen;         // The screen, standard output
+    memory_state    memory;         // The memory of POKE and PEEK
     disk_state      disks;          // The disk drives, devices 8 to 15
-    int             io_status;      // ST, the status of I/O
     struct {
         timers begin;
     } stats;

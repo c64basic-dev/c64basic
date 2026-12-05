@@ -17,6 +17,17 @@ By choice
 These are left out on purpose. Each may be taken up again, but nothing is
 planned.
 
+Speed: a program runs as fast as it can, which is meant to be about a
+million times as fast as on the C64, and is never slowed down to the speed
+of the C64. So a delay made with an empty loop, such as
+FOR I=1 TO 1000:NEXT, takes almost no time, and a game that keeps its pace
+with such loops runs far too fast. For the real experience of such
+programs, use an emulator of the C64, such as VICE. TI and TI$ follow the
+real time, 60 jiffies a second, so a program can wait with them:
+
+    10 T=TI+60
+    20 IF TI<T THEN 20
+
 Disk drives: only the first step of the 1541 (see etc/disk.txt):
 - No wildcards, "*" and "?", in names.
 - No relative files (REL, ",L") and no P (position) command.
@@ -45,15 +56,15 @@ Not yet
 
 These are to come.
 
-- The memory of the C64: PEEK, POKE, WAIT, SYS and USR. ST is to be at
-  address 144 then.
+- More of the memory of the C64: WAIT, SYS and USR, and addresses that do
+  something on the C64 beyond the screen and ST, such as the position of
+  the cursor, the keyboard buffer and the sound chip (etc/memory.txt).
 - Disks as .d64 images (--disk 8=disk.d64), in RAM, or embedded in the
   program; only a native directory is a disk now (etc/disk.txt).
 - LOAD, SAVE and VERIFY with a disk while the program runs.
 - The directory of a disk as a file, "$", and LOAD "$" in the editor.
-- The screen: the cursor keys and function keys for GET, control codes such
-  as {CLR} and the colours when printed, PRINT CHR$(13) as a new line, and
-  reading from the screen (device 3) with INPUT# and GET#.
+- Reading from the screen (device 3) with INPUT# and GET# (see
+  etc/screen.txt).
 - The printer anywhere but standard output.
 - On Windows: keys outside ASCII for GET, and GET from a pipe without
   waiting.

@@ -39,6 +39,8 @@ int main(int argc, char* argv[])
     testing_add("dirdrive", test_dirdrive);
     testing_add("fsys", test_fsys);
     testing_add("input", test_input);
+    testing_add("keyboard", test_keyboard);
+    testing_add("memory", test_memory);
     testing_add("cmdline", test_cmdline);
     testing_add("error", test_error);
     testing_add("ostream", test_ostream);
@@ -47,6 +49,7 @@ int main(int argc, char* argv[])
     testing_add("pool", test_pool);
     testing_add("region", test_region);
     testing_add("rnd", test_rnd);
+    testing_add("screen", test_screen);
     testing_add("stats", test_stats);
     testing_add("unicode", test_unicode);
     testing_add("utf8", test_utf8);

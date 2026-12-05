@@ -1,0 +1,114 @@
+The memory
+==========
+
+What PEEK and POKE reach: the memory of the C64, with its RAM, its ROMs and
+its I/O, as later machine code will see it too. The screen memory and the
+colours are in etc/screen.txt.
+
+The open points are listed at the end.
+
+
+The address space
+-----------------
+
+An address is 0 to 65535, and a byte 0 to 255; anything else is an error,
+as on the C64, which says why:
+
+    Error in line 10: Illegal quantity: 65536 is not 0 to 65535, as the address of POKE must be
+
+A number with a fraction is made whole first, so POKE 1027.9,65.7 is
+POKE 1027,65.
+
+As on the C64, there are 64 KB of RAM, the ROMs of BASIC (8 KB), of the
+KERNAL (8 KB) and of the character set (4 KB), and 4 KB of I/O, in an
+address space of 64 KB. What a PEEK sees in each part, and where a POKE
+goes, is chosen by the processor port at address 1, bits 0 to 2, as on the
+C64. As the C64 starts, with 55 at address 1:
+
+    0-40959         RAM
+    40960-49151     BASIC ROM ($A000-$BFFF)
+    49152-53247     RAM
+    53248-57343     I/O ($D000-$DFFF)
+    57344-65535     KERNAL ROM ($E000-$FFFF)
+
+A POKE where there is ROM goes to the RAM below it, which a PEEK sees when
+address 1 shows RAM there instead:
+
+    POKE 1,54   RAM instead of BASIC
+    POKE 1,53   RAM instead of BASIC and KERNAL
+    POKE 1,51   the ROM of the character set instead of I/O
+    POKE 1,48   RAM everywhere
+    POKE 1,55   as the C64 starts
+
+So the usual way to copy the character set from ROM to RAM works:
+
+    10 POKE 56334,PEEK(56334)AND254:POKE 1,PEEK(1)AND251
+    20 FOR I=0 TO 2047:POKE 12288+I,PEEK(53248+I):NEXT
+    30 POKE 1,PEEK(1)OR4:POKE 56334,PEEK(56334)OR1
+
+Address 0 says which bits of address 1 are outputs; a bit that is an
+input is read as 1, so it chooses as if set.
+
+
+Addresses that do something
+---------------------------
+
+    0, 1            the processor port (above)
+    144             ST, the status of I/O
+    198             the number of keys in the keyboard buffer, at most 10
+    199             not 0 while {RVON} is in effect
+    211             the column of the cursor in its logical line, 0 to 79,
+                    in screen mode
+    214             the row of the cursor, 0 to 24, in screen mode
+    217-241         for each row, whether it starts a logical line (bit 7
+                    set) or goes on with the one above, in screen mode
+    631-640         the keyboard buffer: keys in PETSCII
+    646             the colour of text, which the colour codes set
+    1024-2023       the screen memory (etc/screen.txt)
+    53272           the character set (etc/screen.txt)
+    53280, 53281    the border and background colours (etc/screen.txt)
+    55296-56295     the colour memory (etc/screen.txt)
+
+On the C64 the KERNAL keeps these in RAM as it runs. Here the runtime
+keeps them there instead, so a program sees and changes them as on the
+C64, and machine code will too:
+
+- POKE 214 and 211 move the cursor in screen mode; on the C64 a SYS to the
+  KERNAL is often needed after them, which is not.
+- POKE 646 sets the colour of text, and POKE 199,1 reverse, also in line
+  mode on a terminal.
+- Keys put in the keyboard buffer come before those typed, for GET and
+  INPUT alike, as a C64 program can type for itself:
+
+      10 POKE 631,89:POKE 632,13:POKE 198,2:INPUT A$
+
+  gives A$ the value "Y". POKE 198,0 empties the buffer, and on a
+  terminal also drops the keys typed and not yet taken, as it does on the
+  C64.
+
+The rest of the I/O keeps what is written there, so PEEK gives it back,
+but nothing more happens: the timers, the sound chip, the sprites, the
+joysticks and the rest are not there. The same holds for the rest of the
+RAM that the KERNAL and BASIC use on the C64: it is plain RAM here, as
+BASIC and the KERNAL are not run.
+
+RAM is 0 when the program starts; on the C64 it holds a pattern of 0 and
+255 from power on, and what BASIC and the KERNAL put there.
+
+
+Open points
+-----------
+
+- SYS, USR and WAIT, and with them machine code; the memory is laid out
+  for them.
+- The registers of the I/O that a BASIC program uses most, such as the
+  joysticks, the raster line and the sound chip, may come one at a time.
+- Other addresses of the KERNAL and BASIC that programs use, such as 197
+  for the key held down and 648 for where the screen memory is, are plain
+  RAM.
+- PEEK(198) counts only the keys a program put in the buffer, not those
+  typed in the terminal and not yet taken.
+- In line mode, 211 and 214 are not kept, as the runtime does not know
+  where the cursor of the terminal is.
+- The VIC registers repeat every 64 bytes from 53248 on the C64; here only
+  53272, 53280 and 53281 do something, at those addresses.

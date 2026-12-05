@@ -2,6 +2,7 @@
 #include <runtime/chars.h>
 #include <runtime/error.h>
 #include <runtime/ostream.h>
+#include <runtime/screen.h>
 #include <runtime/util.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -26,8 +27,8 @@ static void putc_on_stderr(void* user, char ch)
 
 
 // Standard devices
-RT_STATIC ostream std_output = { putc_on_stdout, NULL, 0, '\n' };
-RT_STATIC ostream std_error  = { putc_on_stderr, NULL, 0, '\n' };
+RT_STATIC ostream std_output = { putc_on_stdout, NULL, 0, '\n', OSTREAM_SCREEN, 0 };
+RT_STATIC ostream std_error  = { putc_on_stderr, NULL, 0, '\n', OSTREAM_PLAIN, 0 };
 
 
 // Set up a stream writing through 'put', at column 0
@@ -37,17 +38,56 @@ RT_STATIC void ostream_init(ostream* out, put_fn* put, void* user)
     out->user   = user;
     out->column = 0;
     out->newline = '\n';
+    out->screen = OSTREAM_PLAIN;
+    out->held   = 0;
+}
+
+
+// The first byte of the UTF-8 of U+0080 to U+00BF, which holds the control
+// codes of the C64 from 128 to 159
+#define C1_LEAD 0xC2u
+
+
+// A byte to the screen that is, or may be part of, a control code: one from
+// 0 to 31, or the two bytes of one from 128 to 159, which is carried out
+static void emit_on_screen(ostream* out, unsigned char byte)
+{
+    if (out->held) {
+        out->held = 0;
+        if (byte >= 0x80u && byte <= 0x9Fu) {
+            screen_control(out, byte);
+            return;
+        }
+        out->put(out->user, (char)C1_LEAD);
+        ++out->column;
+        out->put(out->user, (char)byte);
+    } else if (byte == C1_LEAD) {
+        out->held = 1;
+    } else {
+        screen_control(out, byte);
+    }
 }
 
 
 // Write one byte and keep the column up to date: a newline goes back to
 // column 0, and every printable ASCII character or first byte of a UTF-8
-// sequence moves one column on. Other control characters do not move it
-// TODO: control codes that move the cursor, once the screen is in place
+// sequence moves one column on. Other control characters do not move it.
+// To the screen, the control codes of the C64 are carried out instead, and
+// in screen mode, the screen takes every byte
 static void emit(ostream* out, char ch)
 {
-    out->put(out->user, ch);
     unsigned char byte = (unsigned char)ch;
+    if (out->screen) {
+        if (out->screen == OSTREAM_FULL) {
+            screen_byte(out, byte);
+            return;
+        }
+        if (byte < 0x20u || byte == C1_LEAD || out->held) {
+            emit_on_screen(out, byte);
+            return;
+        }
+    }
+    out->put(out->user, ch);
     if (ch == '\n' || ch == '\r') {
         out->column = 0;
     } else if (byte >= 0x20u && byte != 0x7Fu && (byte & 0xC0u) != 0x80u) {

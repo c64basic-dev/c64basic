@@ -62,14 +62,39 @@ without a prompt, a C64 program opens the keyboard as a file and uses
 INPUT#; see etc/devices.txt.
 
 
+Capitals
+--------
+
+On the C64 a key without SHIFT gives a capital, in the mode it starts in,
+so a program written for it often tests for "Y" only. So from a terminal,
+the letters a to z become A to Z, for INPUT and GET alike, and "y" typed
+is "Y". Other letters, such as æ, ø and å, are left as they are typed, as
+the C64 had only A to Z.
+
+The option --keep-case keeps a to z as they are typed:
+
+    ./prog --keep-case
+
+From a file or a pipe, letters are always taken as they are, as that is
+text to be read, not keys typed.
+
+In line mode, INPUT reads its line as the terminal edits it, so the
+terminal shows the letters as typed, while the program gets capitals. In
+screen mode, INPUT types its line on the screen itself, in capitals
+(etc/screen.txt).
+
+
 GET
 ---
 
 GET takes one key into each of its variables, without showing it:
 
-- GET never waits. When no key has come, it gives "", as on the C64. This
-  holds for a terminal and for a pipe; from a file, a key is always there
-  until the file ends.
+- GET does not wait. When no key has come, it gives "", as on the C64.
+  From a terminal it gives "" at once. From a pipe it waits at most a
+  millisecond for a key to come, so a program that loops on GET until the
+  input ends does not keep a processor busy while the program before it
+  in the pipe works. From a file, a key is always there until the file
+  ends.
 - RETURN is CHR$(13), as on the C64, and so is the end of a line from a
   file or pipe, whether it is LF or CR LF. The key that deletes backwards
   (127 or 8) is CHR$(20), the DEL of the C64.
@@ -79,16 +104,47 @@ GET takes one key into each of its variables, without showing it:
 
       Error in line 10: Syntax error: GET reads the key "A", which is not a number
 
-- Letters come as they are typed, so "y" is not "Y". On the C64 a key
-  without SHIFT gives a capital in the mode it starts in, so a program
-  written for it may test for "Y" only. Type Y, or let the program accept
-  both.
 - In a terminal, the first GET turns off the terminal's line editing and
   its echo, so keys come at once and are not shown. INPUT turns them on
   again while it reads its line, and so does the end of the program, also
   when it is stopped with Ctrl-C.
 - What the program has written is shown before GET looks for a key, so a
   prompt without a newline is seen while the program waits.
+
+
+The cursor and function keys
+----------------------------
+
+A terminal sends the cursor keys and function keys as several characters,
+beginning with ESC. From a terminal, GET gets the code the C64 has for the
+key instead, in one string:
+
+    Key                 Code     Name
+    ---                 ----     ----
+    Up, Down            145, 17  {UP}, {DOWN}
+    Left, Right         157, 29  {LEFT}, {RGHT}
+    Home                19       {HOME}
+    SHIFT+Home          147      {CLR}
+    Insert              148      {INST}
+    Backspace           20       {DEL}
+    F1, F3, F5, F7      133-136  {F1}, {F3}, {F5}, {F7}
+    F2, F4, F6, F8      137-140  {F2}, {F4}, {F6}, {F8}
+
+On the C64 F2, F4, F6 and F8 are F1, F3, F5 and F7 with SHIFT. Keys the C64
+does not have, such as Delete, End, Page Up and F9, are ignored. ESC alone
+gives CHR$(27); it is told from the start of a key when nothing follows it
+within 25 milliseconds.
+
+So a program can move something about with the cursor keys:
+
+    10 GET K$:IF K$="" THEN 10
+    20 IF K$=CHR$(145) THEN PRINT "UP"
+    30 IF K$=CHR$(17) THEN PRINT "DOWN"
+    40 GOTO 10
+
+INPUT does not get these codes. In line mode the terminal edits the line
+with them, as it does for other programs; in screen mode, left and right
+move the cursor in the line (etc/screen.txt).
 
 
 The end of the input
@@ -122,12 +178,9 @@ ST is 0 until there is I/O, and stays 64 once standard input has ended.
 Open points
 -----------
 
-- The cursor keys and function keys, which a terminal sends as several
-  characters, are not yet turned into the C64's codes. They will come with
-  the screen.
-- PRINT CHR$(13) writes a CR, not a new line; for now, end a line with
-  PRINT. This too comes with the screen.
-- Whether letters typed in lower case should become capitals, perhaps by
-  an option, is to be looked at again.
+- In line mode, INPUT shows the letters as typed, while it gives
+  capitals, as the terminal edits the line.
+- On Windows, the cursor and function keys are turned into the codes as
+  the console sends them, but this has not been tried.
 - On Windows, GET from a terminal only takes ASCII keys, and GET from a
   pipe waits for a key.

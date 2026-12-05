@@ -2,9 +2,11 @@
 #include <runtime/init.h>
 #include <runtime/input.h>
 #include <runtime/keyboard.h>
+#include <runtime/memory.h>
 #include <runtime/pool.h>
 #include <runtime/region.h>
 #include <runtime/rnd.h>
+#include <runtime/screen.h>
 #include <runtime/stats.h>
 #include <runtime/util.h>
 #include <stdbool.h>
@@ -34,4 +36,6 @@ RT_STATIC void init_runtime(int argc, char* argv[])
     rnd_init();
     clock_init();
     runtime.keyboard.terminal = -1;
+    memory_init();
+    screen_init();
 }

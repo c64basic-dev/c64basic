@@ -413,7 +413,27 @@ $(MILESTONE.DIR)/%.ok: $(MILESTONE.DIR)/%$X bas/milestones/%.out $$(MILESTONE.ER
 	$(if $(MILESTONE.ERR),cmp $(MILESTONE.DIR)/$*.errgot $(MILESTONE.ERR))
 	touch $@
 
-milestones: $(MILESTONE.OK)
+# A program with a file of what the terminal is to show (.screen) runs in a
+# pseudo-terminal of 25 by 40 under ptyrun, which types the keys of its
+# .keys file, if there is one, and writes what the terminal shows, with the
+# colours if the .screen file has them; that is compared. There are no
+# pseudo-terminals on Windows, so these are left out there, as they are for
+# C++ compilers
+SCREEN.NAMES := $(notdir $(basename $(wildcard bas/milestones/*.screen)))
+SCREEN.OK    := $(if $(IF_C),$(if $(IF_WINDOWS),,$(SCREEN.NAMES:%=$(MILESTONE.DIR)/%.screen-ok)))
+SCREEN.KEYS   = $(wildcard bas/milestones/$*.keys)
+SCREEN.RUN    = cd $(MILESTONE.DIR)/$*.run && $(CURDIR)/$(OUT)/bin/ptyrun$X \
+                $$(grep -q '^=== .*colours$$' $(CURDIR)/bas/milestones/$*.screen && echo -c) \
+                $(if $(SCREEN.KEYS),-k $(CURDIR)/$(SCREEN.KEYS)) ../$*$X
+
+$(MILESTONE.DIR)/%.screen-ok: $(MILESTONE.DIR)/%$X bas/milestones/%.screen $$(SCREEN.KEYS) $(OUT)/bin/ptyrun$X
+	rm -rf $(MILESTONE.DIR)/$*.run
+	mkdir $(MILESTONE.DIR)/$*.run
+	($(SCREEN.RUN)) > $(MILESTONE.DIR)/$*.screen-got
+	cmp $(MILESTONE.DIR)/$*.screen-got bas/milestones/$*.screen
+	touch $@
+
+milestones: $(MILESTONE.OK) $(SCREEN.OK)
 
 
 # -----------------------------------------------------------------------------

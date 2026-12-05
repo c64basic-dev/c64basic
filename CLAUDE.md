@@ -98,6 +98,13 @@ Some of it may later move into a README.
   ST and the native file system.
 - `etc/keyboard.txt` - how INPUT and GET read standard input, which may be a
   terminal, a file or a pipe, and what a programmer should know about it.
+- `etc/screen.txt` - how PRINT shows output on standard output, and what
+  the control codes do on a terminal and in a file or pipe; screen mode
+  and the screen memory.
+- `etc/memory.txt` - what PEEK and POKE reach: RAM, ROM and I/O, and the
+  processor port that chooses between them.
+- `etc/pipes.txt` - programs as tools in a shell pipe: the end of the input,
+  how to read lines, and output to a file or pipe.
 - `etc/unsupported.txt` - what this BASIC does not do, by choice or not yet:
   our own limits, where `etc/limits.txt` is about those of the C64. Update
   it whenever something is left out, or comes in.
@@ -297,14 +304,43 @@ The modules:
   `rt_get_number()` for each variable; from a terminal, the runtime turns
   off its line editing and echo at the first GET, so GET never waits, and
   turns them on again for INPUT, at the end of the program and on Ctrl-C.
-  GET never waits, also not on a pipe (`poll()`). When standard input
-  ends, INPUT gets an empty line and GET no key, and ST gets 64, so
+  From a terminal, `keyboard_get()` makes a to z capitals, unless
+  --keep-case, and turns the escape sequences of the cursor and function
+  keys into the codes of the C64 (`keyboard_escape_code()`), for GET only.
+  GET does not wait on a terminal, and at most a millisecond on a pipe
+  (`poll()`), so a loop on GET does not keep a processor busy. When
+  standard input ends, INPUT gets an empty line and GET no key, and ST
+  gets 64, so
   programs can read files and pipes to their end. PRINT, PRINT# and CMD
   write to `rt_out`, which is standard output unless CMD or PRINT# sets
   it to a file; the logical files of OPEN are a table of 256 in the
   support code, which knows the keyboard (0), the screen (3) and the
   printer (4), both of the latter on standard output for now, and sends
-  the disks (8 to 15) to the runtime. INPUT# and GET# read from `rt_in`,
+  the disks (8 to 15) to the runtime. `std_output` is the screen
+  (`screen.c`): `emit()` in `ostream.c` hands it the control codes of the
+  C64, from 0 to 31 and the two UTF-8 bytes of 128 to 159, and everything
+  else takes the usual fast path. On a terminal the codes become ANSI
+  escape sequences, otherwise they are left out; the column follows them
+  either way. The first {CLR} on a terminal turns on screen mode
+  (`OSTREAM_FULL`): every byte goes to `screen_byte()`, onto a 40 by 25
+  screen with the logical lines of the C64 in `runtime.screen`, which
+  `screen_show()` draws in the alternate screen, sending only what has
+  changed, before the keyboard is read and every 20 ms. INPUT then edits
+  its line on that screen (`keyboard_edit_line()`). At the end the last
+  screen is written as lines. POKE and PEEK go to `memory.c`: 16 banks
+  of 4 KB in `peek_banks` and `poke_banks`, each a pointer to RAM or ROM,
+  or a function for the I/O at $D000 and for writes to $0000-$0FFF (the
+  processor port, which maps the banks, and the screen memory). The
+  screen memory holds screen codes and the colour memory colours, as on
+  the C64; the screen shows them through the PETSCII tables of
+  `runtime/petscii.c`, which the common module uses too, with a side
+  table for characters PRINT wrote that have no screen code. ST is the
+  byte at 144, and the runtime keeps other state where the KERNAL keeps
+  it, so programs and later machine code share it: the cursor at 211/214,
+  reverse at 199, the colour of text at 646, the rows of the logical lines
+  at 217-241 and the keyboard buffer at 198/631. Writes there go through
+  the handler of $0000-$0FFF, which tells the screen or the keyboard. `terminal.c` sets back the keyboard and the screen at exit
+  and on SIGINT and SIGTERM. INPUT# and GET# read from `rt_in`,
   the keyboard or a channel of a disk, through the same runtime as INPUT
   and GET. Letters are taken as typed, which is to be looked at again (a
   TODO in `input.h`). Disks are in three layers in the runtime, as the
@@ -391,7 +427,15 @@ The modules:
   errors, runs it and compares its output. A program that is to stop with an
   error also has a file of what it writes to standard error (`.err`); it must
   then fail, and that is compared too. Generated programs are C only and
-  need the math library (`-lm`).
+  need the math library (`-lm`). A program with a file of what the terminal
+  is to show (`.screen`) runs instead under `ptyrun` (`standalone`), in a
+  pseudo-terminal of 25 by 40, which types the keys of its `.keys` file and
+  writes what the terminal shows: the last alternate screen, the normal
+  screen, their colours if the `.screen` file has them, and whether the
+  terminal was left as it was found. That is compared. These are left out
+  on Windows, which has no pseudo-terminals, and for C++ compilers. To
+  write a `.screen` file, run `ptyrun` by hand, look at what it writes,
+  and keep it.
 - `standalone` holds small, independent programs, one per `.c` file, that
   use no other module: tools that run during the build, such as `bin2c` and
   `amalgamate`, and tools meant to be run by hand while developing. As they

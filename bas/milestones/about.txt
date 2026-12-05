@@ -8,7 +8,10 @@ and, once it is, the date it was reached. A program with a file of its
 expected output (.out) is compiled, run and checked by 'make milestones',
 part of 'make test'. A program that is to stop with an error also has a file
 of what it writes to standard error (.err); it must then fail, and that is
-checked too. A goal may have more than one program, with the same number.
+checked too. A program with a file of what the terminal is to show
+(.screen) runs in a pseudo-terminal of 25 by 40 under ptyrun instead, which
+types the keys of its .keys file, if any; this is left out on Windows. A
+goal may have more than one program, with the same number.
 
 
 01-primes.bas
@@ -535,10 +538,10 @@ code {RVS ON} is listed in braces, where the C64 shows a reverse R.
 
 17-new.bas: NEW ends the program, as END does.
 
-Expected output, also in 17-list.out and 17-new.out ({RVS ON} is written
-as the control character, 18, by PRINT):
+Expected output, also in 17-list.out and 17-new.out. PRINT carries out
+{RVS ON} on a terminal, and leaves it out to a file (etc/screen.txt):
 
-LINES 20-40:A{RVS ON}B 6.28318531 
+LINES 20-40:AB 6.28318531 
 
 20 PRINT"A{RVS ON}B";:FOR I=1TO 2
 30 NEXT  :  GO TO 40
@@ -775,3 +778,214 @@ CAROL 30 DAVE 40  64
 ONE+TWO 64 
 
 Error in line 20: Illegal quantity: CHR$(960) cannot be written to a file of bytes, which only holds CHR$(0) to CHR$(255)
+
+
+22-tail.bas
+-----------
+
+Purpose: A program that is of use as a tool in a pipe, as tail without
+         arguments: it writes the last 10 lines of its standard input
+         (etc/pipes.txt). It must go on working as the screen comes
+Set:     2026-12-05
+Reached: 2026-12-05
+
+The program opens the keyboard as file 1 and takes the keys with GET#, so
+a line is not cut at ',' or ':' as INPUT# would cut it, and nothing is
+written but the lines. A line is ended by CHR$(13); the keys before it
+are kept in a ring of 10 strings. When GET# gives "" with ST 64, the input
+has ended, and a last line without a newline is kept too. Then the lines
+are written, the oldest first.
+
+22-tail.in has 14 lines: with ',', ':', spaces at both ends, quotes, an
+empty line and letters outside ASCII, and the last one without a newline.
+No input at all writes nothing, which is why line 90 ends the program
+before the FOR loop, which runs at least once on the C64.
+
+Expected output, also in the .out file:
+
+"line 5" in quotes
+line 6
+
+line 8 after an empty line
+line 9
+line 10
+line 11
+løbbe 12 in UTF-8
+line 13
+line 14 without a newline
+
+
+23-screen.bas
+-------------
+
+Purpose: The control codes of the C64 on the screen, which is standard
+         output: carried out with ANSI escape sequences on a terminal,
+         left out to a file or pipe (etc/screen.txt)
+Set:     2026-12-05
+Reached: 2026-12-05
+
+The milestones run with standard output to a file, so this one shows the
+codes left out, and the column following them as on a terminal, which POS
+gives. {CLR} and the colours write nothing (line 10). {LEFT} moves the
+column back, so POS is 0 after "AB" and two {LEFT}, and X comes after AB
+in the file, where the terminal shows it over A (line 20). CHR$(13) and
+CHR$(141) end the line, as on the C64 (line 30). {RVON} and {RVOF} write
+nothing, and {HOME} goes to column 0 (line 40). {RGHT} moves the column on
+(line 50). {DOWN}, {UP}, {INST}, the function keys and the codes that
+switch the character set do not move it (line 60), {DEL} moves it back
+(line 70), and other characters outside ASCII move it one each (line 80).
+
+What a terminal gets is tested in src/runtime/screen.test.c.
+
+Expected output, also in the .out file:
+
+HELLO 5 
+AB 0 X
+1
+2
+3
+REVERSE  0 
+ 2      T
+ 0 
+ABC 1 
+æπ€ 3 
+
+
+24-poke.bas and its errors
+--------------------------
+
+Purpose: POKE and PEEK, with the screen memory, the colour memory, the
+         border and background, the character set and ST in the memory
+         (etc/screen.txt)
+Set:     2026-12-05
+Reached: 2026-12-05
+
+The milestones do not run on a terminal, so the screen stays in line mode,
+but the screen memory keeps what POKE puts there.
+
+24-poke.bas: Screen codes are read back, 129 being A in reverse, and the
+screen memory is spaces, 32, where nothing was put, as the C64 clears the
+screen when it starts (lines 10 and 20). The
+colour memory keeps four bits (lines 30 and 40). PEEK of the border and
+background colours has the high four bits set (lines 50 and 60). 53272 is
+21 at the start, and 23 after POKE 53272,23 or {SWLC}, and back with
+{SWUC}; the screen codes do not change with it (lines 70 and 80). Other
+addresses are RAM, which is 0 until written (line 90). Numbers are made
+whole as on the C64 (line 100). ST is address 144 (line 110).
+
+24-poke-address-error.bas, 24-poke-value-error.bas and 24-peek-error.bas:
+An address must be 0 to 65535, and a value 0 to 255.
+
+Expected output, also in the .out and .err files:
+
+ 1  129  32  32 
+ 1  15 
+ 240  241 
+ 21 
+ 23  1 
+ 21  1 
+ 123  0 
+ 65 
+ 64  64 
+ 0 
+
+Error in line 10: Illegal quantity: 65536 is not 0 to 65535, as the address of POKE must be
+Error in line 10: Illegal quantity: 256 is not 0 to 255, as the value of POKE must be
+Error in line 10: Illegal quantity: -1 is not 0 to 65535, as the address of PEEK must be
+
+
+25-memory.bas
+-------------
+
+Purpose: The address space of the C64: RAM, the ROMs of BASIC, the KERNAL
+         and the character set, and I/O, as the processor port at address
+         1 chooses (etc/memory.txt)
+Set:     2026-12-05
+Reached: 2026-12-05
+
+The vectors of RESET in the KERNAL ROM and of a cold start in the BASIC
+ROM are read (line 10). The usual way to copy the character set from ROM
+to RAM, with I/O switched off, gives the 8 bytes of "@" (lines 20 to 50).
+A POKE where BASIC ROM is goes to the RAM below it, which is seen when
+address 1 shows RAM there (lines 60 and 70).
+
+Expected output, also in the .out file:
+
+ 64738  58260 
+ 60  102  110  110  96  98  60  0 
+ 148  42  148 
+
+
+26-kernal.bas
+-------------
+
+Purpose: The addresses where the KERNAL of the C64 keeps the keyboard
+         buffer, the colour of text and reverse, which the runtime keeps
+         there too (etc/memory.txt)
+Set:     2026-12-05
+Reached: 2026-12-05
+
+Keys put in the keyboard buffer at 631, with their number at 198, come
+first for GET (line 20) and INPUT (line 30), RETURN being 13. Lowering 198
+drops the last keys (line 40), and it is at most 10 (line 50). The colour
+codes set 646, and POKE 646 is read back (line 60). {RVON} sets 199 and
+{RVOF} or RETURN clears it (lines 70 and 80). The cursor at 211 and 214,
+and the rows of the logical lines, are only kept in screen mode, which the
+milestones do not run in; they are tested in src/runtime/screen.test.c.
+
+Expected output, also in the .out file:
+
+H 2 
+? I
+[I] 0 
+[A]
+ 10 
+ 2  5 
+ 1  0 
+ 1 
+ 0 
+
+
+27-screen-mode.bas, 27-screen-input.bas, 27-screen-poke.bas,
+27-screen-error.bas and 27-line-mode.bas
+-------------------------------------------------------------
+
+Purpose: The screen on a terminal, tested without a person: line mode with
+         the colours of the terminal, and screen mode with the screen of
+         the C64, as etc/screen.txt describes
+Set:     2026-12-05
+Reached: 2026-12-05
+
+These run under ptyrun in a pseudo-terminal of 25 by 40, which types the
+keys of the .keys file, and the .screen files hold what the terminal
+shows: the alternate screen as the program left it, the normal screen
+after it, the colours where they matter, as digits 0 to F for the colours
+of the C64 and letters for those of ANSI, and how the program ended. Every
+one must leave the terminal as it found it.
+
+27-screen-mode.bas: {CLR} turns screen mode on, in the colour set before
+it (line 10). A PRINT of 40 characters leaves an empty row (line 20). TAB(
+moves the cursor, and POS is the column (lines 30 and 40). {LEFT}, {RGHT}
+and {INST} edit the line (line 50). The screen scrolls at the bottom, and
+the last screen stays in the terminal (lines 60 and 70).
+
+27-screen-input.bas: INPUT types its line on the screen, in capitals: two
+DEL and LEFT, then "!" written over "N" (line 20). Keys written over the
+start of the line count, so "12,ab" with LEFT five times and "3" is
+"32,AB" (line 30). GET gets the cursor and function keys as the codes of
+the C64, ESC as 27, and nothing for keys the C64 does not have (line 40).
+
+27-screen-poke.bas: POKE to the border and background turns screen mode
+on (line 10). A row of reverse spaces in red is drawn by POKE (line 20),
+and a ball in the bottom right corner, without the screen scrolling (line
+30). POKE 214, 211 and 646 place the cursor and set the colour (line 40),
+and PEEK sees the ball (line 50). {SWLC} shows the whole screen in lower
+and upper case, the ball becoming a Q as on the C64, while the screen codes
+stay (lines 60 and 70).
+
+27-screen-error.bas: An error in screen mode leaves the alternate screen,
+which stays as lines, and the error follows it.
+
+27-line-mode.bas: Without {CLR}, the colours become those of the terminal,
+reverse ends with the line, {HOME} and {DOWN} move the cursor of the
+terminal, and POKE 646 sets the colour.

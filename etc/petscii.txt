@@ -48,10 +48,13 @@ PETSCII code: {CLR} is PETSCII 147 ($93) and becomes U+0093. CHR$(147) gives
 the same character, so PRINT "{CLR}" and PRINT CHR$(147) do the same thing.
 
 When printed, the control characters are carried out (the screen is cleared,
-the colour changes and so on) and never written to the terminal as they are.
-{SWLC}, {SWUC}, {DISH} and {ENSH}, which switch or lock the character set on
-a Commodore 64, are kept in strings but do nothing when printed: strings are
-already Unicode, so there is no character set to switch.
+the colour changes and so on) and never written to the terminal as they are;
+etc/screen.txt says how.
+{DISH} and {ENSH}, which lock the character set on a Commodore 64, are kept
+in strings but do nothing when printed. {SWLC} and {SWUC} switch the
+character set of the screen memory, which POKE and PEEK use, but not the
+text PRINT writes in line mode: strings are already Unicode, so there is no
+character set to switch for them (etc/screen.txt).
 
 
 Programs saved on a Commodore 64
