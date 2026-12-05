@@ -132,10 +132,40 @@ Compiled programs
 -----------------
 
 The compiler collects every program that is chain-loaded with LOAD and builds
-them into one executable. It finds them with the same rules, while compiling,
-so the names must be constants: LOAD N$ cannot be compiled.
+them into one executable, a program complex. It finds them with the same
+rules, while compiling, so the names must be constants: LOAD N$ cannot be
+compiled. The name is looked up in the directory of the program that has the
+LOAD, and the device number does not matter. A program that is not found is
+an error when compiling, not ?FILE NOT FOUND when the program runs:
 
-A compiled program never loads BASIC programs while it runs.
+    prog.bas:100: error: Program not found: "NEXT"
+
+Each program is built in once, also when several load it, when they load
+each other in a ring, or when a program loads itself, which starts it again.
+
+A compiled program never loads BASIC programs while it runs. LOAD in it
+does what it does on the C64, except where the C64 goes wrong:
+
+- The program it loads starts at its first line.
+- The variables are kept: A% in one program is A% in the next, with its
+  value, and an array keeps its dimensions, so DIM of it again is
+  ?REDIM'D ARRAY. An array must have the same number of indices in all the
+  programs. On the C64, the variables are lost if the new program is
+  longer, and strings in them that came from the text of the old program
+  become garbage; here they are always kept whole.
+- The stack of FOR and GOSUB is emptied, so RETURN and NEXT do not go back
+  to the old program.
+- READ starts again at the first DATA of the new program.
+- Open files and CMD go on.
+- DEF FN belongs to the program that has it. The new program must run its
+  own DEF FN; until then, FN is ?UNDEF'D FUNCTION, as if it had never been
+  defined. On the C64, a function points into the text of the old program,
+  so it does not work after LOAD either.
+- LIST, SAVE and VERIFY are of the program that runs.
+
+LOAD "DATA",8,1, which loads machine code or data into the memory, as games
+do, is not supported, by choice (etc/unsupported.txt): a file that is not a
+BASIC program is an error when compiling.
 
 
 Not settled yet

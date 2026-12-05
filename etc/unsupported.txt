@@ -49,6 +49,9 @@ Compiling (see etc/filenames.txt):
   compiled.
 - Parameters for machine code after the address of SYS, as in
   SYS 49152,1,2, are ignored with a warning.
+- LOAD of machine code or data into the memory, as LOAD "SPRITES",8,1
+  does in games: a file that is not a BASIC program is an error when
+  compiling.
 
 
 Not yet
@@ -62,7 +65,7 @@ These are to come.
 - Disks as .d64 images (--disk=8:disk.d64), in RAM, or embedded in the
   program; only a native directory is a disk now (etc/disk.txt).
 - LOAD with a disk while the program runs; the compiler builds in the
-  programs that are loaded.
+  programs that are loaded (etc/filenames.txt).
 - The directory of a disk as a file, "$", and LOAD "$" in the editor.
 - Reading from the screen (device 3) with INPUT# and GET# (see
   etc/screen.txt).

@@ -166,8 +166,8 @@ static void find_edges(builder* b, size_t index)
             add_edge(b, edge_cont, index);
             break;
         case s_LOAD:
-            // TODO: LOAD in a program loads and runs the next program of the
-            //       program complex, keeping the variables
+            // LOAD runs the next program of the program complex, keeping the
+            // variables; this program ends here
             add_edge(b, edge_exit, NO_STMT);
             break;
         case s_fatal:

@@ -39,6 +39,18 @@ typedef struct {
         char_buffer functions;
     } codegen;                  // Kept here, so an error that goes on at
                                 // common.on_error leaks nothing
+    // The program complex that compile_load() found: the programs, the
+    // first being ast.current, and each LOAD with the index of the program
+    // it loads
+    struct {
+        ast_prog**      progs;
+        size_t          count;
+        size_t          cap;
+        const ast_stmt** loads;
+        size_t*         targets;
+        size_t          load_count;
+        size_t          load_cap;
+    } complex;
 } compiler_globals;
 
 

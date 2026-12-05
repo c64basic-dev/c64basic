@@ -35,6 +35,11 @@ typedef struct {
     const ast_symbol* arg_strings;  // --args: NAME$(), if the program uses it
     const char*     ind;        // Indentation of the code: deeper in a block
                                 // of temporaries
+    const char*     sfx;        // In the names of what belongs to the program,
+                                // as b_data$Z: "" for one program alone, its
+                                // number in a program complex
+    const codegen_options* complex; // The options of a program complex, with
+                                    // where its LOADs go; NULL for one alone
 } generator;
 
 
@@ -269,7 +274,7 @@ static void put_sexpr(generator* g, const ast_expr* expr)
     }
     switch (expr->tag) {
         case e_string:
-            oprint(&g->out, "b_c_$N", constant_of(expr));
+            oprint(&g->out, "b_c$Z_$N", g->sfx, constant_of(expr));
             break;
         case e_varref:
             if (expr->arguments.count > 0) {
@@ -625,7 +630,7 @@ static void put_expr(generator* g, const ast_expr* expr)
             oputz(&g->out, "rt_st()");
             break;
         case e_FN:
-            oprint(&g->out, "b_fn_$R(", expr->analysis.symbol->normalized->text);
+            oprint(&g->out, "b_fn$Z_$R(", g->sfx, expr->analysis.symbol->normalized->text);
             put_expr(g, expr->arguments.items[0]);
             oprint(&g->out, ", $L)", expr->line->lineno);
             break;
@@ -834,6 +839,22 @@ static void put_OPEN(generator* g, const ast_stmt* stmt)
 }
 
 
+// LOAD in a program complex: the program it loads runs from its first line,
+// as the function of the program returns its index to main(). The end of the
+// program that follows in the code is not reached
+static void put_load(generator* g, const ast_stmt* stmt)
+{
+    const codegen_options* complex = g->complex;
+    for (size_t i = 0; complex && i < complex->load_count; ++i) {
+        if (complex->loads[i] == stmt) {
+            oprint(&g->out, "    rt_load();\n    return $N;\n", complex->load_targets[i]);
+            return;
+        }
+    }
+    unsupported_stmt(g, stmt);
+}
+
+
 // SAVE or VERIFY, as 'function', of name, device, secondary address, each
 // of which may be left out: the name is "" then, which is an error, and the
 // device 1, the tape, which means 8. The program is in b_program
@@ -845,7 +866,7 @@ static void put_program_stmt(generator* g, const ast_stmt* stmt, const char* fun
     size_t count = stmt->param.count;
     const ast_expr* const* params = (const ast_expr* const*)stmt->param.items;
     bool temps = open_temps(g, params, count);
-    oprint(&g->out, "$Z$Z(&b_program, ", g->ind, function);
+    oprint(&g->out, "$Z$Z(&b_program$Z, ", g->ind, function, g->sfx);
     if (count > 0) {
         put_sexpr(g, params[0]);
     } else {
@@ -895,7 +916,7 @@ static void put_list(generator* g, const ast_stmt* stmt)
     line_number from = stmt->param.items[0]->src.lineno;
     line_number to = stmt->param.items[1]->src.lineno;
     g->list_used = true;
-    oprint(&g->out, "    rt_list(b_listing, $N, $L, ", g->prog->lines.count, from);
+    oprint(&g->out, "    rt_list(b_listing$Z, $N, $L, ", g->sfx, g->prog->lines.count, from);
     if (to >= NO_LINE_NUMBER - 1) {
         oputz(&g->out, "NO_LINE_NUMBER);\n");
     } else {
@@ -1144,6 +1165,9 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             break;
         case s_WAIT:
             put_WAIT(g, stmt);
+            break;
+        case s_LOAD:
+            put_load(g, stmt);
             break;
         case s_SAVE:
             put_program_stmt(g, stmt, "rt_save");
@@ -1577,7 +1601,7 @@ static void put_def_function(generator* g, const ast_stmt* stmt)
     const ast_expr* fn = stmt->param.items[0];
     const ast_expr* parameter = fn->arguments.items[0];
     const ast_expr* body = stmt->param.items[1];
-    oprint(&g->out, "\n\nstatic floating b_fn_$R_$N(floating b_arg)\n{\n",
+    oprint(&g->out, "\n\nstatic floating b_fn$Z_$R_$N(floating b_arg)\n{\n", g->sfx,
            def_symbol(stmt)->normalized->text, def_number(stmt));
     put_line_comment(g, stmt->line);
     oputz(&g->out, "    floating b_saved = ");
@@ -1602,8 +1626,8 @@ static void put_functions(generator* g)
     for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
          symbol = symbol->next) {
         if (symbol->type == v_FN) {
-            oprint(&g->out, "static floating b_fn_$R(floating b_arg, line_number b_line);\n",
-                   symbol->normalized->text);
+            oprint(&g->out, "static floating b_fn$Z_$R(floating b_arg, line_number b_line);\n",
+                   g->sfx, symbol->normalized->text);
         }
     }
     for (size_t i = 0; i < compiler.codegen.def_count; ++i) {
@@ -1615,18 +1639,19 @@ static void put_functions(generator* g)
             continue;
         }
         const char* name = symbol->normalized->text.str;
-        oprint(&g->out, "\n\nstatic floating b_fn_$Z(floating b_arg, line_number b_line)\n"
-               "{\n    switch (b_fd_$Z) {\n", name, name);
+        oprint(&g->out, "\n\nstatic floating b_fn$Z_$Z(floating b_arg, line_number b_line)\n"
+               "{\n    switch (b_fd_$Z) {\n", g->sfx, name, name);
         size_t number = 0;
         for (size_t i = 0; i < compiler.codegen.def_count; ++i) {
             if (def_symbol(compiler.codegen.defs[i]) == symbol) {
                 ++number;
-                oprint(&g->out, "        case $N: return b_fn_$Z_$N(b_arg);\n", number, name,
-                       number);
+                oprint(&g->out, "        case $N: return b_fn$Z_$Z_$N(b_arg);\n", number,
+                       g->sfx, name, number);
             }
         }
         // Never returns, but NORETURN is empty in C99
-        oprint(&g->out, "    }\n    rt_undefined_fn(\"$R\", b_line);\n    return 0.0;\n}\n",
+        oprint(&g->out, "    }\n$Z    rt_undefined_fn(\"$R\", b_line);\n    return 0.0;\n}\n",
+               number == 0 ? "    (void)b_arg;\n" : "",
                symbol->first_use->src.varref.used_name->text);
     }
 }
@@ -1636,11 +1661,10 @@ static void put_functions(generator* g)
 //  Program
 //=============================================================================
 
-// The variables
-static void put_variables(generator* g)
+// The declaration of the variable of 'symbol'
+static void put_variable_decl(generator* g, const ast_symbol* symbol)
 {
-    for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
-         symbol = symbol->next) {
+    {
         const ast_expr* use = symbol->first_use;
         const char* name = symbol->normalized->text.str;
         if (symbol->type == v_float_array || symbol->type == v_integer_array
@@ -1655,22 +1679,32 @@ static void put_variables(generator* g)
             oprint(&g->out, "$Z\", $N, $Z, NULL, 0, NULL };\n",
                    strings ? "$" : integers ? "%" : "", symbol->dimensions,
                    strings ? "rt_strings" : integers ? "rt_integers" : "rt_floats");
-            continue;
+            return;
         }
         if (symbol->type == v_string) {
             oprint(&g->out, "static bstring b_s_$Z;\n", name);
-            continue;
+            return;
         }
         if (symbol->type == v_integer) {
             oprint(&g->out, "static integer b_i_$Z;\n", name);
-            continue;
+            return;
         }
         if (symbol->type == v_FN) {
             // Which DEF FN of it was run last, 0 if none
             oprint(&g->out, "static int b_fd_$Z;\n", name);
-            continue;
+            return;
         }
         oprint(&g->out, "static floating b_f_$R;\n", symbol->normalized->text);
+    }
+}
+
+
+// The variables
+static void put_variables(generator* g)
+{
+    for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
+         symbol = symbol->next) {
+        put_variable_decl(g, symbol);
     }
 }
 
@@ -1759,6 +1793,25 @@ static void put_args(generator* g)
 }
 
 
+// What CLR does to the variable of 'symbol'
+static void put_clr_variable(generator* g, const ast_symbol* symbol)
+{
+    const char* name = symbol->normalized->text.str;
+    switch (symbol->type) {
+        case v_float_array:  oprint(&g->out, "    rt_clr_array(&b_a_$Z);\n", name); break;
+        case v_integer_array:oprint(&g->out, "    rt_clr_array(&b_ai_$Z);\n", name); break;
+        case v_integer:      oprint(&g->out, "    b_i_$Z = 0;\n", name); break;
+        case v_string_array: oprint(&g->out, "    rt_clr_array(&b_as_$Z);\n", name); break;
+        case v_string:       oprint(&g->out, "    bstr_set(&b_s_$Z, NULL);\n", name); break;
+        case v_FN:           oprint(&g->out, "    b_fd_$Z = 0;\n", name); break;
+        default:             oprint(&g->out, "    b_f_$Z = 0.0;\n", name); break;
+    }
+}
+
+
+static void put_clr_end(generator* g);
+
+
 // The function of CLR, also called by RUN: all variables are 0 again, and
 // the run-time state is cleared; the variables of --args get the arguments
 // again
@@ -1767,17 +1820,15 @@ static void put_clr(generator* g)
     oputz(&g->out, "\n\nstatic void b_clr(void)\n{\n");
     for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
          symbol = symbol->next) {
-        const char* name = symbol->normalized->text.str;
-        switch (symbol->type) {
-            case v_float_array:  oprint(&g->out, "    rt_clr_array(&b_a_$Z);\n", name); break;
-            case v_integer_array:oprint(&g->out, "    rt_clr_array(&b_ai_$Z);\n", name); break;
-            case v_integer:      oprint(&g->out, "    b_i_$Z = 0;\n", name); break;
-            case v_string_array: oprint(&g->out, "    rt_clr_array(&b_as_$Z);\n", name); break;
-            case v_string:       oprint(&g->out, "    bstr_set(&b_s_$Z, NULL);\n", name); break;
-            case v_FN:           oprint(&g->out, "    b_fd_$Z = 0;\n", name); break;
-            default:             oprint(&g->out, "    b_f_$Z = 0.0;\n", name); break;
-        }
+        put_clr_variable(g, symbol);
     }
+    put_clr_end(g);
+}
+
+
+// The end of b_clr(): the run-time state, and the arguments again
+static void put_clr_end(generator* g)
+{
     oputz(&g->out, "    rt_clr();\n");
     if (g->arg_count || g->arg_strings) {
         oputz(&g->out, "    b_args();\n");
@@ -1792,11 +1843,11 @@ static void put_constants(generator* g, bool init)
 {
     for (size_t i = 0; i < compiler.codegen.constant_count; ++i) {
         if (!init) {
-            oprint(&g->out, "static bstring b_c_$N;\n", i + 1);
+            oprint(&g->out, "static bstring b_c$Z_$N;\n", g->sfx, i + 1);
             continue;
         }
         char_range text = literal_text(compiler.codegen.constants[i]->known.string.value);
-        oprint(&g->out, "    b_c_$N = bstr_constant(range_n(", i + 1);
+        oprint(&g->out, "    b_c$Z_$N = bstr_constant(range_n(", g->sfx, i + 1);
         put_string_literal(g, text);
         oprint(&g->out, ", $N));\n", text.len);
     }
@@ -1810,7 +1861,7 @@ static void put_data(generator* g)
     if (data->count == 0) {
         return;
     }
-    oputz(&g->out, "\n\nstatic const rt_data_item b_data[] = {\n");
+    oprint(&g->out, "\n\nstatic const rt_data_item b_data$Z[] = {\n", g->sfx);
     for (size_t i = 0; i < data->count; ++i) {
         const ast_data_item* item = data->items[i].item;
         char_range text = literal_text(item->text);
@@ -1850,7 +1901,7 @@ static void put_listing(generator* g)
         return;
     }
     const ast_line_array* lines = &g->prog->lines;
-    oputz(&g->out, "\n\nstatic const rt_listed b_listing[] = {\n");
+    oprint(&g->out, "\n\nstatic const rt_listed b_listing$Z[] = {\n", g->sfx);
     for (size_t i = 0; i < lines->count; ++i) {
         const ast_line* line = lines->items[i];
         const char* text = line->listing ? line->listing : line->source;
@@ -1881,7 +1932,8 @@ static void put_program(generator* g)
     size_t bad = 0;
     bool ok = petscii_crunch(&prg, crunch, lines->count, &bad);
     xfree(crunch);
-    oprint(&g->out, "\n\nstatic const rt_program b_program = { b_listing, $N, ", lines->count);
+    oprint(&g->out, "\n\nstatic const rt_program b_program$Z = { b_listing$Z, $N, ", g->sfx,
+           g->sfx, lines->count);
     if (ok) {
         put_string_literal(g, cbuf_getr(&prg));
         oprint(&g->out, ", $N, 0 };\n", cbuf_len(&prg));
@@ -1951,6 +2003,105 @@ static bool put_body(generator* g, char_range body, const codegen_options* optio
 }
 
 
+// Set up 'g' for 'prog', which is program 'sfx' of the complex of
+// 'complex', or "" and NULL if alone
+static void begin_generator(generator* g, const ast_prog* prog, const char* sfx,
+                            const codegen_options* complex)
+{
+    g->prog = prog;
+    g->cfg = &prog->analysis.cfg;
+    if (compiler.codegen.cap < g->cfg->count) {
+        xfree(compiler.codegen.labelled);
+        compiler.codegen.cap = g->cfg->count;
+        compiler.codegen.labelled = xmalloc_array(bool, g->cfg->count);
+    }
+    g->labelled = compiler.codegen.labelled;
+    for (size_t n = 0; n < g->cfg->count; ++n) {
+        g->labelled[n] = g->cfg->blocks[n]->return_point_of != NULL;
+    }
+    g->end_used = false;
+    g->dispatch = false;
+    g->end_point = false;
+    g->clr_used = false;
+    g->list_used = false;
+    g->open_used = false;
+    g->save_used = false;
+    g->truth_used = false;
+    g->value_used = false;
+    g->arg_count = NULL;
+    g->arg_strings = NULL;
+    g->ind = "    ";
+    g->sfx = sfx;
+    g->complex = complex;
+    compiler.codegen.temp_count = 0;
+    compiler.codegen.taken = 0;
+    compiler.codegen.constant_count = 0;
+}
+
+
+// The first pass over the program of 'g', after its variables: the functions
+// of DEF FN into compiler.codegen.functions, and the blocks to
+// compiler.codegen.body, which finds the errors, the constants and which
+// labels are used
+static void first_pass(generator* g)
+{
+    compiler.codegen.def_count = 0;
+    ast_visit_stmts(g->prog, collect_def, NULL);
+    cbuf_clear(&compiler.codegen.functions);
+    cbuf_ostream(&g->out, &compiler.codegen.functions);
+    put_functions(g);
+    cbuf_ostream(&g->out, &compiler.codegen.body);
+    for (size_t n = 0; n < g->cfg->count; ++n) {
+        put_block(g, g->cfg->blocks[n]);
+        oputc(&g->out, '\n');
+    }
+}
+
+
+// The second pass over the program of 'g', after first_pass(): the blocks,
+// now with the labels that are used, to 'out', where the C program began at
+// 'begin', and the dispatch
+static void second_pass(generator* g, char_buffer* out, size_t begin,
+                        const codegen_options* options)
+{
+    // The blocks again, now with the labels that are used
+    // PERF: generating twice is simple, but could be avoided by writing the
+    //       labels in a pass over the edges first
+    char_buffer* body = &compiler.codegen.body;
+    bool c_lines = options && options->c_file;
+    cbuf_clear(body);
+    cbuf_ostream(&g->out, body);
+    for (size_t n = 0; n < g->cfg->count; ++n) {
+        const ast_basic_block* block = g->cfg->blocks[n];
+        if (g->labelled[n]) {
+            oprint(&g->out, "b_B$N:\n", n);
+        }
+        put_block(g, block);
+        oputc(&g->out, '\n');
+    }
+    cbuf_ostream(&g->out, out);
+    if (put_body(g, cbuf_getr(body), options) && c_lines) {
+        put_c_line(g, out, begin, options);
+    }
+
+    if (g->dispatch) {
+        oputz(&g->out, "b_dispatch:\n    switch (b_point) {\n");
+        for (size_t n = 0; n < g->cfg->count; ++n) {
+            if (g->cfg->blocks[n]->return_point_of) {
+                oprint(&g->out, "        case $N: goto b_B$N;\n", n, n);
+            }
+        }
+        if (g->end_point) {
+            oprint(&g->out, "        case $N: goto b_end;\n", g->cfg->count);
+        }
+        oputz(&g->out, "    }\n    rt_error(NO_LINE_NUMBER, \"Bad point in the dispatch\");\n\n");
+    }
+}
+
+
+static void generate_complex(char_buffer* out, const codegen_options* options);
+
+
 // Write the C code of 'prog'
 // PERF: the whole program is one main(), with a label for every block and
 //       a dispatch. C compilers can take far more than linear time to
@@ -1965,53 +2116,20 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     size_t begin = cbuf_len(out);
     bool c_lines = options && options->c_file;
 
+    if (options && options->progs) {
+        generate_complex(out, options);
+        return;
+    }
+
     generator g;
-    g.prog = prog;
-    g.cfg = &prog->analysis.cfg;
-    if (compiler.codegen.cap < g.cfg->count) {
-        xfree(compiler.codegen.labelled);
-        compiler.codegen.cap = g.cfg->count;
-        compiler.codegen.labelled = xmalloc_array(bool, g.cfg->count);
-    }
-    g.labelled = compiler.codegen.labelled;
-    for (size_t n = 0; n < g.cfg->count; ++n) {
-        g.labelled[n] = false;
-    }
-    g.end_used = false;
-    g.dispatch = false;
-    g.end_point = false;
-    g.clr_used = false;
-    g.list_used = false;
-    g.open_used = false;
-    g.save_used = false;
-    g.truth_used = false;
-    g.value_used = false;
-    g.ind = "    ";
-    compiler.codegen.temp_count = 0;
-    compiler.codegen.taken = 0;
-    compiler.codegen.constant_count = 0;
-    for (size_t n = 0; n < g.cfg->count; ++n) {
-        if (g.cfg->blocks[n]->return_point_of) {
-            g.labelled[n] = true;
-        }
-    }
+    begin_generator(&g, prog, "", NULL);
 
     // The variables and blocks first, as they find the errors, and the blocks
     // decide which labels are used. Nothing goes to 'out' before that
     cbuf_ostream(&g.out, body);
     find_args(&g, options ? options->args : NULL, options && options->args_given);
     put_variables(&g);
-    compiler.codegen.def_count = 0;
-    ast_visit_stmts(prog, collect_def, NULL);
-    cbuf_clear(&compiler.codegen.functions);
-    cbuf_ostream(&g.out, &compiler.codegen.functions);
-    put_functions(&g);
-    cbuf_ostream(&g.out, body);
-    for (size_t n = 0; n < g.cfg->count; ++n) {
-        const ast_basic_block* block = g.cfg->blocks[n];
-        put_block(&g, block);
-        oputc(&g.out, '\n');
-    }
+    first_pass(&g);
 
     cbuf_ostream(&g.out, out);
     oputz(&g.out, "\n\n");
@@ -2055,38 +2173,197 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     }
     oputc(&g.out, '\n');
 
-    // The blocks again, now with the labels that are used
-    // PERF: generating twice is simple, but could be avoided by writing the
-    //       labels in a pass over the edges first
-    cbuf_clear(body);
-    cbuf_ostream(&g.out, body);
-    for (size_t n = 0; n < g.cfg->count; ++n) {
-        const ast_basic_block* block = g.cfg->blocks[n];
-        if (g.labelled[n]) {
-            oprint(&g.out, "b_B$N:\n", n);
-        }
-        put_block(&g, block);
-        oputc(&g.out, '\n');
-    }
-    cbuf_ostream(&g.out, out);
-    if (put_body(&g, cbuf_getr(body), options) && c_lines) {
-        put_c_line(&g, out, begin, options);
-    }
-
-    if (g.dispatch) {
-        oputz(&g.out, "b_dispatch:\n    switch (b_point) {\n");
-        for (size_t n = 0; n < g.cfg->count; ++n) {
-            if (g.cfg->blocks[n]->return_point_of) {
-                oprint(&g.out, "        case $N: goto b_B$N;\n", n, n);
-            }
-        }
-        if (g.end_point) {
-            oprint(&g.out, "        case $N: goto b_end;\n", g.cfg->count);
-        }
-        oputz(&g.out, "    }\n    rt_error(NO_LINE_NUMBER, \"Bad point in the dispatch\");\n\n");
-    }
+    second_pass(&g, out, begin, options);
     if (g.end_used) {
         oputz(&g.out, "b_end:\n");
     }
     oputz(&g.out, "    return rt_end();\n}\n");
+}
+
+
+//=============================================================================
+//  Program complex
+//=============================================================================
+
+// The symbol of the variable of 'symbol', of program 'k' of the complex of
+// 'options', in one of the programs before it, where it is declared, with
+// its index in 'index'; NULL if none uses it
+static const ast_symbol* declared_before(const codegen_options* options, size_t k,
+                                         const ast_symbol* symbol, size_t* index)
+{
+    for (size_t j = 0; j < k; ++j) {
+        const ast_symbol* found = (const ast_symbol*)
+            symtab_find(&options->progs[j]->analysis.symbols.table, symbol->key);
+        if (found) {
+            *index = j;
+            return found;
+        }
+    }
+    return NULL;
+}
+
+
+// The variables of all the programs of a complex, each once, as they are
+// shared: their declarations, or with 'clr' what CLR does to them. An array
+// must have the same number of indices in all of them
+static void put_complex_variables(char_buffer* out, const codegen_options* options, bool clr)
+{
+    for (size_t k = 0; k < options->prog_count; ++k) {
+        generator g;
+        begin_generator(&g, options->progs[k], "", options);
+        cbuf_ostream(&g.out, out);
+        for (const ast_symbol* symbol = g.prog->analysis.symbols.first; symbol;
+             symbol = symbol->next) {
+            size_t j = 0;
+            const ast_symbol* before = declared_before(options, k, symbol, &j);
+            if (!before) {
+                if (clr) {
+                    put_clr_variable(&g, symbol);
+                } else {
+                    put_variable_decl(&g, symbol);
+                }
+            } else if (!clr && before->dimensions != symbol->dimensions) {
+                const ast_expr* use = symbol->first_use;
+                begin_error(&g, use->line, use->source_pos);
+                msg_print("$R() has $N indices here, but $N in $Z, which shares its variables",
+                          use->src.varref.used_name->text, symbol->dimensions,
+                          before->dimensions, ast_prog_file(options->progs[j]));
+                end_error();
+            }
+        }
+    }
+}
+
+
+// Write the C code of the program complex of 'options': the programs that
+// LOAD loads, as they are found while compiling, with the program itself
+// first. Each program is a function that runs it from its first line, and
+// returns the index of the program that it loads, or -1 at its end; main()
+// runs them in turn. The variables, b_clr() and b_args() are shared, as
+// LOAD keeps the variables; the rest of a program has its number in its
+// names, as b_data2
+static void generate_complex(char_buffer* out, const codegen_options* options)
+{
+    size_t begin = cbuf_len(out);
+    bool c_lines = options->c_file != NULL;
+    char_buffer inits;
+    cbuf_init(&inits, 0);
+
+    // --args: the variables in any of the programs; if one has its own
+    // AR$(), none gets the arguments
+    const ast_symbol* arg_count = NULL;
+    const ast_symbol* arg_strings = NULL;
+    bool args_off = false;
+    for (size_t k = 0; k < options->prog_count; ++k) {
+        generator g;
+        begin_generator(&g, options->progs[k], "", options);
+        find_args(&g, options->args, options->args_given);
+        if (options->args && !g.arg_count && !g.arg_strings) {
+            args_off = args_off || find_symbol(&g, options->args, v_string_array) != NULL;
+        }
+        arg_count = arg_count ? arg_count : g.arg_count;
+        arg_strings = arg_strings ? arg_strings : g.arg_strings;
+    }
+    if (args_off) {
+        arg_count = NULL;
+        arg_strings = NULL;
+    }
+
+    // The shared part first: it finds errors in the variables
+    char_buffer* body = &compiler.codegen.body;
+    cbuf_clear(body);
+    put_complex_variables(body, options, false);
+
+    ostream o;
+    cbuf_ostream(&o, out);
+    oputz(&o, "\n\n");
+    generator top;
+    begin_generator(&top, options->progs[0], "", options);
+    top.arg_count = arg_count;
+    top.arg_strings = arg_strings;
+    cbuf_ostream(&top.out, out);
+    if (c_lines) {
+        put_c_line(&top, out, begin, options);
+    }
+    oputz(&top.out, "// The variables of all the programs\n\n");
+    oputr(&top.out, cbuf_getr(body));
+    put_args(&top);
+    oputz(&top.out, "\n\nstatic void b_clr(void)\n{\n");
+    put_complex_variables(out, options, true);
+    put_clr_end(&top);
+
+    bool open_used = false;
+    for (size_t k = 0; k < options->prog_count; ++k) {
+        digit_buffer digits;
+        const char* sfx = uint_to_dec(&digits, k + 1);
+        generator g;
+        begin_generator(&g, options->progs[k], sfx, options);
+        g.arg_count = arg_count;
+        g.arg_strings = arg_strings;
+        codegen_options own = *options;
+        own.bas_file = options->bas_files ? options->bas_files[k] : NULL;
+        cbuf_ostream(&g.out, &compiler.codegen.body);
+        first_pass(&g);
+        open_used = open_used || g.open_used;
+
+        cbuf_ostream(&g.out, out);
+        oprint(&g.out, "\n\n// The program $Z\n\n", ast_prog_file(g.prog));
+        put_constants(&g, false);
+        put_data(&g);
+        put_listing(&g);
+        put_program(&g);
+        oputr(&g.out, cbuf_getr(&compiler.codegen.functions));
+        cbuf_ostream(&g.out, &inits);
+        put_constants(&g, true);
+
+        cbuf_ostream(&g.out, out);
+        oprint(&g.out, "\n\nstatic int b_run$Z(void)\n{\n", sfx);
+        if (g.dispatch) {
+            oputz(&g.out, "    int b_point;\n");
+        }
+        if (g.truth_used) {
+            oputz(&g.out, "    int b_true;\n");
+        }
+        if (g.value_used) {
+            oputz(&g.out, "    floating b_value;\n");
+        }
+        if (g.prog->analysis.data.count > 0) {
+            oprint(&g.out, "    rt_data(b_data$Z, $N);\n", sfx, g.prog->analysis.data.count);
+        } else {
+            oputz(&g.out, "    rt_data(NULL, 0);\n");
+        }
+        // The functions of DEF FN of another program are not this one's
+        for (const ast_symbol* symbol = g.prog->analysis.symbols.first; symbol;
+             symbol = symbol->next) {
+            if (symbol->type == v_FN) {
+                oprint(&g.out, "    b_fd_$R = 0;\n", symbol->normalized->text);
+            }
+        }
+        oputc(&g.out, '\n');
+        second_pass(&g, out, begin, &own);
+        if (g.end_used) {
+            oputz(&g.out, "b_end:\n");
+        }
+        oputz(&g.out, "    return -1;\n}\n");
+    }
+
+    oputz(&top.out, "\n\nint main(int argc, char* argv[])\n{\n    int b_prog = 0;\n");
+    oputz(&top.out, "    rt_init(argc, argv);\n");
+    if (options->debug) {
+        oputz(&top.out, "    rt_debug();\n");
+    }
+    if (open_used) {
+        put_disks(&top, options->disks);
+    }
+    oputr(&top.out, cbuf_getr(&inits));
+    if (arg_count || arg_strings) {
+        oputz(&top.out, "    b_args();\n");
+    }
+    oputz(&top.out, "    while (b_prog >= 0) {\n        switch (b_prog) {\n");
+    for (size_t k = 0; k < options->prog_count; ++k) {
+        oprint(&top.out, "            case $N: b_prog = b_run$N(); break;\n", k, k + 1);
+    }
+    oputz(&top.out, "            default: b_prog = -1; break;\n        }\n    }\n"
+                    "    return rt_end();\n}\n");
+    cbuf_free(&inits);
 }

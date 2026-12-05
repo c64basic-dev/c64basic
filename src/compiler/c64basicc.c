@@ -143,8 +143,7 @@ int main(int argc, char* argv[])
         compile_c_name(&c_path, cbuf_getz(&exe_path));
         compile_write_c(cbuf_getz(&c_path), &options);
         compile_c(cbuf_getz(&c_path), cbuf_getz(&exe_path), &options);
-        ast_free_prog(ast.current);
-        ast.current = NULL;
+        compile_unload();
         if (run_it) {
             status = run(cbuf_getz(&exe_path));
             if (temporary) {
@@ -155,9 +154,6 @@ int main(int argc, char* argv[])
     cbuf_free(&c_path);
     cbuf_free(&exe_path);
     cbuf_free(&dir);
-    if (ast.current) {
-        ast_free_prog(ast.current);
-        ast.current = NULL;
-    }
+    compile_unload();
     return status;
 }

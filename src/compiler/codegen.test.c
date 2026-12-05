@@ -297,7 +297,7 @@ static void test_small(void)
 // again. Here the C file begins with 99 lines of prelude
 static void test_line_directives(void)
 {
-    codegen_options options = { "p\\x.c", 100, "prog.bas", NULL, true, NULL, false };
+    codegen_options options = { "p\\x.c", 100, "prog.bas", NULL, true, NULL, false, NULL, 0, NULL, NULL, NULL, 0 };
     TEST(generates_with("\n10 A=1\n20 RETURN\n", &options,
         "\n\n"
         "#line 103 \"p\\\\x.c\"\n"
@@ -1080,7 +1080,7 @@ static void test_save(void)
 // the array cannot be in DIM, and has one index
 static void test_args(void)
 {
-    codegen_options options = { NULL, 0, NULL, NULL, false, "ARGS", true };
+    codegen_options options = { NULL, 0, NULL, NULL, false, "ARGS", true, NULL, 0, NULL, NULL, NULL, 0 };
     TEST(generates_with(
         "10 PRINT AR%;AR$(1)\n20 CLR\n", &options,
 
@@ -1136,7 +1136,7 @@ static void test_args(void)
                     "it has 1 index, not 2\n"));
     // By default, without --args given, the program keeps its own AR$(),
     // with a warning
-    codegen_options by_default = { NULL, 0, NULL, NULL, false, "AR", false };
+    codegen_options by_default = { NULL, 0, NULL, NULL, false, "AR", false, NULL, 0, NULL, NULL, NULL, 0 };
     build("10 DIM AR$(5):PRINT AR%\n");
     cbuf_clear(&code);
     cbuf_clear(&written);

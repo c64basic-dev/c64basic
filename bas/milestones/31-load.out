@@ -1,0 +1,10 @@
+ 6 
+FIRST 11 
+SECOND 1 HEJ 7  2 
+ 22 
+ 9 
+SECOND 1 HEJ 7  2 
+ 22 
+ 9 
+
+10 PRINT "SECOND";A;B$;C(2);I

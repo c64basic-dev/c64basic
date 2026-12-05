@@ -28,6 +28,16 @@ typedef struct {
     const char* args;       // --args: the name of the variables of the
                             // arguments, NAME% and NAME$(), or NULL
     bool        args_given; // As compile_options.args_given
+    // A program complex, for a program with LOAD: all its programs, the
+    // program itself first, each with its file for #line as 'bas_file', or
+    // NULL; and for each LOAD, the index of the program it loads. 'progs' is
+    // NULL for a program without LOAD
+    const ast_prog* const*  progs;
+    size_t                  prog_count;
+    const char* const*      bas_files;
+    const ast_stmt* const*  loads;
+    const size_t*           load_targets;
+    size_t                  load_count;
 } codegen_options;
 
 

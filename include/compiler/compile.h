@@ -60,8 +60,15 @@ void compile_args_option(compile_options* options, const char* arg);
 
 
 // Load the BASIC program NAME, found as by LOAD, as ast.current, and run all
-// analysis with warnings, also for GOSUB that can grow the stack
+// analysis with warnings, also for GOSUB that can grow the stack. So too for
+// the programs it loads with LOAD, and they load, each once, which make up
+// its program complex, see etc/filenames.txt. A LOAD must have a constant
+// name, which is looked up in the directory of the program that has it
 void compile_load(const char* name);
+
+
+// Free the programs that compile_load() loaded, ast.current with them
+void compile_unload(void);
 
 
 // Set 'out' to the default name of what is made from ast.current: the name of

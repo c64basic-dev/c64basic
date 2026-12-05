@@ -70,8 +70,7 @@ int main(int argc, char* argv[])
     compile_c_name(&c_path, cbuf_getz(&exe_path));
     compile_write_c(cbuf_getz(&c_path), &options);
     compile_c(cbuf_getz(&c_path), cbuf_getz(&exe_path), &options);
-    ast_free_prog(ast.current);
-    ast.current = NULL;
+    compile_unload();
 
     // The program and its arguments
     char_buffer run_path;

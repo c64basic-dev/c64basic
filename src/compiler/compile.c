@@ -1,5 +1,6 @@
 #include <compiler/codegen.h>
 #include <compiler/compile.h>
+#include <compiler/init.h>
 #include <analysis.h>
 #include <ast.h>
 #include <common.h>
@@ -10,7 +11,109 @@
 #include <string.h>
 
 
-// Load and analyse a program
+// Analyse the program ast.current, with warnings
+static void analyse(void)
+{
+    resolve_lines(ast.current);
+    collect_data(ast.current);
+    resolve_variables(ast.current, true);
+    build_cfg(ast.current);
+    analysis_check_prog(ast.current);
+    warn_gosubs(ast.current);
+}
+
+
+// Add 'prog' to the program complex
+static void add_prog(ast_prog* prog)
+{
+    if (compiler.complex.count == compiler.complex.cap) {
+        compiler.complex.cap = compiler.complex.cap ? compiler.complex.cap * 2 : 4;
+        compiler.complex.progs = (ast_prog**)xrealloc(compiler.complex.progs,
+            alloc_mul(compiler.complex.cap, sizeof(ast_prog*)));
+    }
+    compiler.complex.progs[compiler.complex.count++] = prog;
+}
+
+
+// Add the LOAD 'stmt' to the program complex, its target not known yet;
+// 'user' is unused
+static void add_load(void* user, ast_stmt* stmt)
+{
+    unused(user);
+    if (stmt->tag != s_LOAD) {
+        return;
+    }
+    if (compiler.complex.load_count == compiler.complex.load_cap) {
+        size_t cap = compiler.complex.load_cap ? compiler.complex.load_cap * 2 : 8;
+        compiler.complex.loads = (const ast_stmt**)xrealloc((void*)compiler.complex.loads,
+            alloc_mul(cap, sizeof(const ast_stmt*)));
+        compiler.complex.targets = (size_t*)xrealloc(compiler.complex.targets,
+            alloc_mul(cap, sizeof(size_t)));
+        compiler.complex.load_cap = cap;
+    }
+    compiler.complex.loads[compiler.complex.load_count] = stmt;
+    compiler.complex.targets[compiler.complex.load_count] = 0;
+    ++compiler.complex.load_count;
+}
+
+
+// Begin an error at the LOAD 'stmt' of 'prog', which the caller writes with
+// msg_print() and ends with msg_report()
+static void begin_load_error(const ast_prog* prog, const ast_stmt* stmt)
+{
+    location loc = { ast_prog_file(prog), stmt->line->lineno };
+    msg_begin(msg_class_error, &loc);
+    msg_prog_line(stmt->line->source, stmt->source_pos);
+}
+
+
+// The index in the program complex of the program that the LOAD 'stmt' of
+// 'prog' loads: one found already, by the path of its file, or one that is
+// loaded, analysed and added now. As LOAD does, the name is looked up in
+// the directory of 'prog'
+static size_t load_target(const ast_prog* prog, const ast_stmt* stmt)
+{
+    if (stmt->param.count == 0 || stmt->param.items[0]->tag != e_string) {
+        begin_load_error(prog, stmt);
+        msg_print("LOAD in a program needs a constant name, as the compiler builds in the "
+                  "programs that are loaded");
+        msg_report();
+    }
+    char_range name = stmt->param.items[0]->known.string.value;
+    file_spec spec;
+    fspec_result result = fspec_parse(&spec, name);
+    if (result != fspec_ok) {
+        begin_load_error(prog, stmt);
+        msg_print("\"$R\": $Z", name, fspec_problem(result));
+        msg_report();
+    }
+    path_parts parts;
+    path_split(&parts, ast_prog_file(prog));
+    char_range dir = path_directory(&parts);
+    io_file file;
+    if (!fspec_open(&file, &spec, dir)) {
+        begin_load_error(prog, stmt);
+        msg_print("Program not found: \"$R\"", name);
+        msg_report();
+    }
+    ustring path = ustr_get_z(file.path);
+    io_close(&file);
+    for (size_t i = 0; i < compiler.complex.count; ++i) {
+        if (compiler.complex.progs[i]->open_path == path) {
+            return i;
+        }
+    }
+    ast_prog* primary = ast.current;
+    ast.current = NULL;
+    parse_prog(&spec, dir, NULL);
+    analyse();
+    add_prog(ast.current);
+    ast.current = primary;
+    return compiler.complex.count - 1;
+}
+
+
+// Load and analyse a program, and the programs it loads, and they load
 void compile_load(const char* name)
 {
     file_spec spec;
@@ -21,12 +124,33 @@ void compile_load(const char* name)
     if (!parse_prog(&spec, range_z(""), NULL)) {
         msg_error("Program not found: $Z", name);
     }
-    resolve_lines(ast.current);
-    collect_data(ast.current);
-    resolve_variables(ast.current, true);
-    build_cfg(ast.current);
-    analysis_check_prog(ast.current);
-    warn_gosubs(ast.current);
+    analyse();
+    compiler.complex.count = 0;
+    compiler.complex.load_count = 0;
+    add_prog(ast.current);
+    for (size_t k = 0; k < compiler.complex.count; ++k) {
+        size_t first = compiler.complex.load_count;
+        ast_visit_stmts(compiler.complex.progs[k], add_load, NULL);
+        size_t last = compiler.complex.load_count;
+        for (size_t i = first; i < last; ++i) {
+            compiler.complex.targets[i] = load_target(compiler.complex.progs[k],
+                                                      compiler.complex.loads[i]);
+        }
+    }
+}
+
+
+void compile_unload(void)
+{
+    for (size_t i = 1; i < compiler.complex.count; ++i) {
+        ast_free_prog(compiler.complex.progs[i]);
+    }
+    compiler.complex.count = 0;
+    compiler.complex.load_count = 0;
+    if (ast.current) {
+        ast_free_prog(ast.current);
+        ast.current = NULL;
+    }
 }
 
 
@@ -162,6 +286,28 @@ void compile_write_c(const char* c_path, const compile_options* options)
     codegen.debug = options->debug;
     codegen.args = options->args;
     codegen.args_given = options->args_given;
+    codegen.progs = NULL;
+    codegen.prog_count = 0;
+    codegen.bas_files = NULL;
+    codegen.loads = NULL;
+    codegen.load_targets = NULL;
+    codegen.load_count = 0;
+    const char** bas_files = NULL;
+    if (compiler.complex.load_count > 0) {
+        bas_files = xmalloc_array(const char*, compiler.complex.count);
+        for (size_t i = 0; i < compiler.complex.count; ++i) {
+            const char* file = ast_prog_file(compiler.complex.progs[i]);
+            path_split(&parts, file);
+            bas_files[i] = options->debug && !iequals_rz(path_extension(&parts), ".prg")
+                         ? file : NULL;
+        }
+        codegen.progs = (const ast_prog* const*)compiler.complex.progs;
+        codegen.prog_count = compiler.complex.count;
+        codegen.bas_files = bas_files;
+        codegen.loads = compiler.complex.loads;
+        codegen.load_targets = compiler.complex.targets;
+        codegen.load_count = compiler.complex.load_count;
+    }
 
     char_buffer code;
     cbuf_init(&code, 0);
@@ -173,6 +319,7 @@ void compile_write_c(const char* c_path, const compile_options* options)
     io_write(&file, text.str, text.len);
     io_close(&file);
     cbuf_free(&code);
+    xfree((void*)bas_files);
 }
 
 

@@ -1057,3 +1057,34 @@ VERIFIED
  0 OK
 SELF,P 267 
 self.bas 341 
+
+
+31-load.bas and 31-load-error.bas
+---------------------------------
+
+Purpose: LOAD in a program: the programs it loads are built in, and the
+         variables are kept; etc/filenames.txt
+Set:     2026-12-05
+Reached: 2026-12-05
+
+31-load.bas sets variables, a function and an array, reads its DATA, and
+in a subroutine in a FOR loop loads 31-load-2.bas. That program sees the
+variables, but reads its own DATA, has its own DEF FN, loads itself once,
+which starts it again, and LIST shows its own line. The loop and the
+subroutine of the first program are gone, as LOAD empties the stack.
+
+31-load-error.bas: A function of DEF FN belongs to its program, so after
+LOAD, FN in 31-load-error-2.bas is not defined.
+
+Expected output, also in the .out file:
+
+ 6 
+FIRST 11 
+SECOND 1 HEJ 7  2 
+ 22 
+ 9 
+SECOND 1 HEJ 7  2 
+ 22 
+ 9 
+
+10 PRINT "SECOND";A;B$;C(2);I

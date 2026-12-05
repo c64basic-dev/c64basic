@@ -25,4 +25,11 @@ void init_compiler(void)
     compiler.codegen.def_count = 0;
     compiler.codegen.def_cap = 0;
     cbuf_init(&compiler.codegen.functions, 0);
+    compiler.complex.progs = NULL;
+    compiler.complex.count = 0;
+    compiler.complex.cap = 0;
+    compiler.complex.loads = NULL;
+    compiler.complex.targets = NULL;
+    compiler.complex.load_count = 0;
+    compiler.complex.load_cap = 0;
 }

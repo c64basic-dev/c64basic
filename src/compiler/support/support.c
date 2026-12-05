@@ -385,6 +385,15 @@ RT_STATIC void rt_list(const rt_listed* lines, size_t count, line_number from, l
 }
 
 
+// LOAD in a program: the program it loads starts at its first line, which
+// sets its DATA for READ, with the variables and the open files kept. As on
+// the C64, the stack of FOR and GOSUB is emptied
+RT_STATIC void rt_load(void)
+{
+    rt.count = 0;
+}
+
+
 // RESTORE: READ starts again at the first item
 RT_STATIC void rt_restore(void)
 {
