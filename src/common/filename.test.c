@@ -48,6 +48,43 @@ static bool fails(const char* text, fspec_result result)
 }
 
 
+// Test that 'text' is a native path for a file on disk, with the given name
+// and suffixes
+static bool is_disk_native(const char* text, const char* name, char type, char mode)
+{
+    file_spec spec;
+    return fspec_parse_disk(&spec, range_z(text)) == fspec_ok
+        && spec.kind == fspec_native
+        && equals_rz(spec.name, name)
+        && spec.type == type
+        && spec.mode == mode;
+}
+
+
+// For a file on disk, a native path may end in a type, or a type and a mode,
+// each one letter; anything else after a ',' is part of the name. CBM names
+// are as for LOAD
+static void test_disk(void)
+{
+    TEST(is_disk_native("scores.txt", "scores.txt", '\0', '\0'));
+    TEST(is_disk_native("image.png,u", "image.png", 'U', '\0'));
+    TEST(is_disk_native("out.csv,S,W", "out.csv", 'S', 'W'));
+    TEST(is_disk_native("out.csv,s,a", "out.csv", 'S', 'A'));
+    TEST(is_disk_native("data,sales.txt", "data,sales.txt", '\0', '\0'));
+    TEST(is_disk_native("x,w", "x,w", '\0', '\0'));
+    TEST(is_disk_native("x,q", "x,q", '\0', '\0'));
+    TEST(is_disk_native("a/,s", "a/", 'S', '\0'));
+    TEST(is_native("image.png,u"));
+    file_spec spec;
+    TEST(fspec_parse_disk(&spec, range_z("@0:SCORES,S,W")) == fspec_ok);
+    TEST(spec.kind == fspec_cbm && spec.replace && spec.type == 'S' && spec.mode == 'W');
+    TEST(equals_rz(spec.name, "SCORES"));
+    TEST(fspec_parse_disk(&spec, range_z("X,W")) == fspec_ok);
+    TEST(spec.kind == fspec_cbm && spec.type == '\0' && spec.mode == 'W');
+    TEST(fspec_parse_disk(&spec, range_z("X,W,S")) == fspec_bad_suffix);
+}
+
+
 // Telling CBM names and native paths apart
 static void test_kinds(void)
 {
@@ -261,6 +298,7 @@ static void test_open(void)
 // Tests of filename.c
 void test_filename(void)
 {
+    test_disk();
     test_kinds();
     test_prefix();
     test_suffixes();

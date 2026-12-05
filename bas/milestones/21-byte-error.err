@@ -1,0 +1,1 @@
+Error in line 20: Illegal quantity: CHR$(960) cannot be written to a file of bytes, which only holds CHR$(0) to CHR$(255)

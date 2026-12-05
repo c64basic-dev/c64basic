@@ -19,7 +19,7 @@ RT_STATIC void print_number(ostream* out, floating num)
 // End a line
 RT_STATIC void print_newline(ostream* out)
 {
-    oputc(out, '\n');
+    oputc(out, out->newline);
 }
 
 

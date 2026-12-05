@@ -19,7 +19,9 @@ typedef void put_fn(void* user, char ch);
 
 // Abstract output stream. 'column' is the position on the current line,
 // counted in code points from 0 and kept up to date by the functions below:
-// PRINT uses it for comma zones, TAB() and SPC(), and POS() returns it
+// PRINT uses it for comma zones, TAB() and SPC(), and POS() returns it.
+// 'newline' is the byte PRINT ends a line with: '\n', or '\r' for a file
+// of the C64, which a CHR$(10) written to it must not be taken for
 // PERF: every character is an indirect call of 'put'. A buffer in the stream,
 //       written in blocks, would make oputc() a compare and a store, but
 //       needs rules for when to write it (when full, at a newline, before
@@ -29,6 +31,7 @@ typedef struct {
     put_fn*  put;
     void*    user;
     size_t   column;
+    char     newline;
 } ostream;
 
 
@@ -37,7 +40,7 @@ RT_EXTERN ostream std_output;
 RT_EXTERN ostream std_error;
 
 
-// Set up a stream writing through 'put', at column 0
+// Set up a stream writing through 'put', at column 0, with '\n' as new line
 RT_EXTERN void ostream_init(ostream* out, put_fn* put, void* user);
 
 

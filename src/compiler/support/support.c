@@ -79,16 +79,20 @@ typedef struct {
     const rt_data_item* data;   // All items of DATA, in the order READ
     size_t      data_count;     // takes them, and the next one
     size_t      data_next;
-    floating    status;     // ST, the status of I/O
     bool        input_over; // INPUT has ended, see rt_input()
     rt_file     files[256]; // The logical files of OPEN, by number
     int         cmd;        // The file of CMD, or -1
+    rt_file*    printing;   // The file of PRINT#, until it is done
     int         argc;       // The arguments for the BASIC program, after
     char**      argv;       // the options of the runtime
 } rt_globals;
 
 
 RT_STATIC rt_globals rt;
+
+
+// Where INPUT# and GET# read from: the keyboard, or a channel of a disk
+RT_STATIC istream* rt_in = &std_input;
 
 
 // Where PRINT writes: the screen, or the file of CMD or PRINT#
@@ -307,8 +311,8 @@ RT_STATIC int rt_return(line_number line)
 // CLR, besides setting the variables to 0 and emptying the arrays and
 // strings, which the generated code does: the FOR and GOSUB stack is
 // emptied, so NEXT and RETURN fail after it until a new FOR or GOSUB, and
-// READ starts again at the first item of DATA
-// TODO: as on the C64, CLR also closes the files, once they are supported
+// READ starts again at the first item of DATA. As on the C64, the files are
+// closed
 RT_STATIC void rt_clr(void)
 {
     rt.count = 0;
@@ -318,6 +322,7 @@ RT_STATIC void rt_clr(void)
     }
     rt.cmd = -1;
     rt_out = &std_output;
+    disk_close_all();
 }
 
 
@@ -388,7 +393,7 @@ RT_STATIC bstring rt_read_string(line_number line)
 // for INPUT# and GET#, not for INPUT and GET
 static void rt_input_ended(void)
 {
-    rt.status = 64;
+    runtime.io_status |= 64;
 }
 
 
@@ -400,10 +405,10 @@ static bool rt_input_line(const char* prompt)
 {
     oputz(&std_output, prompt);
     fflush(stdout);
-    if (!input_read()) {
+    if (!input_read(&std_input)) {
         rt_input_ended();
         oputc(&std_output, '\n');
-    } else if (input_echo()) {
+    } else if (!keyboard_is_terminal()) {
         oputr(&std_output, range_n(runtime.input.text, runtime.input.len));
         oputc(&std_output, '\n');
     } else {
@@ -509,7 +514,7 @@ RT_STATIC bstring rt_get_string(void)
 {
     fflush(stdout);
     bstring key = NULL;
-    if (!input_key(&key)) {
+    if (!input_key(&std_input, &key)) {
         rt_input_ended();
     }
     return key;
@@ -519,9 +524,26 @@ RT_STATIC bstring rt_get_string(void)
 // GET of a number in 'line'. As on the C64, a digit is its value, and no key
 // is 0, as are the keys that begin a number or end a field ("+", ",", "."
 // and so on); any other key is an error
+static floating rt_key_number(bstring key, line_number line);
+RT_STATIC bstring rt_get_file_string(void);
+
+
 RT_STATIC floating rt_get_number(line_number line)
 {
-    bstring key = rt_get_string();
+    return rt_key_number(rt_get_string(), line);
+}
+
+
+// GET# of a number in 'line', as rt_get_number(), from rt_in
+RT_STATIC floating rt_get_file_number(line_number line)
+{
+    return rt_key_number(rt_get_file_string(), line);
+}
+
+
+// 'key', which is released, as a number for GET in 'line'
+static floating rt_key_number(bstring key, line_number line)
+{
     char_range text = bstr_getr(key);
     floating value = 0;
     if (!(text.len == 1 && (text.str[0] == ',' || text.str[0] == ':')) && !text_val(text, &value)) {
@@ -575,13 +597,28 @@ static const char* rt_device_name(const rt_file* file)
 }
 
 
-// OPEN in 'line'. The keyboard (0), the screen (3) and the printer (4) can
-// be opened; the printer writes to standard output, as the screen does. The
-// name, which they do not use, is borrowed
+// Whether 'file' is on a disk drive
+static bool rt_on_disk(const rt_file* file)
+{
+    return file->device >= DISK_FIRST && file->device < DISK_FIRST + DISK_DEVICES;
+}
+
+
+// A disk, the native directory 'path', as device 'device', as --disk says
+RT_STATIC void rt_disk(int device, const char* path)
+{
+    disk_attach(device, dir_drive_new(path));
+}
+
+
+// OPEN in 'line'. The keyboard (0), the screen (3), the printer (4) and the
+// disk drives that --disk gives (8 to 15) can be opened; the printer writes
+// to standard output, as the screen does. The name is borrowed; only a disk
+// uses it, and the secondary address. Errors on a disk are silent, as on the
+// C64: they are in its error channel
 RT_STATIC void rt_open(floating num, floating device, floating secondary, bstring name,
                        line_number line)
 {
-    unused(name);
     int number = rt_byte(num, line, "a file number");
     int dev = rt_byte(device, line, "a device");
     int sa = rt_byte(secondary, line, "a secondary address");
@@ -592,8 +629,16 @@ RT_STATIC void rt_open(floating num, floating device, floating secondary, bstrin
         rt_fail(line, "Device not present: device 1, the tape, is not supported");
     } else if (dev == 2) {
         rt_fail(line, "Device not present: device 2, RS-232, is not supported");
-    } else if (dev >= 8 && dev <= 30) {
-        rt_fail(line, "Device not present: device $N, a disk drive, is not supported yet",
+    } else if (dev >= DISK_FIRST && dev < DISK_FIRST + DISK_DEVICES) {
+        if (!disk_present(dev)) {
+            rt_fail(line, "Device not present: device $N has no disk (see --disk)", (size_t)dev);
+        }
+        if (sa > 15) {
+            rt_fail(line, "Illegal quantity: $N is not 0 to 15, as a secondary address of a disk "
+                    "must be", (size_t)sa);
+        }
+    } else if (dev >= 16 && dev <= 30) {
+        rt_fail(line, "Device not present: device $N, a disk drive, is not supported",
                 (size_t)dev);
     } else if (dev != RT_KEYBOARD && dev != RT_SCREEN && dev != RT_PRINTER) {
         rt_fail(line, "Device not present: there is no device $N", (size_t)dev);
@@ -601,6 +646,21 @@ RT_STATIC void rt_open(floating num, floating device, floating secondary, bstrin
     rt.files[number].open = true;
     rt.files[number].device = dev;
     rt.files[number].secondary = sa;
+    if (rt_on_disk(&rt.files[number])) {
+        disk_open(dev, sa, bstr_getr(name));
+    }
+}
+
+
+// An error if a character above 255 was written to 'file', a file of bytes
+// on a disk, in 'line'
+static void rt_check_bytes(const rt_file* file, line_number line)
+{
+    uint32_t code = disk_not_byte(file->device, file->secondary);
+    if (code) {
+        rt_fail(line, "Illegal quantity: CHR$$($N) cannot be written to a file of bytes, "
+                "which only holds CHR$$(0) to CHR$$(255)", (size_t)code);
+    }
 }
 
 
@@ -609,7 +669,12 @@ RT_STATIC void rt_open(floating num, floating device, floating secondary, bstrin
 RT_STATIC void rt_close(floating num, line_number line)
 {
     int number = rt_byte(num, line, "a file number");
-    rt.files[number].open = false;
+    rt_file* file = &rt.files[number];
+    if (file->open && rt_on_disk(file)) {
+        rt_check_bytes(file, line);
+        disk_close(file->device, file->secondary);
+    }
+    file->open = false;
     if (rt.cmd == number) {
         rt.cmd = -1;
         rt_out = &std_output;
@@ -623,6 +688,9 @@ static ostream* rt_output_of(const rt_file* file, const char* what, line_number 
     if (file->device == RT_KEYBOARD) {
         rt_fail(line, "Not output file: $Z writes to a file of the keyboard", what);
     }
+    if (rt_on_disk(file)) {
+        return disk_output(file->device, file->secondary);
+    }
     return &std_output;
 }
 
@@ -630,14 +698,20 @@ static ostream* rt_output_of(const rt_file* file, const char* what, line_number 
 // PRINT# in 'line' writes to file 'num' until rt_print_done()
 RT_STATIC void rt_print_to(floating num, line_number line)
 {
-    rt_out = rt_output_of(rt_file_of(num, "PRINT#", line), "PRINT#", line);
+    rt_file* file = rt_file_of(num, "PRINT#", line);
+    rt_out = rt_output_of(file, "PRINT#", line);
+    rt.printing = file;
 }
 
 
-// After PRINT#, PRINT writes to the screen again, also after CMD, as on the
-// C64
-RT_STATIC void rt_print_done(void)
+// After PRINT# in 'line', PRINT writes to the screen again, also after CMD,
+// as on the C64
+RT_STATIC void rt_print_done(line_number line)
 {
+    if (rt.printing && rt_on_disk(rt.printing)) {
+        rt_check_bytes(rt.printing, line);
+    }
+    rt.printing = NULL;
     rt.cmd = -1;
     rt_out = &std_output;
 }
@@ -653,17 +727,22 @@ RT_STATIC void rt_cmd(floating num, line_number line)
 }
 
 
-// The input of file 'num' for 'what' in 'line', which must be able to read;
-// only the keyboard can, for now
+// The input of file 'num' for 'what' in 'line', which must be able to read:
+// the keyboard or a disk. INPUT# and GET# read from it, rt_in
 static void rt_input_of(floating num, const char* what, line_number line)
 {
     const rt_file* file = rt_file_of(num, what, line);
     if (file->device == RT_SCREEN) {
         rt_fail(line, "Not supported: $Z from the screen is not supported yet", what);
     }
+    if (rt_on_disk(file)) {
+        rt_in = disk_input(file->device, file->secondary);
+        return;
+    }
     if (file->device != RT_KEYBOARD) {
         rt_fail(line, "Not input file: $Z reads from a file of $Z", what, rt_device_name(file));
     }
+    rt_in = &std_input;
 }
 
 
@@ -671,10 +750,10 @@ static void rt_input_of(floating num, const char* what, line_number line)
 // is one; at the end of the input it is empty, and ST is 64
 static void rt_input_file_line(void)
 {
-    if (!input_read()) {
+    if (!input_read(rt_in) && rt_in == &std_input) {
         rt_input_ended();
     }
-    if (!input_echo()) {
+    if (rt_in == &std_input && keyboard_is_terminal()) {
         std_output.column = 0;      // The terminal has shown the line and its end
     }
 }
@@ -735,11 +814,22 @@ RT_STATIC bstring rt_input_file_string(line_number line)
 }
 
 
-// GET# in 'line': file 'num' must be an input file; then each key is taken
-// as GET takes it
+// GET# in 'line': file 'num' must be an input file; then each key, or
+// character of a file, is taken by rt_get_file_string()
 RT_STATIC void rt_get_file(floating num, line_number line)
 {
     rt_input_of(num, "GET#", line);
+}
+
+
+// The next key or character of GET#, as GET takes a key, from rt_in
+RT_STATIC bstring rt_get_file_string(void)
+{
+    bstring key = NULL;
+    if (!input_key(rt_in, &key) && rt_in == &std_input) {
+        rt_input_ended();
+    }
+    return key;
 }
 
 
@@ -753,7 +843,7 @@ RT_STATIC void rt_get_file(floating num, line_number line)
 //       agree
 RT_STATIC floating rt_st(void)
 {
-    return rt.status;
+    return (floating)runtime.io_status;
 }
 
 

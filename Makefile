@@ -382,8 +382,10 @@ $(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 # file of what it writes to stderr (.err): it must then fail, and that is
 # compared too. A program that reads from the keyboard has a file with the
 # lines typed (.in), which becomes its standard input; any other program
-# gets an empty one. The generated program is C only, so C++ compilers leave
-# this out
+# gets an empty one. Each program runs in an empty directory of its own,
+# which is its disk 8, so files it writes stay there; a directory of files
+# beside it (.disk) is copied there first. The generated program is C only,
+# so C++ compilers leave this out
 MILESTONE.DIR   := $(OUT)/test/milestones
 MILESTONE.NAMES := $(notdir $(basename $(wildcard bas/milestones/*.out)))
 MILESTONE.OK    := $(if $(IF_C),$(MILESTONE.NAMES:%=$(MILESTONE.DIR)/%.ok))
@@ -397,11 +399,16 @@ $(MILESTONE.DIR)/%$X: private CC.FLAGS += $(CC.STRICT)
 $(MILESTONE.DIR)/%$X: $(MILESTONE.DIR)/%.c
 	$(LINK) $(LIBM)
 
-MILESTONE.ERR = $(wildcard bas/milestones/$*.err)
-MILESTONE.IN  = $(or $(wildcard bas/milestones/$*.in),/dev/null)
+MILESTONE.ERR  = $(wildcard bas/milestones/$*.err)
+MILESTONE.IN   = $(or $(wildcard bas/milestones/$*.in),/dev/null)
+MILESTONE.DISK = $(wildcard bas/milestones/$*.disk)
+MILESTONE.RUN  = (cd $(MILESTONE.DIR)/$*.run && ../$*$X) < $(MILESTONE.IN)
 
 $(MILESTONE.DIR)/%.ok: $(MILESTONE.DIR)/%$X bas/milestones/%.out $$(MILESTONE.ERR) $$(wildcard bas/milestones/$$*.in)
-	$(if $(MILESTONE.ERR),! $< < $(MILESTONE.IN) > $(MILESTONE.DIR)/$*.got 2> $(MILESTONE.DIR)/$*.errgot,$< < $(MILESTONE.IN) > $(MILESTONE.DIR)/$*.got)
+	rm -rf $(MILESTONE.DIR)/$*.run
+	mkdir $(MILESTONE.DIR)/$*.run
+	$(if $(MILESTONE.DISK),cp -R $(MILESTONE.DISK)/. $(MILESTONE.DIR)/$*.run/)
+	$(if $(MILESTONE.ERR),! $(MILESTONE.RUN) > $(MILESTONE.DIR)/$*.got 2> $(MILESTONE.DIR)/$*.errgot,$(MILESTONE.RUN) > $(MILESTONE.DIR)/$*.got)
 	cmp $(MILESTONE.DIR)/$*.got bas/milestones/$*.out
 	$(if $(MILESTONE.ERR),cmp $(MILESTONE.DIR)/$*.errgot $(MILESTONE.ERR))
 	touch $@

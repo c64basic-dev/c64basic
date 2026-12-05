@@ -20,6 +20,9 @@ typedef struct {
     const char* bas_file;   // Name of the BASIC program, for #line into it
                             // at ast_line.text_line, as for debugging; NULL
                             // for none
+    const char* const* disks;   // The directory of each device from 8 to 15,
+                                // or NULL, as compile_options.disks; NULL
+                                // for device 8 as the working directory
 } codegen_options;
 
 

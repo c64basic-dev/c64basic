@@ -2,7 +2,8 @@ Limits of the Commodore 64
 ==========================
 
 What the Commodore 64 limits, how this BASIC handles each limit, and what
-that means for a program. It covers what the compiler handles today; more
+that means for a program. What this BASIC itself leaves out is in
+etc/unsupported.txt. It covers what the compiler handles today; more
 will be added as more of BASIC is supported.
 
 
@@ -185,6 +186,15 @@ Here: All 256 file numbers can be open at once.
 Means: A program that opens more than 10 files works here. File numbers,
        devices and secondary addresses are still bytes, 0 to 255. See
        etc/devices.txt.
+
+Names of files on disk
+----------------------
+
+C64:  A name on a 1541 is at most 16 characters, and a 1541 can have about
+      three files open at once.
+Here: A name may be of any length, and any number of files may be open.
+Means: A program that uses longer names, or more files at once, works here.
+       See etc/disk.txt.
 
 INPUT and GET
 -------------

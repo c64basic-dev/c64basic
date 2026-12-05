@@ -1,0 +1,59 @@
+What is not supported
+=====================
+
+What this BASIC does not do, and whether that is a choice or only not done
+yet. etc/limits.txt is about the limits of the Commodore 64 and how they
+are handled; this file is about our own limits.
+
+A program that uses something not supported by the compiler is an error
+when it is compiled, at its place:
+
+    prog.bas:10: error: WAIT is not supported by the compiler yet
+
+
+By choice
+---------
+
+These are left out on purpose. Each may be taken up again, but nothing is
+planned.
+
+Disk drives: only the first step of the 1541 (see etc/disk.txt):
+- No wildcards, "*" and "?", in names.
+- No relative files (REL, ",L") and no P (position) command.
+- No buffers ("#"), block commands (B-R, B-W, B-P, B-A, B-F, U1, U2) or
+  commands on the drive's memory (M-R, M-W, M-E).
+- No N (format).
+- No drive 1 of dual drives, commands of the 1571 and 1581, or fast
+  loaders.
+
+Devices (see etc/devices.txt):
+- Disk drives 16 to 30; only 8 to 15 can be disks.
+- The tape (device 1) and RS-232 (device 2) are not supported. They are a
+  possible way to go later: a tape as an image file, RS-232 as a serial
+  port or a network connection.
+
+Compiling (see etc/filenames.txt):
+- LOAD of a program needs a constant name, as the compiler builds the
+  programs that are loaded into one executable: LOAD N$ cannot be
+  compiled.
+- Parameters for machine code after the address of SYS, as in
+  SYS 49152,1,2, are ignored with a warning.
+
+
+Not yet
+-------
+
+These are to come.
+
+- The memory of the C64: PEEK, POKE, WAIT, SYS and USR. ST is to be at
+  address 144 then.
+- Disks as .d64 images (--disk 8=disk.d64), in RAM, or embedded in the
+  program; only a native directory is a disk now (etc/disk.txt).
+- LOAD, SAVE and VERIFY with a disk while the program runs.
+- The directory of a disk as a file, "$", and LOAD "$" in the editor.
+- The screen: the cursor keys and function keys for GET, control codes such
+  as {CLR} and the colours when printed, PRINT CHR$(13) as a new line, and
+  reading from the screen (device 3) with INPUT# and GET#.
+- The printer anywhere but standard output.
+- On Windows: keys outside ASCII for GET, and GET from a pipe without
+  waiting.

@@ -93,8 +93,14 @@ Some of it may later move into a README.
   so on) and what they become.
 - `etc/devices.txt` - the devices (keyboard, screen, printer) and how OPEN,
   CLOSE, PRINT#, INPUT#, GET# and CMD use them; disk files are not there yet.
+- `etc/disk.txt` - how disk drives work, devices 8 to 15 given with
+  --disk: the kinds of disk, file types and contents, the 1541 commands,
+  ST and the native file system.
 - `etc/keyboard.txt` - how INPUT and GET read standard input, which may be a
   terminal, a file or a pipe, and what a programmer should know about it.
+- `etc/unsupported.txt` - what this BASIC does not do, by choice or not yet:
+  our own limits, where `etc/limits.txt` is about those of the C64. Update
+  it whenever something is left out, or comes in.
 - `etc/limits.txt` - the limits of the C64, how each is handled (most are
   lifted, as no working program depends on them) and what that means for a
   program. Update it whenever a limit is handled or changed.
@@ -282,8 +288,11 @@ The modules:
   START) goes round the loop again, and an empty first line ends it,
   leaving the variables as they were, as on the C64; after "?? " an empty
   line is an empty field. How a line is split into fields is in the runtime
-  (`input.c`), as the interpreter needs it too; the keyboard is standard
-  input, and when that is not a terminal, the lines read are written to
+  (`input.c`), as the interpreter needs it too. Input is read from an
+  `istream` (`istream.h`), as output is written to an `ostream`; it gives
+  bytes, the end, or nothing yet when asked not to wait, and is told
+  whether a key or a line is wanted. `std_input` is the keyboard
+  (`keyboard.c`), which is standard input, and when that is not a terminal, the lines read are written to
   the output, so it looks as on the screen. GET is `rt_get_string()` or
   `rt_get_number()` for each variable; from a terminal, the runtime turns
   off its line editing and echo at the first GET, so GET never waits, and
@@ -294,10 +303,27 @@ The modules:
   write to `rt_out`, which is standard output unless CMD or PRINT# sets
   it to a file; the logical files of OPEN are a table of 256 in the
   support code, which knows the keyboard (0), the screen (3) and the
-  printer (4), both of the latter on standard output for now. INPUT# and
-  GET# read the keyboard through the same runtime as INPUT and GET.
-  Letters are taken as typed, which is to be looked at again (a TODO in
-  `input.h`). AND, OR and NOT round
+  printer (4), both of the latter on standard output for now, and sends
+  the disks (8 to 15) to the runtime. INPUT# and GET# read from `rt_in`,
+  the keyboard or a channel of a disk, through the same runtime as INPUT
+  and GET. Letters are taken as typed, which is to be looked at again (a
+  TODO in `input.h`). Disks are in three layers in the runtime, as the
+  interpreter needs them too (see etc/disk.txt for how they behave):
+  the C64 layer (`disk.c`), what a program sees of a 1541 and of the
+  serial I/O of the KERNAL: channels, names, the command and error
+  channel, ST with a character read ahead, and closing all files at the
+  end (`atexit()`); the drive interface (`drive.h`), all the C64 layer
+  knows of a disk, which moves characters, not bytes, and gives errors as
+  codes of the 1541; and a backend for each kind of disk behind it, for
+  now only a native directory (`dirdrive.c`), which tells text from
+  bytes, and keeps the rules for the native file system. A channel is an
+  `ostream` and an `istream`; its `ostream` ends a line with CR
+  (`ostream.newline`), so a CHR$(10) written is not taken for one, and
+  its `istream` is not a keyboard (`istream.keyboard`), so its bytes come
+  as they are. Names are parsed by the runtime (`filespec.c`), for LOAD
+  as for the disk. `--disk DEVICE=PATH` of c64basicc makes the program
+  call `rt_disk()` when it starts, if it has OPEN; without it, device 8
+  is ".". AND, OR and NOT round
   down, as on the C64, but to 64-bit integers, not 16-bit ones; of
   comparisons (only -1 or 0) they are `&`, `|` and `!` in C, otherwise
   `rt_and()`, `rt_or()` and `rt_not()`. SQR, LOG, EXP and `^` are

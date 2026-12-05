@@ -11,7 +11,9 @@
 
 #include "chars.h"
 #include "clock.h"
+#include "disk.h"
 #include "input.h"
+#include "keyboard.h"
 #include "pool.h"
 #include "region.h"
 #include "rnd.h"
@@ -38,6 +40,9 @@ typedef struct {
     rnd_state       rnd;            // The random numbers of RND
     clock_state     clock;          // The clock of TI and TI$
     input_state     input;          // The line INPUT takes apart
+    keyboard_state  keyboard;       // The keyboard, standard input
+    disk_state      disks;          // The disk drives, devices 8 to 15
+    int             io_status;      // ST, the status of I/O
     struct {
         timers begin;
     } stats;

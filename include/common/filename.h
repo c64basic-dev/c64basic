@@ -11,45 +11,9 @@
 #include <stdbool.h>
 
 
-// File names as given to LOAD and the like, as described for the user in
-// etc/filenames.txt: a CBM name, such as "0:DEL2,P", or a native path, such
-// as "games/del2.bas"
-
-
-// Kind of file name
-typedef enum {
-    fspec_cbm,
-    fspec_native,
-} fspec_kind;
-
-
-// A file name split into its parts. 'name' points into the text given to
-// fspec_parse()
-typedef struct {
-    fspec_kind kind;
-    char_range name;    // CBM name without prefix and suffixes, or native path
-    bool       replace; // "@" in the prefix of a CBM name
-    char       type;    // 'P', 'S', 'U' or 'L', or '\0' if not given
-    char       mode;    // 'R', 'W', 'A' or 'M', or '\0' if not given
-} file_spec;
-
-
-// Result of fspec_parse()
-typedef enum {
-    fspec_ok,
-    fspec_empty,        // No name
-    fspec_colon,        // ':' where it does not belong
-    fspec_nul,          // '\0' in the name
-    fspec_bad_suffix,   // Unknown type or mode, or too many suffixes
-} fspec_result;
-
-
-// Split a file name into its parts
-fspec_result fspec_parse(file_spec* spec, char_range text);
-
-
-// Description of a problem found by fspec_parse(), for messages to the user
-const char* fspec_problem(fspec_result result);
+// Finding programs for LOAD by their names, as described for the user in
+// etc/filenames.txt. The names are parsed by the runtime (filespec.h), as
+// the disk needs that while a program runs
 
 
 // Open a program for reading in binary mode, looking for it as described in

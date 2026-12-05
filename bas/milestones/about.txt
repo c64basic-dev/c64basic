@@ -703,7 +703,7 @@ of the input (line 80). GET# takes a key (line 70).
 
 20-open-error.bas: OPEN of a file that is already open.
 20-not-open-error.bas: PRINT# to a file that is not open.
-20-disk-error.bas: Disk drives are not supported yet.
+20-disk-error.bas: A device without a disk, as 9 when --disk gives none.
 20-file-data-error.bas: INPUT# reads a value that is not a number, which
 is an error, not "?Redo from start".
 
@@ -723,5 +723,55 @@ X 5
 
 Error in line 20: File open: file 1 is already open
 Error in line 20: File not open: PRINT# uses file 1, which is not open
-Error in line 10: Device not present: device 8, a disk drive, is not supported yet
+Error in line 10: Device not present: device 9 has no disk (see --disk)
 Error in line 20: File data: INPUT# reads "X", which is not a number
+
+
+21-disk.bas and 21-byte-error.bas
+---------------------------------
+
+Purpose: A disk on device 8, which is a native directory, as the first step
+         of a 1541 (etc/disk.txt)
+Set:     2026-12-05
+Reached: 2026-12-05
+
+The program runs in an empty directory of its own, which is its disk 8, as
+every milestone does; the files in 21-disk.disk are copied there first.
+
+21-disk.bas: The error channel says "73,CBM DOS V2.6 1541" at the start,
+and " OK" after a command or OPEN that went well (lines 10 and 30). A file
+of a CBM name is written, read back with ST 64 with its last character,
+which is not written again without "@" (63), replaced with "@", and added
+to with ",A" (lines 20 to 110). A file that is not there gives CHR$(199)
+with ST 66, and 62 in the error channel (line 120); asking for another type
+gives 64 (line 130). The commands R, C and S rename, copy and scratch, S
+saying how many files (lines 140 to 160); N is not supported (31), and CON
+cannot be a file everywhere (33). All 256 bytes go through a file of bytes,
+read with GET# until ST is 64 (lines 200 to 230). A native path is a text
+file in UTF-8 (line 240), and a text file from Windows, with CR LF, reads
+as lines (line 260).
+
+21-byte-error.bas: A character above 255 cannot be written to a file of
+bytes.
+
+Expected output, also in the .out and .err files:
+
+ 73 CBM DOS V2.6 1541 0  0 
+ 0 OK
+ALICE 10  0 
+BOB 20  64 
+ 63 FILE EXISTS
+CAROL 30 DAVE 40  64 
+ 199  66 
+ 62 FILE NOT FOUND
+ 64 FILE TYPE MISMATCH
+ 0 OK
+ 0 OK
+ 1 FILES SCRATCHED 2 
+ 31 SYNTAX ERROR
+ 33 SYNTAX ERROR
+ 256  32640  64 
+æble/øst
+ONE+TWO 64 
+
+Error in line 20: Illegal quantity: CHR$(960) cannot be written to a file of bytes, which only holds CHR$(0) to CHR$(255)

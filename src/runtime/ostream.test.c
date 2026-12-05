@@ -39,7 +39,7 @@ static bool formatted_equals(const char* expect)
 }
 
 
-static ostream out = { formatted_put, foo, 0 };
+static ostream out = { formatted_put, foo, 0, '\n' };
 
 
 void test_ostream(void)

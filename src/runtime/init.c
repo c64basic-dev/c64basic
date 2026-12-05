@@ -1,6 +1,7 @@
 #include <runtime/clock.h>
 #include <runtime/init.h>
 #include <runtime/input.h>
+#include <runtime/keyboard.h>
 #include <runtime/pool.h>
 #include <runtime/region.h>
 #include <runtime/rnd.h>
@@ -32,5 +33,5 @@ RT_STATIC void init_runtime(int argc, char* argv[])
     runtime.stats.begin = stats_now();
     rnd_init();
     clock_init();
-    runtime.input.terminal = -1;
+    runtime.keyboard.terminal = -1;
 }

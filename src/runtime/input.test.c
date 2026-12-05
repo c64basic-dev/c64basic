@@ -2,6 +2,7 @@
 #include <runtime/chars.h>
 #include <runtime/init.h>
 #include <runtime/input.h>
+#include <runtime/istream.h>
 #include <testing.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -9,14 +10,18 @@
 #include "test_runtime.h"
 
 
-// A file holding 'text', which the keyboard now reads
+// The stream the tests read
+static istream test_in;
+
+
+// A file holding 'text', which 'test_in' now reads
 static FILE* file_of(const char* text)
 {
     FILE* file = tmpfile();
     TEST(file != NULL);
     fputs(text, file);
     rewind(file);
-    input_from(file);
+    istream_file(&test_in, file);
     return file;
 }
 
@@ -65,20 +70,19 @@ static bool redo_is(input_result result, input_problem problem, const char* bad)
 static void test_read(void)
 {
     FILE* file = file_of("  12 , \"A,B\" :X  \r\n\nlast");
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(number_is(12));
     TEST(string_is("A,B"));
     TEST(extra_is(":X"));
     bstring value = NULL;
     TEST(input_string(&value) == input_more);
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(string_is(""));
     TEST(input_string(&value) == input_more);
     TEST(!extra_is(""));
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(string_is("last"));
-    TEST(!input_read());
-    input_from(NULL);
+    TEST(!input_read(&test_in));
     fclose(file);
 }
 
@@ -88,23 +92,22 @@ static void test_read(void)
 static void test_fields(void)
 {
     FILE* file = file_of("1,,3\n X Y ,\"\",Z:W\n1,\n");
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(number_is(1));
     TEST(number_is(0));
     TEST(number_is(3));
     TEST(!extra_is(""));
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(string_is("X Y "));
     TEST(string_is(""));
     TEST(string_is("Z"));
     TEST(extra_is(":W"));
     floating num;
     TEST(input_number(&num) == input_more);
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(number_is(1));
     TEST(extra_is(","));
     TEST(input_number(&num) == input_more);
-    input_from(NULL);
     fclose(file);
 }
 
@@ -116,15 +119,14 @@ static void test_redo(void)
     FILE* file = file_of("\"X\" Y Z ,1\n12A  ,1\n\"5\"\n 1 2 E1 \n");
     bstring value = NULL;
     floating num;
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(redo_is(input_string(&value), input_after_quote, "Y Z"));
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(redo_is(input_number(&num), input_not_number, "12A"));
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(redo_is(input_number(&num), input_quoted_number, NULL));
-    TEST(input_read());
+    TEST(input_read(&test_in));
     TEST(number_is(120));
-    input_from(NULL);
     fclose(file);
 }
 
@@ -133,7 +135,7 @@ static void test_redo(void)
 static bool key_is(const char* expect)
 {
     bstring key = NULL;
-    if (!input_key(&key)) {
+    if (!input_key(&test_in, &key)) {
         return false;
     }
     bool same = equals_rz(bstr_getr(key), expect);
@@ -158,8 +160,7 @@ static void test_keys(void)
     TEST(key_is("\x14"));
     TEST(key_is("\r"));
     bstring key = NULL;
-    TEST(!input_key(&key));
-    input_from(NULL);
+    TEST(!input_key(&test_in, &key));
     fclose(file);
 }
 

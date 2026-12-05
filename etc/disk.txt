@@ -1,0 +1,353 @@
+Disk drives
+===========
+
+How disk drives work: OPEN, CLOSE, PRINT#, INPUT# and GET# with files on a
+disk, the command channel and the error channel, and what a BASIC program
+should be aware of.
+
+The first step of the 1541 is made, on a disk that is a native directory.
+What is left out by choice, or still to come, such as .d64 images and LOAD
+and SAVE, is in etc/unsupported.txt. The decisions behind it all are marked
+"Settled" below; how it is made is in CLAUDE.md.
+
+
+Using a disk
+------------
+
+A disk is a directory, given when the program is compiled:
+
+    c64basicc --disk 8=. prog.bas         device 8 is the working directory
+    c64basicc --disk 8=data --disk 9=/tmp prog.bas
+
+Without --disk, device 8 is ".", the working directory of the program when
+it runs, not of the compiler. A relative path is so too. Devices 8 to 15 may be disks; a
+device without one is an error when opened:
+
+    Error in line 10: Device not present: device 9 has no disk (see --disk)
+
+A program uses a disk as on a C64 with a 1541:
+
+    10 OPEN 15,8,15
+    20 OPEN 2,8,2,"SCORES,S,W":PRINT#2,"ALICE,";10:CLOSE 2
+    30 OPEN 2,8,2,"SCORES,S,R"
+    40 INPUT#15,EN,EM$:IF EN THEN PRINT EM$:END
+    50 INPUT#2,N$,P:PRINT N$;P:IF ST=0 THEN 50
+    60 CLOSE 2:CLOSE 15
+
+Errors on the disk do not stop the program, as on the C64: they are in the
+error channel, which INPUT#15 reads, such as "62,FILE NOT FOUND,00,00".
+ST is 64 with the last character of a file, as line 50 depends on.
+
+A CBM name, such as "SCORES", is a file of bytes with its type as its
+extension, SCORES.SEQ, as a C64 program expects. A native path, such as
+"scores.txt", is text in UTF-8 that other tools can read and make, unless
+it says ",P" or ",U". Files that are still open when the program ends are
+closed properly, with all their data. The rest of this file tells the
+details.
+
+
+Kinds of disk
+-------------
+
+A disk can be any of these. Not all of them may be made, but none is ruled
+out, so the design must leave room for all of them:
+
+1. A simple disk in RAM, read-only or read-write, lost when the program
+   ends. It need not look like a 1541 disk inside; only the interface seen
+   from BASIC must be the same.
+2. A .d64 image embedded in the program, read-only or read-write, lost
+   when the program ends.
+3. A .d64 image in the native file system, beside the program. It is
+   persistent.
+4. A directory in the native file system at compile time, embedded in the
+   program as far as it is used. It is lost when the program ends.
+5. A directory in the native file system at run time. It is persistent.
+
+Settled: 5 is the most useful, and comes first.
+
+They differ along two lines: what the disk is made of (a structure of its
+own, a .d64 image, or a native directory), and where its contents live
+(embedded at compile time, in RAM while the program runs, or persistent in
+the native file system). An embedded disk (2 and 4) is a disk in RAM once
+the program runs; only where its contents come from at the start differs.
+
+
+Devices
+-------
+
+Settled: three layers, the C64 layer, a drive interface and a backend for
+each kind of disk, so that each kind of disk is an addition, not a
+rebuild; they are described in CLAUDE.md.
+
+The devices are controlled at compile-time using --disk <device>=<.d64-file>
+or --disk <device>=<directory>. Device is 8-15, and usually 8 is used.
+<directory> can be '.'. If not --disk option is used, '--disk 8=.' is default.
+The generated program then sets up its disks when it starts. A .d64 image is
+not supported yet. Devices 16 to 30 are not supported.
+
+
+Names
+-----
+
+Settled: a disk in a native directory finds names by the same rules as
+LOAD, described in etc/filenames.txt: CBM names and native paths, case,
+extensions and the order they are tried in.
+
+
+Where files are
+---------------
+
+Settled: CBM names and relative native paths are found in the working
+directory, where files may be written. The directory of the program may be
+read-only; files that belong with the program can be embedded instead.
+
+Settled: LOAD of a BASIC program is different, as the compiler finds the
+programs that are loaded while it compiles, and builds them in (see
+etc/filenames.txt). There is no working directory of the program then, so
+LOAD looks in the directory of the .bas file that does the LOAD. SAVE, which
+writes while the program runs, uses the working directory as any other
+file does.
+
+
+File types and contents
+-----------------------
+
+On a 1541 the type of a file (PRG, SEQ, USR, REL) is only a mark in the
+directory, and data is read and written the same way whatever the type.
+The type matters in a few places: LOAD needs PRG, the directory shows the
+type, and opening a file with the wrong type is FILE TYPE MISMATCH. By
+custom, SEQ files hold text and PRG and USR files hold bytes, but many
+programs keep bytes in SEQ files too, written with CHR$ and read with GET#.
+
+A file of a C64 program is bytes, and to the program byte n is CHR$(n). As
+CHR$(n) is the character U+n here, a file of bytes passes through a
+program unchanged. Text in UTF-8 is not bytes: a letter such as "æ" is two
+bytes. And text with new lines cannot hold bytes: if CHR$(13) becomes a new
+line when written, and a new line CHR$(13) when read, a CHR$(10) written
+comes back as CHR$(13).
+
+Settled: files in a .d64 image are bytes. In a native directory, both text
+in UTF-8 and binary files must work.
+
+Settled: in a native directory, the kind of name decides whether a file is
+bytes or text, as etc/filenames.txt tells CBM names from native paths:
+
+    Name                    File                    Contents
+    CBM name, ",S"          SCORES.SEQ              bytes
+    CBM name, ",P"          SCORES.PRG              bytes
+    CBM name, ",U"          SCORES.USR              bytes
+    CBM name, ",L"          SCORES.REL              bytes (not supported)
+    native path, SEQ        as written              text in UTF-8
+    native path, ",P"/",U"  as written              bytes
+
+- A file of a CBM name has its type as its extension, in the case of the
+  name, as for LOAD. The extensions .PRG, .SEQ, .USR and .REL mean the
+  type and bytes in either case, as most file systems of Windows and macOS
+  do not tell the cases apart.
+- So a C64 program that writes "SCORES,S,W" works as on a 1541, bytes and
+  all, and a program that writes a file for other tools gives it a native
+  name, such as "scores.csv".
+- A text file is UTF-8. A CHR$(13) written becomes a new line, and a new
+  line read, LF or CR LF, becomes CHR$(13). Bytes that are not valid UTF-8
+  are read as CHR$(byte), so a foreign file never stops a program.
+- A native path is SEQ unless it says otherwise. To make this possible, a
+  native path may end in ",type" or ",type,mode" as a CBM name may, when it
+  is one of the letters for those; a file named eg. "x,s" can then not be
+  opened by its name.
+- .bas files are BASIC programs as text, which only LOAD and SAVE use.
+
+Settled: a string written to a file of bytes can only hold the characters 0
+to 255, as there is no byte for any other. A character above 255, such as
+pi or a letter from UTF-8 text, is an error of the program, at the end of
+PRINT# or at CLOSE:
+
+    Error in line 20: Illegal quantity: CHR$(960) cannot be written to a file of bytes, which only holds CHR$(0) to CHR$(255)
+
+"$" is not the directory: it is the name of a file like any other, as the
+directory as a file is not supported yet.
+
+Settled: a CBM name read without a type is looked for as NAME.SEQ, then
+NAME.PRG, NAME.USR and NAME.REL, and last NAME without an extension, which
+is a SEQ file of bytes; each also in lower case, as for LOAD. When only a
+file of another type than asked for is there, OPEN succeeds, and the
+command channel says "64,FILE TYPE MISMATCH,00,00".
+
+
+How much of the 1541
+--------------------
+
+Opening a file: the secondary address is 0 for LOAD, 1 for SAVE, 2 to 14
+for data, and 15 for the command channel. The name is
+"[@][drive:]name[,type[,mode]]", with the types P, S, U and L, and the
+modes R (read), W (write), A (append) and M (read a file that was not
+closed properly), which can be taken as R. L, relative files, is not
+supported (etc/unsupported.txt). The drive is always 0. A 1541
+can only have about three data files open at once; that limit is lifted.
+
+Settled: errors on the disk are silent, as on the C64. Opening a file that
+does not exist, or writing one that exists without "@", does not stop the
+program: OPEN succeeds, and the error is in the command channel, as
+"62,FILE NOT FOUND,00,00" or "63,FILE EXISTS,00,00". Programs read it with
+INPUT#15,EN,EM$,ET,ES, and many depend on that.
+
+Settled: the native file system is treated with great care.
+
+Settled: rules for that care, on a disk in a native directory:
+
+- N (format) is never done; it is an error in the command channel.
+- S (scratch) only removes plain files directly in the directory of the
+  disk, never a directory or anything in a subdirectory.
+- Replacing a file with "@" writes a new file and only then puts it in the
+  place of the old one, so the old file is not lost if the program stops
+  half way. When the old file has another type, and so another extension,
+  it is removed when the new one is closed.
+- R (rename) never replaces a file, as on the 1541: "63,FILE EXISTS".
+
+Settled: only the first step of the 1541 is done, which is what most
+programs use. The rest is left out by choice, and listed in
+etc/unsupported.txt: wildcards, REL files, the buffers and block commands,
+the commands on the drive's memory, and N.
+
+The first step, on a native directory first, and on a .d64 image later:
+
+- OPEN with the secondary addresses 2 to 14 for data, and 0 and 1 as
+  ",P,R" and ",P,W", the channels of LOAD and SAVE.
+- Reading (R): a file that is not there gives "62,FILE NOT FOUND".
+- Writing (W): a file that is there gives "63,FILE EXISTS" unless the name
+  begins with "@", which replaces it. To check in VICE: that a file
+  written without a type is SEQ.
+- Appending (A): a file that is not there gives "62,FILE NOT FOUND".
+- A file that is open for writing cannot be opened again: "60,WRITE FILE
+  OPEN".
+- A device without a disk, as 9 when only 8 is given with --disk, is an
+  error when opened, as the C64 gives ?DEVICE NOT PRESENT.
+- PRINT#, INPUT# and GET# read and write bytes, or text for native paths;
+  INPUT# reads values up to CHR$(13).
+- The command channel 15: OPEN 15,8,15, or OPEN 15,8,15,"command", and
+  PRINT#15,"command". INPUT#15,EN,EM$,ET,ES reads "nn,TEXT,tt,ss", after
+  which it says "00, OK,00,00" again. At the start it says
+  "73,CBM DOS V2.6 1541,00,00", as after a reset.
+- Opening a data channel without a name gives "34,SYNTAX ERROR", and ",L"
+  "33,SYNTAX ERROR", as REL files are not supported. A secondary address
+  above 15 is an error of the program. A channel that is open already is
+  closed first.
+- Reading a file that is not there, or after its end, gives CHR$(199) with
+  ST 66, as a 1541 does (see ST below). INPUT# there gets empty values.
+- Commands run when the CR at the end of PRINT#15 comes, or when the
+  channel is opened with the command as its name, or closed. Closing the
+  command channel closes every file of the device, as on the 1541.
+- INPUT# reads values up to CHR$(13) from a disk, keeping spaces at the
+  end of a value, and a CHR$(10) is a character like any other; only the
+  keyboard takes a new line, LF or CR LF, as the end of a line.
+- The commands: S0:name[,name...] (scratch, "01, FILES SCRATCHED,nn,00"),
+  R0:new=old (rename), C0:new=old[,old...] (copy and join, as a file of
+  the type of the first), I0 and V0
+  (which do nothing), and UJ and UI (reset, which gives the 73 again). Any
+  other command is "31,SYNTAX ERROR".
+- The codes of the error channel: 00 OK, 01 FILES SCRATCHED, 26 WRITE
+  PROTECT ON (a disk that cannot be written), 30 to 34 SYNTAX ERROR, 60
+  WRITE FILE OPEN, 61 FILE NOT OPEN, 62 FILE NOT FOUND, 63 FILE EXISTS, 64
+  FILE TYPE MISMATCH, 72 DISK FULL and 73 for the start and a reset.
+
+Settled: the error channel says exactly what a 1541 says, codes and texts,
+in the form "nn,TEXT,tt,ss", such as "62,FILE NOT FOUND,00,00" and
+"00, OK,00,00" with its space, as programs compare both the code and the
+text, and show the text to their users.
+
+Settled: files that are still open when the program ends are closed
+properly, with all their data, also when it ends with an error; and so are
+the files of a disk when CLR or RUN forgets the open files. On a 1541 such a file becomes a broken
+"splat file" (*SEQ), which no program depends on.
+
+
+TODO: the directory as a file, OPEN 1,8,0,"$" and GET#. It is used more by
+people outside programs than by programs, so it comes later, with LOAD "$"
+in the editor.
+
+
+ST
+--
+
+ST, the status of I/O, has these bits for a disk: 1 a time out when
+writing, 2 a time out when reading, 64 the end of a file (EOI), and 128 a
+device that is not there.
+
+Settled, as VICE does with a 1541, for a file of the two bytes "AB":
+
+    What                                  Gives           ST
+    PRINT#2,"AB"; to a new file                           0
+    OPEN of the file to read                              0
+    GET#, the first byte                  "A"             0
+    GET#, the last byte                   "B"             64
+    GET# after the end, every time        CHR$(199)       66
+    OPEN of a file that is not there                      0
+    GET# from it                          CHR$(199)       66
+    INPUT# of the file, without a CR      "AB"            64
+
+So ST is 64 with the last byte, not after it, which loops such as
+
+    10 GET#2,A$:PRINT A$;:IF ST=0 THEN 10
+
+depend on; reading after the end gives CHR$(199) with the time out bit;
+and OPEN makes ST 0 again. The error channel says why, such as
+"62,FILE NOT FOUND,00,00".
+
+ST is the same for text files in a native directory: 64 comes with the
+last character.
+
+
+The native file system
+----------------------
+
+A name of a CBM program is looked up as for LOAD: as written, as
+SCORES.SEQ, and then in lower case, as scores.seq. A name in mixed case,
+such as Scores.seq, is only found by a native path.
+
+Settled: on a file system that tells the cases apart, as on Linux, both
+SCORES.SEQ and scores.seq may be there, the latter made by another tool or
+by a native path. The lookup then finds SCORES.SEQ, and every operation
+acts on that file only, the one it finds: reading, "@", A, S and R. No
+file is touched that was not found. So after S0:SCORES, or R0:NEW=SCORES,
+a name "SCORES" finds scores.seq, as there really were two files. On
+Windows and usually macOS, the two are the same file.
+
+Settled: by the rules of etc/filenames.txt, a name with a lower case letter
+is a native path. So OPEN 2,8,2,"scores" is a text file without an
+extension, not a SEQ file of bytes, and a C64 program written in the mode
+with lower case letters, and loaded from a .prg, may have names such as
+"Scores" that work as native paths.
+
+Settled: a CBM name that the native file system cannot hold, or that would
+not mean the same on every system, gives "33,SYNTAX ERROR" in the command
+channel, on every system, as a 1541 does for a name it cannot take. As for
+other errors of the disk, the program goes on. These names are:
+
+- names with a character that Windows does not allow, ': * ? " < > |', or
+  a control character;
+- the names Windows keeps for devices, CON, PRN, AUX, NUL, COM1 to COM9
+  and LPT1 to LPT9, also with an extension;
+- names that end in a space or a point, which Windows drops.
+
+A 1541 takes names of up to 16 characters; that limit is lifted.
+
+Settled: errors of the native file system become the nearest code of the
+1541, which knows nothing of rights or directories:
+
+    Native error                              Error channel
+    the file or directory cannot be written   26,WRITE PROTECT ON
+    the file cannot be read                   21,READ ERROR
+    the disk or a quota is full               72,DISK FULL
+    any other error reading or writing        21,READ ERROR or 25,WRITE ERROR
+    the name is a directory, when reading     62,FILE NOT FOUND
+    the name is a directory, when writing     63,FILE EXISTS (a directory is
+                                              never replaced, also not by @)
+    the directory of the disk is not there    74,DRIVE NOT READY
+
+Symbolic links are followed when reading and writing; S and R act on the
+link itself, never on what it points to.
+
+
+Open questions
+--------------
+
+None at the moment.

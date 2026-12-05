@@ -33,7 +33,15 @@ typedef struct {
                             // BASIC program, unless it was loaded from a
                             // .prg file; otherwise optimized
     bool        save_temps; // -save-temps: keep the generated C program
+    const char* disks[8];   // --disk: the directory that is each device from
+                            // 8 to 15, or NULL; if all are NULL, device 8 is
+                            // the working directory, "."
 } compile_options;
+
+
+// Take the argument of --disk, DEVICE=PATH, into 'options'. A device is 8
+// to 15, and a path a directory; a .d64 image is not supported yet
+void compile_disk_option(compile_options* options, const char* arg);
 
 
 // Load the BASIC program NAME, found as by LOAD, as ast.current, and run all

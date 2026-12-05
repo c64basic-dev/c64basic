@@ -19,7 +19,7 @@
 
 
 // The options
-enum { opt_o, opt_g, opt_S, opt_save_temps, opt_run, opt_cc };
+enum { opt_o, opt_g, opt_S, opt_save_temps, opt_run, opt_cc, opt_disk };
 
 static const cmdline_opt opts[] = {
     { "-o",          NULL,           "FILE", "Name of the program, or of the C program with -S" },
@@ -28,6 +28,7 @@ static const cmdline_opt opts[] = {
     { "-save-temps", "--save-temps", NULL,   "Keep the C program" },
     { "-run",        NULL,           NULL,   "Run the program, with ARGS, and remove it" },
     { "--cc",        NULL,           "CMD",  "The C compiler, by default " DEFAULT_CC },
+    { "--disk",      NULL,           "DEV=PATH", "Device 8-15 is the directory PATH, by default 8=." },
 };
 
 static const cmdline_spec spec = {
@@ -82,7 +83,7 @@ int main(int argc, char* argv[])
     init_analysis();
     init_compiler();
 
-    compile_options options = { NULL, false, false };
+    compile_options options = { NULL, false, false, { NULL } };
     const char* output = NULL;
     bool only_c = false;
     bool run_it = false;
@@ -95,6 +96,7 @@ int main(int argc, char* argv[])
             case opt_save_temps: options.save_temps = true; break;
             case opt_run:        run_it = true; break;
             case opt_cc:         options.cc = arg; break;
+            case opt_disk:       compile_disk_option(&options, arg); break;
             default:             break;
         }
     }

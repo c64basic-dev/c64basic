@@ -46,8 +46,8 @@ Suffixes and "@" in CBM names
 -----------------------------
 
 On a Commodore 64, a file name can be followed by a file type and a mode,
-separated by commas: "NAME,P,R". Only the first letter of each counts, in
-either case.
+separated by commas: "NAME,P,R", or by a mode alone: "NAME,W". Only the
+first letter of each counts, in either case.
 
     Type:  P = program, S = sequential, U = user, L = relative
     Mode:  R = read, W = write, A = append, M = modify
@@ -60,6 +60,9 @@ writing. LOAD ignores it.
 
 Suffixes are only recognized in CBM names. A native path may contain commas,
 and they are part of the name.
+
+For files on disk, a native path may end in ",type" or ",type,mode" too,
+each a single letter; see etc/disk.txt.
 
 
 Finding a CBM name
@@ -139,7 +142,8 @@ Not settled yet
 
 - Which characters a CBM name may contain.
 - An option for the compiler to change directory first, like make -C.
-- Data files: where they are looked up, and whether they can be built into
-  the executable.
+- Data files on disk are looked up in the working directory while the
+  program runs, not in the directory of the program as for LOAD, which
+  the compiler does while it compiles; see etc/disk.txt.
 - Disk images (.d64), read-only at first.
 - SAVE: which case a new file gets, and what "@" does with a native path.

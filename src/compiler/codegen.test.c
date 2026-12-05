@@ -289,7 +289,7 @@ static void test_small(void)
 // again. Here the C file begins with 99 lines of prelude
 static void test_line_directives(void)
 {
-    codegen_options options = { "p\\x.c", 100, "prog.bas" };
+    codegen_options options = { "p\\x.c", 100, "prog.bas", NULL };
     TEST(generates_with("\n10 A=1\n20 RETURN\n", &options,
         "\n\n"
         "#line 103 \"p\\\\x.c\"\n"
@@ -863,6 +863,7 @@ static void test_files(void)
         "int main(int argc, char* argv[])\n"
         "{\n"
         "    rt_init(argc, argv);\n"
+        "    rt_disk(8, \".\");\n"
         "    b_c_1 = bstr_constant(range_n(\"P\", 1));\n"
         "\n"
         "    // 10 OPEN 1,0:OPEN 4,4,7,\"P\":PRINT#4,\"A\";:CMD 4\n"
@@ -870,14 +871,14 @@ static void test_files(void)
         "    rt_open(4.0, 4.0, 7.0, b_c_1, 10);\n"
         "    rt_print_to(4.0, 10);\n"
         "    oputz(rt_out, \"A\");\n"
-        "    rt_print_done();\n"
+        "    rt_print_done(10);\n"
         "    rt_cmd(4.0, 10);\n"
         "    // 20 INPUT#1,A$,B:GET#1,C$:CLOSE 1\n"
         "    rt_input_file(1.0, 20);\n"
         "    bstr_set(&b_s_A, rt_input_file_string(20));\n"
         "    b_f_B = rt_input_file_number(20);\n"
         "    rt_get_file(1.0, 20);\n"
-        "    bstr_set(&b_s_C, rt_get_string());\n"
+        "    bstr_set(&b_s_C, rt_get_file_string());\n"
         "    rt_close(1.0, 20);\n"
         "    goto b_end;\n"
         "\n"

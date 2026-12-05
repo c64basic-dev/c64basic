@@ -26,8 +26,8 @@ static void putc_on_stderr(void* user, char ch)
 
 
 // Standard devices
-RT_STATIC ostream std_output = { putc_on_stdout, NULL, 0 };
-RT_STATIC ostream std_error  = { putc_on_stderr, NULL, 0 };
+RT_STATIC ostream std_output = { putc_on_stdout, NULL, 0, '\n' };
+RT_STATIC ostream std_error  = { putc_on_stderr, NULL, 0, '\n' };
 
 
 // Set up a stream writing through 'put', at column 0
@@ -36,6 +36,7 @@ RT_STATIC void ostream_init(ostream* out, put_fn* put, void* user)
     out->put    = put;
     out->user   = user;
     out->column = 0;
+    out->newline = '\n';
 }
 
 

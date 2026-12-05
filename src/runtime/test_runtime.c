@@ -36,6 +36,7 @@ int main(int argc, char* argv[])
     testing_add("char", test_char);
     testing_add("chars", test_chars);
     testing_add("clock", test_clock);
+    testing_add("dirdrive", test_dirdrive);
     testing_add("fsys", test_fsys);
     testing_add("input", test_input);
     testing_add("cmdline", test_cmdline);

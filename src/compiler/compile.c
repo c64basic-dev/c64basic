@@ -54,6 +54,30 @@ void compile_c_name(char_buffer* out, const char* exe_path)
 }
 
 
+void compile_disk_option(compile_options* options, const char* arg)
+{
+    char_range text = range_z(arg);
+    size_t i = 0;
+    unsigned device = 0;
+    while (i < text.len && is_digit(text.str[i]) && device < 100) {
+        device = device * 10 + (unsigned)(text.str[i++] - '0');
+    }
+    if (i == 0 || i >= text.len || text.str[i] != '=' || i + 1 == text.len) {
+        msg_error("--disk $Z: give DEVICE=PATH, such as 8=.", arg);
+    }
+    if (device < 8 || device > 15) {
+        msg_error("--disk $Z: the device must be 8 to 15", arg);
+    }
+    const char* path = arg + i + 1;
+    path_parts parts;
+    path_split(&parts, path);
+    if (iequals_rz(path_extension(&parts), ".d64")) {
+        msg_error("--disk $Z: .d64 images are not supported yet", arg);
+    }
+    options->disks[device - 8] = path;
+}
+
+
 // Write the C program
 // PERF: the prelude holds the ROM images, about 94 KB of the C program as
 //       hex, though only machine code started by SYS and PEEK of the ROM
@@ -77,6 +101,7 @@ void compile_write_c(const char* c_path, const compile_options* options)
     path_split(&parts, bas_file);
     bool prg = iequals_rz(path_extension(&parts), ".prg");
     codegen.bas_file = options->debug && !prg ? bas_file : NULL;
+    codegen.disks = options->disks;
 
     char_buffer code;
     cbuf_init(&code, 0);

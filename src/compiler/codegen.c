@@ -27,6 +27,7 @@ typedef struct {
     bool            dispatch;   // The program has a dispatch
     bool            clr_used;   // b_clr() is called, by CLR or RUN
     bool            list_used;  // The lines are in b_listing, for LIST
+    bool            open_used;  // OPEN is used, so the disks are set up
     bool            truth_used; // b_true holds a condition, see put_if()
     bool            value_used; // b_value holds a number, see put_on()
     const char*     ind;        // Indentation of the code: deeper in a block
@@ -782,6 +783,7 @@ static void put_call(generator* g, const char* function, const ast_stmt* stmt, s
 // 1 (the tape) if left out, the secondary address 0 and the name ""
 static void put_OPEN(generator* g, const ast_stmt* stmt)
 {
+    g->open_used = true;
     size_t count = stmt->param.count;
     const ast_expr* const* params = (const ast_expr* const*)stmt->param.items;
     bool temps = open_temps(g, params, count);
@@ -816,7 +818,7 @@ static void put_PRINT_hash(generator* g, const ast_stmt* stmt)
 {
     put_call(g, "rt_print_to", stmt, 1);
     put_print_list(g, stmt, 1, true);
-    oputz(&g->out, "    rt_print_done();\n");
+    oprint(&g->out, "    rt_print_done($L);\n", stmt->line->lineno);
 }
 
 
@@ -1092,7 +1094,8 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
                           "rt_input_file_string", true);
             break;
         case s_GET_hash:
-            put_file_read(g, stmt, "rt_get_file", "rt_get_number", "rt_get_string", false);
+            put_file_read(g, stmt, "rt_get_file", "rt_get_file_number", "rt_get_file_string",
+                          false);
             break;
         case s_GET:
             for (size_t i = 0; i < stmt->param.count; ++i) {
@@ -1653,6 +1656,25 @@ static void put_data(generator* g)
 }
 
 
+// The disks, devices 8 to 15, as 'disks' says, or device 8 as the working
+// directory if it is NULL or has none
+static void put_disks(generator* g, const char* const* disks)
+{
+    bool any = false;
+    for (size_t i = 0; disks && i < 8; ++i) {
+        if (disks[i]) {
+            oprint(&g->out, "    rt_disk($N, ", i + 8);
+            put_string_literal(g, range_z(disks[i]));
+            oputz(&g->out, ");\n");
+            any = true;
+        }
+    }
+    if (!any) {
+        oputz(&g->out, "    rt_disk(8, \".\");\n");
+    }
+}
+
+
 // The lines of the program as LIST shows them, or nothing if there is no LIST
 static void put_listing(generator* g)
 {
@@ -1762,6 +1784,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     g.end_point = false;
     g.clr_used = false;
     g.list_used = false;
+    g.open_used = false;
     g.truth_used = false;
     g.value_used = false;
     g.ind = "    ";
@@ -1815,6 +1838,9 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
         oputz(&g.out, "    floating b_value;\n");
     }
     oputz(&g.out, "    rt_init(argc, argv);\n");
+    if (g.open_used) {
+        put_disks(&g, options ? options->disks : NULL);
+    }
     if (prog->analysis.data.count > 0) {
         oprint(&g.out, "    rt_data(b_data, $N);\n", prog->analysis.data.count);
     }

@@ -33,7 +33,7 @@ int main(int argc, char* argv[])
     init_analysis();
     init_compiler();
 
-    compile_options options = { NULL, false, false };
+    compile_options options = { NULL, false, false, { NULL } };
     while (cmdline_option()) {
         const char* arg = cmdline_shift();
         if (equals_zz(arg, "-cc") && cmdline_more()) {
