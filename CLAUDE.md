@@ -262,13 +262,25 @@ The modules:
   warns about each GOSUB that its subroutine can get back to without
   RETURN, along the edges except RUN and RETURN, and the compiler runs it
   with the other warnings. In debug mode (`-g`, `rt_debug()`) the stack
-  stops at 1000 FOR and GOSUB. `analyse_integers()` (`analysis/integers.c`)
+  stops at 1000 FOR and GOSUB. `analyse_stack()` (`analysis/stack.c`),
+  which `build_cfg()` runs at its end, follows the stack of FOR and GOSUB
+  as a set of up to 16 stacks of up to 32 frames for each block, beyond
+  which it is not known. It writes `analysis.matches` of NEXT and RETURN,
+  the FOR or GOSUB they may match, and `analysis.static_frame` of FOR whose
+  frame the generated code need not keep: then FOR stores its limit and
+  step in `b_limit_N` and `b_step_N` (N its block), and NEXT adds and
+  compares inline, `rt_step()` and `rt_goes_on()` where it is not whole,
+  and jumps straight back into the loop. RETURN with one GOSUB jumps after
+  it without the dispatch, which is only written where it is used.
+  `analyse_integers()` (`analysis/integers.c`)
   is the first step of optimizing: an interval analysis that finds which
   numeric variables, arrays and expressions only hold whole numbers, and
   between which bounds, for the whole program complex at once, as it shares
   its variables. It is flow-sensitive over the CFG: the ranges at the start
   of each block, narrowed on the edges of IF and NEXT, with RETURN going
-  after the GOSUBs whose subroutines reach it (`find_returns()`), widened
+  after the GOSUBs that `analyse_stack()` found, or if the stack is not
+  known, whose subroutines reach it (`find_returns()`); NEXT likewise
+  matches its FOR. Bounds are widened
   to thresholds (whole numbers in the program, one off) and then narrowed
   in rounds. The checks of a statement narrow what follows it
   (`learn_checks()`): a divisor is not 0, an index not negative. INT(A/B)

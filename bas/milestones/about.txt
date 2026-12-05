@@ -1166,3 +1166,35 @@ Expected output, also in the .out file:
  3  5  7  11  13  17  19  23  29 
  10 
  3  6  2 
+
+
+35-stack.bas and 35-recursion.bas
+---------------------------------
+
+Purpose: The analysis of the stack of FOR and GOSUB finds the FOR that
+         each NEXT matches, so NEXT goes straight back into its loop, and
+         keeps the stack at run time where it cannot be sure, without
+         changing a result; etc/limits.txt
+Set:     2026-12-06
+Reached: 2026-12-06
+
+35-stack.bas: a jump from an inner loop to the NEXT of the outer one,
+which removes the inner FOR; a jump out of a loop to a FOR of the same
+variable; a subroutine that returns from inside its own loop; steps of
+0.5, -1 for an integer variable, and 0; and a NEXT without a variable
+that may belong to either of two FOR, which keep their frames.
+
+35-recursion.bas: a subroutine that calls itself, so the stack is not
+known, and every FOR keeps its frame.
+
+Expected output, also in the .out files:
+
+ 1  1  2  1  3  1 
+ 1 AGAIN 5  6 
+ 11  21 
+ 1  1.5  2 
+ 3  2  1  0 
+ 1  1 
+ 2  3 
+
+ 1  2  3 

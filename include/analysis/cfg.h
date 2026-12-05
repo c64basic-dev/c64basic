@@ -21,8 +21,8 @@
 // after any statement that does anything but go on to the next one.
 //
 // GOSUB is taken to return: it has an edge to the subroutine and one to the
-// statement after it. Where NEXT and RETURN go is not known yet, so their
-// edges have no target
+// statement after it. NEXT and RETURN have edges with no target; where they
+// may go, analyse_stack() finds, which build_cfg() runs at the end
 void build_cfg(ast_prog* prog);
 
 

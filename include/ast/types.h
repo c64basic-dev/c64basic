@@ -38,6 +38,7 @@ typedef struct ast_prog             ast_prog;
 typedef struct ast_symbol           ast_symbol;
 typedef struct ast_symbol_table     ast_symbol_table;
 typedef struct ast_edge             ast_edge;
+typedef struct ast_matches          ast_matches;
 typedef struct ast_basic_block      ast_basic_block;
 typedef struct ast_cfg              ast_cfg;
 typedef struct ast_prog_analysis ast_prog_analysis;
@@ -306,9 +307,25 @@ union ast_stmt_src {
 };
 
 
+// What the analysis of the stack of FOR and GOSUB found that NEXT, for one
+// of its variables, or RETURN can match. If 'known' is not set, the stack
+// is not known, and it may be any FOR or GOSUB of the program
+struct ast_matches {
+    bool                known;
+    bool                may_fail;   // It may find none, and stop with an error
+    size_t              count;
+    const ast_stmt**    stmts;      // The FOR or GOSUB statements
+};
+
+
 // Results of code analysis for a statement
 struct ast_stmt_analysis {
     ast_basic_block* block;     // The basic block it is in
+    ast_matches*    matches;    // NEXT: one for each variable, or one if it
+                                // has none; RETURN: one. NULL if not reached
+    bool            static_frame;   // FOR: its frame is not kept on the
+                                    // stack at run time, as where it is
+                                    // known everywhere
 };
 
 

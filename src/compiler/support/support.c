@@ -310,6 +310,28 @@ RT_STATIC void rt_for_whole(integer* var, integer limit, integer step, int point
 }
 
 
+// NEXT of a FOR whose frame is static, which the generated code keeps: the
+// variable 'value' plus 'step', checked as rt_next() does
+RT_STATIC floating rt_step(floating value, floating step, line_number line)
+{
+    floating sum = value + step;
+    if (isinf(sum)) {
+        rt_fail(line, "Overflow: NEXT adds the step $F to $F", step, value);
+    }
+    return sum;
+}
+
+
+// Whether the loop of NEXT goes on: the variable 'value' has not passed the
+// limit in the direction of the step, as in rt_next()
+RT_STATIC bool rt_goes_on(floating value, floating limit, floating step)
+{
+    int compared = (value > limit) - (value < limit);
+    int sign = (step > 0) - (step < 0);
+    return compared != sign;
+}
+
+
 // NEXT of 'var', or of the innermost FOR if NULL. FOR loops inside it are
 // left. Returns where the loop goes on, or -1 when it is done, which is
 // when the variable has passed the limit in the direction of the step, as

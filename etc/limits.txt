@@ -182,6 +182,12 @@ Means: A program that calls GOSUB in a loop without RETURN grows its stack
        until the memory runs out, much later than on the C64. Such a program
        is almost always wrong, even if it has not run out on the C64 yet.
 
+       Where the compiler can follow the stack, it keeps a FOR loop without
+       the stack, which is faster; such a FOR does not count towards the
+       1000 of -g. Where a loop is left by a jump and a FOR of its variable
+       runs again, or NEXT takes the FOR on top, the program works as on the
+       C64 either way.
+
 
 FRE and POS
 -----------

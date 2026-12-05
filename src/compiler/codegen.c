@@ -1155,6 +1155,116 @@ static size_t point_of(generator* g, const ast_edge* edge)
 // LET 'target' = 'value'. As on the C64, an element of an array is found
 // before the value is computed, so an error in its index comes first. A
 // new string from the value is handed on to the variable as it is
+// Whether the FOR 'stmt' adds in integers: its variable, limit and step are
+// whole with bounds, as the analysis found. A limit of a fraction would be
+// cut wrongly towards 0 as an integer
+static bool whole_for(const ast_stmt* stmt)
+{
+    const ast_symbol* symbol = stmt->param.items[0]->analysis.symbol;
+    return symbol && bounded(&symbol->known)
+           && (symbol->type == v_float || symbol->type == v_integer)
+           && bounded(&stmt->param.items[2]->known.number.int_val)
+           && (stmt->param.count <= 3 || bounded(&stmt->param.items[3]->known.number.int_val));
+}
+
+
+// The FOR with a static frame that the NEXT 'stmt' always matches, for its
+// variable 'i', or NULL if not so
+static const ast_stmt* static_match(const ast_stmt* stmt, size_t i)
+{
+    const ast_matches* m = stmt->analysis.matches;
+    if (!m || !m[i].known || m[i].count != 1 || m[i].may_fail
+            || !m[i].stmts[0]->analysis.static_frame) {
+        return NULL;
+    }
+    return m[i].stmts[0];
+}
+
+
+// The limit and step of each FOR with a static frame, which NEXT finds
+// there instead of on the stack
+static void put_frames(generator* g)
+{
+    bool any = false;
+    for (size_t n = 0; n < g->cfg->count; ++n) {
+        const ast_basic_block* block = g->cfg->blocks[n];
+        const ast_stmt* last = block->stmts[block->count - 1];
+        if (last->tag == s_FOR && last->analysis.static_frame) {
+            oprint(&g->out, any ? "" : "\n");
+            any = true;
+            const char* type = whole_for(last) ? "integer" : "floating";
+            oprint(&g->out, "static $Z b_limit$Z_$N;\nstatic $Z b_step$Z_$N;\n", type, g->sfx, n,
+                   type, g->sfx, n);
+        }
+    }
+}
+
+
+static void put_var_name(generator* g, const ast_expr* expr);
+
+
+// NEXT in 'line' of the FOR 'f', whose frame is static: the step is added
+// as rt_next() does, and the loop goes on unless the variable has passed
+// the limit in the direction of the step
+static void put_static_next(generator* g, const ast_stmt* f, line_number line)
+{
+    const ast_expr* var = f->param.items[0];
+    size_t n = f->analysis.block->index;
+    const char* sfx = g->sfx;
+    bool integer = var->src.varref.type == v_integer;
+    bool whole = whole_for(f);
+    oputz(&g->out, "    ");
+    put_var_name(g, var);
+    if (whole) {
+        oprint(&g->out, " += b_step$Z_$N;\n", sfx, n);
+    } else if (integer) {
+        oputz(&g->out, " = rt_integer(rt_step((floating)");
+        put_var_name(g, var);
+        oprint(&g->out, ", b_step$Z_$N, $L), $L);\n", sfx, n, line, line);
+    } else if (whole_var(var->analysis.symbol)) {
+        // A whole number, as the analysis found
+        oputz(&g->out, " = (integer)rt_step((floating)");
+        put_var_name(g, var);
+        oprint(&g->out, ", b_step$Z_$N, $L);\n", sfx, n, line);
+    } else {
+        oputz(&g->out, " = rt_step(");
+        put_var_name(g, var);
+        oprint(&g->out, ", b_step$Z_$N, $L);\n", sfx, n, line);
+    }
+    // The sign of the step, if the analysis knows it
+    const ast_known_int* step = f->param.count > 3 ? &f->param.items[3]->known.number.int_val
+                                                   : NULL;
+    int sign = !step ? 1 : step->good && step->min_value > 0 ? 1
+             : step->good && step->max_value < 0 ? -1 : 0;
+    // A variable kept as a C integer is compared as a double, unless the
+    // limit is an integer too
+    bool cast = !whole && (integer || whole_var(var->analysis.symbol));
+    oputz(&g->out, "    if (");
+    if (sign != 0) {
+        oputz(&g->out, cast ? "(floating)" : "");
+        put_var_name(g, var);
+        oprint(&g->out, " $Z b_limit$Z_$N", sign > 0 ? "<=" : ">=", sfx, n);
+    } else {
+        oputz(&g->out, "rt_goes_on(");
+        oputz(&g->out, whole || cast ? "(floating)" : "");
+        put_var_name(g, var);
+        oprint(&g->out, ", b_limit$Z_$N, b_step$Z_$N)", sfx, n, sfx, n);
+    }
+    const ast_basic_block* loop = NULL;
+    const ast_basic_block* block = f->analysis.block;
+    for (size_t e = 0; e < block->edge_count; ++e) {
+        if (block->edges[e].kind == edge_fall) {
+            loop = block->edges[e].target;
+        }
+    }
+    if (!loop) {
+        panic("put_static_next(): a static FOR at the end of the program");
+    }
+    g->labelled[loop->index] = true;
+    oprint(&g->out, ") goto b_B$N;\n", loop->index);
+}
+
+
 // 'expr', which the analysis found whole with bounds, as a C integer: in
 // integers if it can be, else the double cast, which is exact
 static void put_whole(generator* g, const ast_expr* expr)
@@ -1477,11 +1587,7 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             // limit of a fraction would be cut wrongly towards 0
             const ast_symbol* symbol = stmt->param.items[0]->analysis.symbol;
             bool stored = integer || whole_var(symbol);
-            bool whole = symbol && bounded(&symbol->known)
-                         && (symbol->type == v_float || symbol->type == v_integer)
-                         && bounded(&stmt->param.items[2]->known.number.int_val)
-                         && (stmt->param.count <= 3
-                             || bounded(&stmt->param.items[3]->known.number.int_val));
+            bool whole = whole_for(stmt);
             bool temps = open_temps(g, &start, 1);
             oputz(&g->out, g->ind);
             put_var_name(g, stmt->param.items[0]);
@@ -1525,6 +1631,14 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             }
             oputz(&g->out, ";\n");
             release_temps(g);
+            if (stmt->analysis.static_frame) {
+                // Not on the stack: NEXT knows where they are
+                size_t n = stmt->analysis.block->index;
+                oprint(&g->out, "        b_limit$Z_$N = b_limit;\n        b_step$Z_$N = b_step;\n"
+                       "    }\n", g->sfx, n, g->sfx, n);
+                g->ind = "    ";
+                break;
+            }
             oputz(&g->out, whole ? "        rt_for_whole(&" : stored ? "        rt_for_int(&"
                                                                      : "        rt_for(&");
             put_var_name(g, stmt->param.items[0]);
@@ -1534,27 +1648,58 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             break;
         }
         case s_NEXT:
-            g->dispatch = true;
-            if (stmt->param.count == 0) {
-                oprint(&g->out, "    b_point = rt_next(NULL, $L);\n"
-                       "    if (b_point >= 0) goto b_dispatch;\n", stmt->line->lineno);
-            }
-            for (size_t i = 0; i < stmt->param.count; ++i) {
-                oputz(&g->out, "    b_point = rt_next(&");
-                put_var_name(g, stmt->param.items[i]);
-                oprint(&g->out, ", $L);\n    if (b_point >= 0) goto b_dispatch;\n",
-                       stmt->line->lineno);
+            // For each variable, or the FOR on top: a FOR whose frame is
+            // static is known, so the loop goes on without the stack
+            for (size_t i = 0; i < (stmt->param.count > 0 ? stmt->param.count : 1); ++i) {
+                const ast_stmt* f = static_match(stmt, i);
+                if (f) {
+                    put_static_next(g, f, stmt->line->lineno);
+                    continue;
+                }
+                g->dispatch = true;
+                if (stmt->param.count == 0) {
+                    oprint(&g->out, "    b_point = rt_next(NULL, $L);\n"
+                           "    if (b_point >= 0) goto b_dispatch;\n", stmt->line->lineno);
+                } else {
+                    oputz(&g->out, "    b_point = rt_next(&");
+                    put_var_name(g, stmt->param.items[i]);
+                    oprint(&g->out, ", $L);\n    if (b_point >= 0) goto b_dispatch;\n",
+                           stmt->line->lineno);
+                }
             }
             break;
         case s_GOSUB:
             oprint(&g->out, "    rt_gosub($N, $L);\n", point_of(g, &block->edges[1]),
                    stmt->line->lineno);
             break;
-        case s_RETURN:
+        case s_RETURN: {
+            // To after the only GOSUB it can go back to, if there is one
+            const ast_matches* m = stmt->analysis.matches;
+            if (m && m->known && m->count == 1 && !m->may_fail) {
+                const ast_basic_block* gosub = m->stmts[0]->analysis.block;
+                const ast_edge* after = NULL;
+                for (size_t e = 0; e < gosub->edge_count; ++e) {
+                    if (gosub->edges[e].kind == edge_resume) {
+                        after = &gosub->edges[e];
+                    }
+                }
+                if (after) {
+                    oprint(&g->out, "    (void)rt_return($L);\n    ", stmt->line->lineno);
+                    if (after->target) {
+                        g->labelled[after->target->index] = true;
+                        oprint(&g->out, "goto b_B$N;\n", after->target->index);
+                    } else {
+                        g->end_used = true;
+                        oputz(&g->out, "goto b_end;\n");
+                    }
+                    break;
+                }
+            }
             g->dispatch = true;
             oprint(&g->out, "    b_point = rt_return($L);\n    goto b_dispatch;\n",
                    stmt->line->lineno);
             break;
+        }
         case s_STOP:
             oprint(&g->out, "    rt_stop($L);\n", stmt->line->lineno);
             break;
@@ -2290,7 +2435,7 @@ static void begin_generator(generator* g, const ast_prog* prog, const char* sfx,
     }
     g->labelled = compiler.codegen.labelled;
     for (size_t n = 0; n < g->cfg->count; ++n) {
-        g->labelled[n] = g->cfg->blocks[n]->return_point_of != NULL;
+        g->labelled[n] = false;
     }
     g->end_used = false;
     g->dispatch = false;
@@ -2342,6 +2487,12 @@ static void second_pass(generator* g, char_buffer* out, size_t begin,
     //       labels in a pass over the edges first
     char_buffer* body = &compiler.codegen.body;
     bool c_lines = options && options->c_file;
+    // The dispatch jumps to every place where NEXT and RETURN go on
+    for (size_t n = 0; g->dispatch && n < g->cfg->count; ++n) {
+        if (g->cfg->blocks[n]->return_point_of) {
+            g->labelled[n] = true;
+        }
+    }
     cbuf_clear(body);
     cbuf_ostream(&g->out, body);
     for (size_t n = 0; n < g->cfg->count; ++n) {
@@ -2412,6 +2563,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     oprint(&g.out, "// The program $Z\n\n", ast_prog_file(prog));
     put_variables(&g);
     put_constants(&g, false);
+    put_frames(&g);
     put_data(&g);
     put_listing(&g);
     put_program(&g);
@@ -2582,6 +2734,7 @@ static void generate_complex(char_buffer* out, const codegen_options* options)
         cbuf_ostream(&g.out, out);
         oprint(&g.out, "\n\n// The program $Z\n\n", ast_prog_file(g.prog));
         put_constants(&g, false);
+        put_frames(&g);
         put_data(&g);
         put_listing(&g);
         put_program(&g);

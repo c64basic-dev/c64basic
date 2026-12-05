@@ -1,4 +1,5 @@
 #include <analysis/cfg.h>
+#include <analysis/stack.h>
 #include <ast.h>
 #include <common.h>
 #include <runtime.h>
@@ -356,6 +357,7 @@ void build_cfg(ast_prog* prog)
     xfree(b.edges);
     xfree(b.line_first);
     xfree(b.stmts);
+    analyse_stack(prog);
 }
 
 

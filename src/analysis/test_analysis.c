@@ -20,6 +20,7 @@ int main(int argc, char* argv[])
     testing_add("cfg", test_cfg);
     testing_add("check", test_check);
     testing_add("gosub", test_gosub);
+    testing_add("stack", test_stack);
     testing_add("integers", test_integers);
     return testing_go();
 }

@@ -957,6 +957,18 @@ static void narrow_loop(state* s, const for_loop* f, bool goes_on)
 }
 
 
+// Whether 'm' has the FOR or GOSUB that ends the block 'block'
+static bool matched(const ast_matches* m, size_t block)
+{
+    for (size_t i = 0; i < m->count; ++i) {
+        if (m->stmts[i]->analysis.block->index == block) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
 // NEXT 'stmt' at the end of a block of 'p', with the variables 's': for each
 // of its variables, or the innermost FOR, the step of each FOR that it may
 // be is added, and the loop of that FOR goes on, or NEXT goes on to its next
@@ -967,9 +979,14 @@ static void run_next(analysis* a, program* p, const ast_basic_block* block, cons
     size_t vars = stmt->param.count;
     for (size_t v = 0; v < (vars > 0 ? vars : 1); ++v) {
         a->done.reached = false;
+        // The FOR that analyse_stack() found NEXT may match, or if the stack
+        // is not known, any of its variable
+        const ast_matches* m = stmt->analysis.matches ? &stmt->analysis.matches[v] : NULL;
+        bool known = m && m->known;
         for (size_t i = 0; i < p->for_count; ++i) {
             const for_loop* f = &p->fors[i];
-            if (!f->reached || (vars > 0 && f->slot != slot_of(p, stmt->param.items[v]))) {
+            if (!f->reached || (vars > 0 && f->slot != slot_of(p, stmt->param.items[v]))
+                    || (known && !matched(m, f->block))) {
                 continue;
             }
             state* t = &a->temp;
@@ -1039,11 +1056,26 @@ static void run_block(analysis* a, program* p, size_t k)
             push_edges(a, p, block, edge_call, s);
             push_edges(a, p, block, edge_resume, s);
             break;
-        case s_RETURN:
+        case s_RETURN: {
+            // After the GOSUB that analyse_stack() found it may go back to,
+            // or if the stack is not known, those that find_returns() found
+            const ast_matches* m = last->analysis.matches;
+            if (m && m->known) {
+                for (size_t i = 0; i < m->count; ++i) {
+                    const ast_basic_block* gosub = m->stmts[i]->analysis.block;
+                    for (size_t e = 0; e < gosub->edge_count; ++e) {
+                        if (gosub->edges[e].kind == edge_resume && gosub->edges[e].target) {
+                            push(a, p, gosub->edges[e].target->index, s);
+                        }
+                    }
+                }
+                break;
+            }
             for (size_t i = 0; i < p->blocks[k].return_count; ++i) {
                 push(a, p, p->blocks[k].returns[i]->index, s);
             }
             break;
+        }
         case s_RUN:
             // RUN clears the variables
             push_edges(a, p, block, edge_run, &a->zeros);

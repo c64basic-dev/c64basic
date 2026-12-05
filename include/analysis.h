@@ -14,6 +14,7 @@
 #include "analysis/gosub.h"
 #include "analysis/integers.h"
 #include "analysis/init.h"
+#include "analysis/stack.h"
 #include "analysis/symbols.h"
 // IWYU pragma: end_exports
 

@@ -8,6 +8,7 @@ void test_check(void);
 void test_gosub(void);
 void test_integers(void);
 void test_init(void);
+void test_stack(void);
 void test_symbols(void);
 
 
