@@ -147,6 +147,30 @@ static bool whole_var(const ast_symbol* symbol)
 }
 
 
+static bool int_expr(const ast_expr* expr);
+
+
+// Whether the divisor of the division 'expr' is never 0, as the analysis
+// found
+static bool nonzero_divisor(const ast_expr* expr)
+{
+    const ast_known_int* divisor = &expr->arguments.items[1]->known.number.int_val;
+    return divisor->good && (divisor->min_value > 0 || divisor->max_value < 0);
+}
+
+
+// Whether 'expr' is A/B of A and B computed in integers, with B never 0.
+// Then INT(A/B) is exactly A divided by B rounded down, and A/B=INT(A/B)
+// is whether B goes up in A: within 2^53, the rounding of A/B in doubles is
+// less than 1/B, the least distance of A/B from a whole number when B does
+// not go up in A
+static bool int_quotient(const ast_expr* expr)
+{
+    return expr->tag == e_div && int_expr(expr->arguments.items[0])
+           && int_expr(expr->arguments.items[1]) && nonzero_divisor(expr);
+}
+
+
 // Whether 'expr' can be computed in C integers with the same result as in
 // doubles: its value and those below it are whole numbers with bounds,
 // within 2^53, of literals, integer variables and + - *
@@ -168,6 +192,8 @@ static bool int_expr(const ast_expr* expr)
         case e_sub:
         case e_mul:
             return int_expr(expr->arguments.items[0]) && int_expr(expr->arguments.items[1]);
+        case e_INT:
+            return int_expr(expr->arguments.items[0]) || int_quotient(expr->arguments.items[0]);
         default:
             return false;
     }
@@ -196,6 +222,22 @@ static void put_int_expr(generator* g, const ast_expr* expr)
             oputz(&g->out, "(-");
             put_int_expr(g, arg[0]);
             oputc(&g->out, ')');
+            break;
+        case e_INT:
+            if (int_quotient(arg[0])) {
+                // Rounded down; C rounds towards 0, which is the same when
+                // both are not negative
+                const ast_expr* const* q = (const ast_expr* const*)arg[0]->arguments.items;
+                bool plain = q[0]->known.number.int_val.min_value >= 0
+                             && q[1]->known.number.int_val.min_value > 0;
+                oputz(&g->out, plain ? "(" : "rt_floor_div(");
+                put_int_expr(g, q[0]);
+                oputz(&g->out, plain ? " / " : ", ");
+                put_int_expr(g, q[1]);
+                oputc(&g->out, ')');
+            } else {
+                put_int_expr(g, arg[0]);
+            }
             break;
         default:
             // A literal on the left is cast, so the operation is in 64 bits
@@ -600,6 +642,49 @@ static bool is_truth(const ast_expr* expr)
 }
 
 
+// Whether 'x' and 'y' are the same expression of literals and variables,
+// which then have the same value, as they have no effect
+static bool same_expr(const ast_expr* x, const ast_expr* y)
+{
+    if (x->tag != y->tag || x->arguments.count != y->arguments.count) {
+        return false;
+    }
+    if (x->tag == e_number && x->known.number.value != y->known.number.value) {
+        return false;
+    }
+    if (x->tag == e_varref && x->analysis.symbol != y->analysis.symbol) {
+        return false;
+    }
+    if (x->tag != e_number && x->tag != e_varref && x->tag != e_add && x->tag != e_sub
+            && x->tag != e_mul && x->tag != e_div && x->tag != e_INT
+            && x->tag != e_unary_minus && x->tag != e_unary_plus) {
+        return false;
+    }
+    for (size_t i = 0; i < x->arguments.count; ++i) {
+        if (!same_expr(x->arguments.items[i], y->arguments.items[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+
+// Whether the comparison 'expr' is A/B=INT(A/B), either way round, of A and
+// B in integers with B never 0, see int_quotient()
+static bool divisibility(const ast_expr* expr)
+{
+    const ast_expr* x = expr->arguments.items[0];
+    const ast_expr* y = expr->arguments.items[1];
+    if (x->tag == e_INT) {
+        const ast_expr* swap = x;
+        x = y;
+        y = swap;
+    }
+    return y->tag == e_INT && x->tag == e_div && int_quotient(x)
+           && same_expr(x, y->arguments.items[0]);
+}
+
+
 // 'expr' as a condition in C, without -1 or 0: "a < b" for a comparison,
 // '&', '|' and '!' for AND, OR and NOT of truths, and "x != 0" for anything
 // else, as the condition of IF. Not "&&" and "||", as they would leave out
@@ -613,6 +698,15 @@ static void put_condition(generator* g, const ast_expr* expr)
         oputz(&g->out, ", ");
         put_sexpr(g, expr->arguments.items[1]);
         oprint(&g->out, ") $Z 0", binary_operator(expr->tag));
+    } else if ((expr->tag == e_eq || expr->tag == e_ne) && divisibility(expr)) {
+        // A/B=INT(A/B): whether B goes up in A
+        const ast_expr* q = expr->arguments.items[0]->tag == e_div
+                            ? expr->arguments.items[0] : expr->arguments.items[1];
+        oputz(&g->out, "(");
+        put_int_expr(g, q->arguments.items[0]);
+        oputz(&g->out, " % ");
+        put_int_expr(g, q->arguments.items[1]);
+        oprint(&g->out, ") $Z 0", expr->tag == e_eq ? "==" : "!=");
     } else if (is_comparison(expr->tag) && int_expr(expr->arguments.items[0])
                && int_expr(expr->arguments.items[1])) {
         put_int_expr(g, expr->arguments.items[0]);
@@ -649,6 +743,11 @@ static void put_expr(generator* g, const ast_expr* expr)
 {
     if (expr->result != r_number) {
         unsupported_expr(g, expr);
+    }
+    if (expr->tag == e_INT && int_expr(expr)) {
+        oputz(&g->out, "(floating)");
+        put_int_expr(g, expr);
+        return;
     }
     const char* function = math_function(expr->tag);
     switch (expr->tag) {

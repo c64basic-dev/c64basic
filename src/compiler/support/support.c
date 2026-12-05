@@ -207,6 +207,15 @@ static integer rt_whole(floating num, line_number line, const char* what)
 }
 
 
+// 'a' divided by 'b', rounded down, as INT(A/B) of whole numbers, which
+// the analysis has found within 2^53, with 'b' not 0. C rounds towards 0
+RT_STATIC integer rt_floor_div(integer a, integer b)
+{
+    integer q = a / b;
+    return a % b != 0 && (a < 0) != (b < 0) ? q - 1 : q;
+}
+
+
 // A number assigned to an integer variable in 'line', see rt_whole()
 RT_STATIC integer rt_integer(floating num, line_number line)
 {

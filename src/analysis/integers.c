@@ -240,6 +240,43 @@ static range logic(range a, range b, bool is_and)
 }
 
 
+// 'x' rounded down, where it is within 2^63 or no bound. Not floor(), so
+// the analysis does not need the C math library
+static double round_down(double x)
+{
+    if (isinf(x)) {
+        return x;
+    }
+    double t = (double)(int64_t)x;
+    return t > x ? t - 1 : t;
+}
+
+
+// INT(A/B) of whole A and B, where B is never 0 and has the same sign
+// throughout: rounded down, between the quotients of the corners. With
+// doubles, A/B is rounded, but INT of it is exactly A divided by B rounded
+// down while A is within 2^53: if B does not go up in A, A/B is at least 1/B
+// from a whole number, more than the rounding
+static range int_div(range x, range y)
+{
+    if (!x.whole || !y.whole || !(y.lo > 0 || y.hi < 0)) {
+        return any_whole();
+    }
+    double q[4] = { x.lo / y.lo, x.lo / y.hi, x.hi / y.lo, x.hi / y.hi };
+    double lo = HUGE_VAL;
+    double hi = -HUGE_VAL;
+    for (int i = 0; i < 4; ++i) {
+        // inf / inf, where neither bound is known
+        if (isnan(q[i])) {
+            return any_whole();
+        }
+        lo = q[i] < lo ? q[i] : lo;
+        hi = q[i] > hi ? q[i] : hi;
+    }
+    return whole(round_down(lo), round_down(hi));
+}
+
+
 //-----------------------------------------------------------------------------
 //  States
 //-----------------------------------------------------------------------------
@@ -451,6 +488,10 @@ static range eval(analysis* a, const program* p, state* s, const ast_expr* expr)
         case e_always_true:
             return whole(-1, -1);
         case e_INT:
+            if (arg[0]->tag == e_div) {
+                return int_div(eval(a, p, s, arg[0]->arguments.items[0]),
+                               eval(a, p, s, arg[0]->arguments.items[1]));
+            }
             return as_integer(eval(a, p, s, arg[0]));
         case e_ABS: {
             range x = eval(a, p, s, arg[0]);
@@ -699,6 +740,50 @@ static void assign(const program* p, state* s, const ast_expr* target, range r)
 }
 
 
+// What the checks in 'expr' tell when the program goes on after it: a
+// divisor is not 0, so the program stops if it always is; the number of SQR
+// is not negative, that of LOG greater than 0, and an index not negative.
+// The bodies of DEF FN are not followed. Every part of an expression is
+// computed, so the checks of all its parts are made
+static void learn_checks(analysis* a, const program* p, state* s, const ast_expr* expr)
+{
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        learn_checks(a, p, s, arg[i]);
+    }
+    switch (expr->tag) {
+        case e_div: {
+            range divisor = eval(a, p, s, arg[1]);
+            if (divisor.whole && divisor.lo == 0 && divisor.hi == 0) {
+                s->reached = false;
+            } else if (is_scalar(arg[1])) {
+                narrow_var(s, slot_of(p, arg[1]), e_ne, whole(0, 0));
+            }
+            break;
+        }
+        case e_SQR:
+            if (is_scalar(arg[0])) {
+                narrow_var(s, slot_of(p, arg[0]), e_ge, whole(0, 0));
+            }
+            break;
+        case e_LOG:
+            if (is_scalar(arg[0])) {
+                narrow_var(s, slot_of(p, arg[0]), e_gt, whole(0, 0));
+            }
+            break;
+        case e_varref:
+            for (size_t i = 0; i < expr->arguments.count; ++i) {
+                if (is_scalar(arg[i])) {
+                    narrow_var(s, slot_of(p, arg[i]), e_ge, whole(0, 0));
+                }
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+
 // The FOR at the end of the block 'block' of 'p'
 static for_loop* for_of(program* p, size_t block)
 {
@@ -746,8 +831,16 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
 {
     ast_expr* const* param = (ast_expr* const*)stmt->param.items;
     size_t count = stmt->param.count;
-    if (a->phase == writing && stmt->tag != s_DEF && stmt->tag != s_FOR) {
-        // The body of DEF FN is written from its calls
+    if (stmt->tag != s_DEF && stmt->tag != s_FOR && stmt->tag != s_DIM) {
+        // The body of DEF FN is written from its calls. What is known of
+        // an expression is written before its own checks tell more
+        for (size_t i = 0; i < count; ++i) {
+            write_expr(a, p, s, param[i]);
+        }
+        for (size_t i = 0; i < count; ++i) {
+            learn_checks(a, p, s, param[i]);
+        }
+    } else if (stmt->tag == s_DIM) {
         for (size_t i = 0; i < count; ++i) {
             write_expr(a, p, s, param[i]);
         }
@@ -762,9 +855,14 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
             // As on the C64: the variable is set, then TO and STEP computed
             write_expr(a, p, s, param[0]);
             write_expr(a, p, s, param[1]);
-            assign(p, s, param[0], eval(a, p, s, param[1]));
+            range start = eval(a, p, s, param[1]);
+            learn_checks(a, p, s, param[1]);
+            assign(p, s, param[0], start);
             for (size_t i = 2; i < count; ++i) {
                 write_expr(a, p, s, param[i]);
+            }
+            for (size_t i = 2; i < count; ++i) {
+                learn_checks(a, p, s, param[i]);
             }
             range limit = eval(a, p, s, param[2]);
             range step = count > 3 ? eval(a, p, s, param[3]) : whole(1, 1);
@@ -914,6 +1012,9 @@ static void run_block(analysis* a, program* p, size_t k)
     }
     for (size_t i = 0; i < block->count; ++i) {
         run_stmt(a, p, s, block->stmts[i]);
+        if (!s->reached) {
+            return;     // A check always stops the program here
+        }
     }
     const ast_stmt* last = block->stmts[block->count - 1];
     switch (last->tag) {

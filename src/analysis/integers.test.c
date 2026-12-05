@@ -220,6 +220,27 @@ static void test_flow(void)
 }
 
 
+// INT(A/B) of whole numbers is whole with bounds, and the checks of a
+// statement tell what holds after it
+static void test_division(void)
+{
+    analyse("10 FOR I=-7 TO 7:A=INT(I/2):B=INT(I/-3):NEXT\n");
+    TEST(holds("A", -4, 3));
+    TEST(holds("B", -3, 2));        // INT(7/-3) is -3
+    analyse("10 READ D:C=INT(5/D):DATA -1,1\n");
+    TEST(holds("C", INTEGER_MIN, INTEGER_MAX));     // D may be -1 or 1
+    analyse("10 READ D:A=1/D:B=D:DATA 0,1,5\n");
+    TEST(holds("B", 0, 5));         // 0 before it is set
+    const ast_stmt* copy = progs[0]->lines.items[0]->stmts.first->next->next;
+    TEST(is_range(&copy->param.items[1]->known.number.int_val, 1, 5));
+    analyse("10 A=7/B:C=1\n");
+    TEST(holds("C", 0, 0));         // Never set: the division always stops
+    analyse("10 READ X:A=SQR(X):B=X:DATA -2,4\n");
+    copy = progs[0]->lines.items[0]->stmts.first->next->next;
+    TEST(is_range(&copy->param.items[1]->known.number.int_val, 0, 4));
+}
+
+
 // Tests of integers.c
 void test_integers(void)
 {
@@ -228,5 +249,6 @@ void test_integers(void)
     test_statements();
     test_complex();
     test_flow();
+    test_division();
     free_progs();
 }

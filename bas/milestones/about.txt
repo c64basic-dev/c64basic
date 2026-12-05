@@ -1140,3 +1140,29 @@ Expected output, also in the .out file:
  1  2  3  4  6  9 
  3.5 
 -2  4 
+
+
+34-division.bas and 34-division-error.bas
+-----------------------------------------
+
+Purpose: INT(A/B) and A/B=INT(A/B) of whole numbers are computed in
+         integers, rounded down also for negative numbers, and a check
+         that a statement has made tells what holds after it;
+         etc/limits.txt
+Set:     2026-12-06
+Reached: 2026-12-06
+
+INT of halves and thirds of odd numbers from -7 to 7, the primes up to 30
+by I/J=INT(I/J), the sum of the digits of 1234 by INT(N/10), and a
+division by a number from DATA, after which the next division by it needs
+no check.
+
+34-division-error.bas: C is always 0, so 1/C always stops the program, and
+the line after it is never reached.
+
+Expected output, also in the .out file:
+
+-4  2 -3  1 -2  1 -1  0  0 -1  1 -1  2 -2  3 -3 
+ 3  5  7  11  13  17  19  23  29 
+ 10 
+ 3  6  2 

@@ -270,7 +270,10 @@ The modules:
   of each block, narrowed on the edges of IF and NEXT, with RETURN going
   after the GOSUBs whose subroutines reach it (`find_returns()`), widened
   to thresholds (whole numbers in the program, one off) and then narrowed
-  in rounds. Where the program never comes, nothing is known. The results
+  in rounds. The checks of a statement narrow what follows it
+  (`learn_checks()`): a divisor is not 0, an index not negative. INT(A/B)
+  of whole numbers is whole with bounds (`int_div()`). Where the program
+  never comes, nothing is known. The results
   are `ast_symbol.known`, all the values a variable takes, and
   `known.number.int_val` of the expressions. `codegen.c` uses them: a
   scalar float variable with both bounds is declared `integer` (still
@@ -278,7 +281,9 @@ The modules:
   and step are whole with bounds too, which adds in integers without checks, + - * and comparisons of such values are done
   in C integers (`int_expr()`, `put_int_expr()`), + - * with bounds need no
   overflow check, and / by a whole number that excludes 0 needs no check
-  for division by zero (`no_check()`). Everything within 2^53 is exact in
+  for division by zero (`no_check()`). INT(A/B) and A/B=INT(A/B) of such
+  values are done in integers (`int_quotient()`, `divisibility()`): `/` and
+  `%`, or `rt_floor_div()` where a value may be negative. Everything within 2^53 is exact in
   both, so no result changes. A
   division, the power and functions such as RND are never whole, as the
   optimizer must never change a result (etc/limits.txt). Larger units of blocks, which

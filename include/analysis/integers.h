@@ -24,7 +24,12 @@
 // the step of each FOR it may belong to, and narrows by its limit; RETURN
 // goes on after each GOSUB from whose subroutine it can be reached; LOAD
 // starts every program of the complex with the variables it has; FN computes
-// its bodies with the argument as the parameter.
+// its bodies with the argument as the parameter. The checks of a statement
+// tell what holds after it: a divisor is not 0, so a division by a value
+// that is always 0 stops the program there; the number of SQR is not
+// negative, that of LOG greater than 0, and an index not negative.
+// INT(A/B) of whole numbers, where B has one sign, is whole with bounds:
+// within 2^53 it is exactly A divided by B rounded down.
 //
 // The analysis first finds a fixed point, where a bound that keeps moving is
 // widened to the next whole number in the program, or one off it, and else
