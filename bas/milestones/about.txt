@@ -1116,3 +1116,27 @@ Expected output, also in the .out file:
  42 -1  .857142857 
 YES
  4000  1333.33333 
+
+
+33-flow.bas
+-----------
+
+Purpose: The analysis follows the flow of the program: conditions give
+         bounds to the loops of GOTO, so their variables are integers
+         without checks, and the results are the same; etc/limits.txt
+Set:     2026-12-05
+Reached: 2026-12-05
+
+A loop of GOTO that IF K<100 ends, a FOR whose variable is set in the loop
+before NEXT adds the step, two subroutines that each return to their own
+GOSUB, nested FOR with NEXT J,I, a division in a line that is never
+reached, and a loop counting down past 0.
+
+Expected output, also in the .out file:
+
+ 100  5050 
+ 1001 
+ 1  1000 
+ 1  2  3  4  6  9 
+ 3.5 
+-2  4 

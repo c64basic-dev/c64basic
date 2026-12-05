@@ -1372,15 +1372,21 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             // may use it. Their temporaries are in the block of the limit
             const ast_expr* start = stmt->param.items[1];
             bool integer = stmt->param.items[0]->src.varref.type == v_integer;
-            // A whole number with bounds, as the analysis found, so the
-            // start and every value NEXT gives are whole: an integer
+            // A variable stored as a C integer gets a whole start. A
+            // variable that the analysis found whole with bounds, with a
+            // limit and step that are, adds in integers: rt_for_whole(). A
+            // limit of a fraction would be cut wrongly towards 0
             const ast_symbol* symbol = stmt->param.items[0]->analysis.symbol;
+            bool stored = integer || whole_var(symbol);
             bool whole = symbol && bounded(&symbol->known)
-                         && (symbol->type == v_float || symbol->type == v_integer);
+                         && (symbol->type == v_float || symbol->type == v_integer)
+                         && bounded(&stmt->param.items[2]->known.number.int_val)
+                         && (stmt->param.count <= 3
+                             || bounded(&stmt->param.items[3]->known.number.int_val));
             bool temps = open_temps(g, &start, 1);
             oputz(&g->out, g->ind);
             put_var_name(g, stmt->param.items[0]);
-            if (whole || (integer && int_expr(start))) {
+            if (stored && (whole || whole_var(symbol) || int_expr(start))) {
                 oputz(&g->out, " = ");
                 put_whole(g, start);
             } else {
@@ -1420,8 +1426,8 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             }
             oputz(&g->out, ";\n");
             release_temps(g);
-            oputz(&g->out, whole ? "        rt_for_whole(&" : integer ? "        rt_for_int(&"
-                                                                      : "        rt_for(&");
+            oputz(&g->out, whole ? "        rt_for_whole(&" : stored ? "        rt_for_int(&"
+                                                                     : "        rt_for(&");
             put_var_name(g, stmt->param.items[0]);
             oprint(&g->out, ", b_limit, b_step, $N, $L);\n    }\n", point_of(g, &block->edges[0]),
                    stmt->line->lineno);

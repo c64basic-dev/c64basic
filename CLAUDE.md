@@ -266,15 +266,16 @@ The modules:
   is the first step of optimizing: an interval analysis that finds which
   numeric variables, arrays and expressions only hold whole numbers, and
   between which bounds, for the whole program complex at once, as it shares
-  its variables. It is flow-insensitive, one result per variable: every
-  variable starts at [0, 0], and assignments, FOR, READ, INPUT, GET and the
-  arguments of FN widen it until a fixed point, with a bound widened to none
-  after a few moves, and bounds kept only within 2^53, where whole numbers
-  are exact as doubles. The results are `ast_symbol.known` and
+  its variables. It is flow-sensitive over the CFG: the ranges at the start
+  of each block, narrowed on the edges of IF and NEXT, with RETURN going
+  after the GOSUBs whose subroutines reach it (`find_returns()`), widened
+  to thresholds (whole numbers in the program, one off) and then narrowed
+  in rounds. Where the program never comes, nothing is known. The results
+  are `ast_symbol.known`, all the values a variable takes, and
   `known.number.int_val` of the expressions. `codegen.c` uses them: a
   scalar float variable with both bounds is declared `integer` (still
-  `b_f_X`, `whole_var()`), its FOR uses `rt_for_whole()`, which adds in
-  integers without checks, + - * and comparisons of such values are done
+  `b_f_X`, `whole_var()`), its FOR uses `rt_for_whole()` when the limit
+  and step are whole with bounds too, which adds in integers without checks, + - * and comparisons of such values are done
   in C integers (`int_expr()`, `put_int_expr()`), + - * with bounds need no
   overflow check, and / by a whole number that excludes 0 needs no check
   for division by zero (`no_check()`). Everything within 2^53 is exact in

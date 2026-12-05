@@ -1,3 +1,4 @@
+#include <analysis/cfg.h>
 #include <analysis/integers.h>
 #include <analysis/symbols.h>
 #include <ast.h>
@@ -35,6 +36,7 @@ static void add_prog(const char* source)
     resolve_lines(ast.current);
     collect_data(ast.current);
     resolve_variables(ast.current, false);
+    build_cfg(ast.current);
     progs[prog_count++] = ast.current;
     ast.current = NULL;
 }
@@ -136,7 +138,7 @@ static void test_expressions(void)
     // What is known of an expression is written on it
     analyse("10 FOR I=1 TO 10:A=I*2+1:NEXT\n");
     const ast_expr* value = progs[0]->lines.items[0]->stmts.first->next->param.items[1];
-    TEST(is_range(&value->known.number.int_val, 1, 23));
+    TEST(is_range(&value->known.number.int_val, 3, 21));
 }
 
 
@@ -156,7 +158,7 @@ static void test_statements(void)
     // The parameter of FN is its variable, set by each call
     analyse("10 DEF FN Q(X)=X*X:A=FN Q(3):B=FN Q(-1)\n");
     TEST(holds("X", -1, 3));
-    TEST(holds("A", -3, 9));
+    TEST(holds("A", 0, 9));
 }
 
 
@@ -168,13 +170,53 @@ static void test_complex(void)
     add_prog("10 B=A*2:A=A/2\n");
     analyse_integers(progs, prog_count);
     TEST(not_whole("A"));
-    TEST(symbol_of(1, "B") && !symbol_of(1, "B")->known.good);
+    // B is set before A is divided, where A is 5
+    TEST(symbol_of(1, "B") && is_range(&symbol_of(1, "B")->known, 0, 10));
     free_progs();
     add_prog("10 A=5:LOAD \"TWO\"\n");
     add_prog("10 B=A*2\n");
     analyse_integers(progs, prog_count);
     TEST(holds("A", 0, 5));
     TEST(symbol_of(1, "B") && is_range(&symbol_of(1, "B")->known, 0, 10));
+}
+
+
+// Each place in the program has its own ranges: conditions narrow them,
+// and the loops of GOTO get bounds
+static void test_flow(void)
+{
+    analyse("10 K=0\n20 K=K+1\n30 IF K<1000 THEN 20\n");
+    TEST(holds("K", 0, 1000));
+    const ast_expr* sum = progs[0]->lines.items[1]->stmts.first->param.items[1];
+    TEST(is_range(&sum->known.number.int_val, 1, 1000));
+    analyse("10 K=K+1:IF K>=100 THEN END\n20 GOTO 10\n");
+    TEST(holds("K", 0, 100));
+    analyse("10 IF A=0 THEN B=A+1\n");
+    TEST(holds("B", 0, 1));
+    analyse("10 INPUT A:IF A<5 AND A>-5 THEN B=A\n");
+    TEST(not_whole("B"));       // A may be a fraction
+    analyse("10 READ A:IF A>2 AND A<10 THEN B=A\n20 DATA 1,5,20\n");
+    TEST(holds("B", 0, 9));
+    analyse("10 FOR I=1 TO 10:FOR J=1 TO I:NEXT J,I\n");
+    TEST(holds("I", 0, 11));
+    TEST(holds("J", 0, 11));
+    // NEXT adds the step to what the variable holds
+    analyse("10 FOR I=1 TO 10:I=1000:NEXT\n");
+    TEST(holds("I", 0, 1001));
+    // A subroutine returns to after each GOSUB, with what it set
+    analyse("10 GOSUB 100:B=A:GOSUB 200:C=A:END\n100 A=1:RETURN\n200 A=A*1000:RETURN\n");
+    TEST(holds("B", 0, 1));
+    TEST(holds("C", 0, 1000));
+    // RUN and CLR clear the variables
+    analyse("10 A=A+1:IF A<5 THEN RUN\n");
+    TEST(holds("A", 0, 1));
+    analyse("10 A=7.5:CLR:B=A\n");
+    TEST(holds("B", 0, 0));
+    // Where the program never comes, nothing is known
+    analyse("10 END\n20 A=1+2\n");
+    TEST(holds("A", 0, 0));
+    const ast_expr* never = progs[0]->lines.items[1]->stmts.first->param.items[1];
+    TEST(!never->known.number.int_val.good);
 }
 
 
@@ -185,5 +227,6 @@ void test_integers(void)
     test_expressions();
     test_statements();
     test_complex();
+    test_flow();
     free_progs();
 }

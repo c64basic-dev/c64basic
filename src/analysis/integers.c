@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 
 // What is known about the values of a variable or an expression: 'whole' if
@@ -23,47 +25,110 @@ typedef struct {
 // double; a bound beyond it is no bound
 #define EXACT       9007199254740992.0  // 2^53
 
-// How many times a bound of a variable may move before it is widened to no
-// bound, so the analysis ends also for A=A+1 in a loop
+// How many times a bound of a variable at the start of a block may move
+// before it is widened to no bound, so the analysis ends also for A=A+1 in
+// a loop
 #define WIDEN_AFTER 3
 
+// How many rounds narrow the results after the widening: each gives back
+// bounds that conditions such as IF K<1000 set, one more step along the
+// loops; any number of rounds is right
+#define NARROW_ROUNDS 8
 
-// A variable shared by the programs of the complex, by its key
+
+// The values of all variables at a place in the program, one range for each
+// slot, or nothing if the place is never reached
 typedef struct {
-    range   value;
-    int     lo_moves;   // How many times 'lo' and 'hi' have moved
-    int     hi_moves;
-} slot;
+    bool    reached;
+    range*  values;
+} state;
 
 
-// A DEF FN: the function, the variable of its parameter, and its body
+// A DEF FN: the function, the slot of its parameter, its body, and the
+// variables at all calls of it, with the parameter as its argument, from
+// which its body is computed
 typedef struct {
     const ast_symbol*   fn;
-    const ast_symbol*   param;
-    const ast_expr*     body;
+    size_t              param;
+    ast_expr*           body;
+    state               context;
 } def_fn;
 
 
-// One program of the complex: for each of its symbols, by index, its slot,
-// and its DEF FN
+// A FOR: its block, the slot of its variable, the block where NEXT goes on
+// in the loop (NULL if none), and the limit and step that it last gave, if
+// it was reached
 typedef struct {
-    const ast_prog*     prog;
-    size_t*             slot_of;
-    def_fn*             defs;
-    size_t              def_count;
-    size_t              def_cap;
+    size_t                  block;
+    size_t                  slot;
+    bool                    integer;    // An integer variable
+    const ast_basic_block*  loop;
+    bool                    reached;
+    range                   limit;
+    range                   step;
+    bool                    next_reached;   // The same, in a round of narrowing
+    range                   next_limit;
+    range                   next_step;
+} for_loop;
+
+
+// A block of a program: the variables at its start, and in the next round
+// of narrowing; whether it must be computed again, and how many times each
+// bound has moved, for the widening. If it ends with RETURN, the blocks
+// after the GOSUB it may return to
+typedef struct {
+    state                   in;
+    state                   next_in;
+    bool                    dirty;
+    int*                    lo_moves;
+    int*                    hi_moves;
+    const ast_basic_block** returns;
+    size_t                  return_count;
+    size_t                  return_cap;
+} block_info;
+
+
+// One program of the complex: for each of its symbols, by index, its slot;
+// its DEF FN, FOR and blocks
+typedef struct {
+    ast_prog*               prog;
+    size_t*                 slot_of;
+    def_fn*                 defs;
+    size_t                  def_count;
+    size_t                  def_cap;
+    for_loop*               fors;
+    size_t                  for_count;
+    block_info*             blocks;
 } program;
+
+
+// What the analysis is doing
+typedef enum {
+    widening,           // Finding a fixed point, widening bounds
+    narrowing,          // Rounds that narrow it again
+    writing,            // Writing the results
+} phase_kind;
 
 
 // The whole analysis
 typedef struct {
-    slot*       slots;
     size_t      slot_count;
     program*    programs;
     size_t      count;
     range       data;       // What READ into a numeric variable can give
-    bool        changed;    // A slot changed in this round
     int         fn_depth;   // FN in FN, to stop at a function that calls itself
+    phase_kind  phase;
+    bool        changed;    // In widening, a FOR changed; in narrowing, anything
+    state       zeros;      // All variables 0, as at the start and after CLR
+    state       summary;    // In writing: all values each variable takes
+    bool        recording;  // In writing: FN adds to the context of its DEF FN
+    state       work;       // For computing a block
+    state       temp;
+    state       done;
+    state       edge;
+    double*     thresholds; // Whole numbers in the program, and one off
+    size_t      threshold_count;
+    size_t      threshold_cap;
 } analysis;
 
 
@@ -176,35 +241,169 @@ static range logic(range a, range b, bool is_and)
 
 
 //-----------------------------------------------------------------------------
-//  Expressions
+//  States
 //-----------------------------------------------------------------------------
 
-static range eval(analysis* a, const program* p, const ast_expr* expr);
-
-
-// The slot of the variable of the e_varref 'expr' in 'p'
-static slot* slot_of(analysis* a, const program* p, const ast_expr* expr)
+static state new_state(const analysis* a)
 {
-    return &a->slots[p->slot_of[expr->analysis.symbol->index]];
+    state s;
+    s.reached = false;
+    s.values = xmalloc_array(range, a->slot_count + 1);
+    return s;
 }
 
 
-// FN: what the bodies of its DEF FN in 'p' can give, with the parameter as
-// its variable
-static range eval_fn(analysis* a, const program* p, const ast_expr* expr)
+static void copy_state(const analysis* a, state* to, const state* from)
 {
-    if (a->fn_depth > 8) {
+    to->reached = from->reached;
+    if (from->reached) {
+        memcpy(to->values, from->values, a->slot_count * sizeof(range));
+    }
+}
+
+
+static bool same_range(range x, range y)
+{
+    return x.whole == y.whole && x.lo == y.lo && x.hi == y.hi;
+}
+
+
+static bool same_state(const analysis* a, const state* x, const state* y)
+{
+    if (x->reached != y->reached) {
+        return false;
+    }
+    for (size_t i = 0; x->reached && i < a->slot_count; ++i) {
+        if (!same_range(x->values[i], y->values[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+
+// 'to' may also be 'from': it becomes their join. Returns whether it changed
+static bool join_into(const analysis* a, state* to, const state* from)
+{
+    if (!from->reached) {
+        return false;
+    }
+    if (!to->reached) {
+        copy_state(a, to, from);
+        return true;
+    }
+    bool changed = false;
+    for (size_t i = 0; i < a->slot_count; ++i) {
+        range now = join(to->values[i], from->values[i]);
+        if (!same_range(now, to->values[i])) {
+            to->values[i] = now;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+
+static bool exact(double bound);
+
+
+// The largest whole number in the program, or one off, at most 'bound',
+// -HUGE_VAL if none: a bound that keeps moving down stops there, as at the
+// limit of a loop
+static double threshold_below(const analysis* a, double bound)
+{
+    double found = -HUGE_VAL;
+    for (size_t i = 0; i < a->threshold_count && a->thresholds[i] <= bound; ++i) {
+        found = a->thresholds[i];
+    }
+    return found;
+}
+
+
+// The smallest whole number in the program, or one off, at least 'bound',
+// HUGE_VAL if none
+static double threshold_above(const analysis* a, double bound)
+{
+    for (size_t i = 0; i < a->threshold_count; ++i) {
+        if (a->thresholds[i] >= bound) {
+            return a->thresholds[i];
+        }
+    }
+    return HUGE_VAL;
+}
+
+
+// The start of the block 'b' may also have 'from': as join_into(), but a
+// bound that keeps moving is widened to no bound
+static bool widen_into(const analysis* a, block_info* b, const state* from)
+{
+    if (!from->reached) {
+        return false;
+    }
+    if (!b->in.reached) {
+        copy_state(a, &b->in, from);
+        return true;
+    }
+    bool changed = false;
+    for (size_t i = 0; i < a->slot_count; ++i) {
+        range old = b->in.values[i];
+        range now = join(old, from->values[i]);
+        if (now.whole && now.lo < old.lo && ++b->lo_moves[i] > WIDEN_AFTER) {
+            now.lo = threshold_below(a, now.lo);
+        }
+        if (now.whole && now.hi > old.hi && ++b->hi_moves[i] > WIDEN_AFTER) {
+            now.hi = threshold_above(a, now.hi);
+        }
+        if (!same_range(now, old)) {
+            b->in.values[i] = now;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+
+//-----------------------------------------------------------------------------
+//  Expressions
+//-----------------------------------------------------------------------------
+
+static range eval(analysis* a, const program* p, state* s, const ast_expr* expr);
+
+
+// The slot of the variable of the e_varref 'expr' in 'p'
+static size_t slot_of(const program* p, const ast_expr* expr)
+{
+    return p->slot_of[expr->analysis.symbol->index];
+}
+
+
+// FN in the variables 's': what the bodies of its DEF FN in 'p' can give,
+// with the parameter as the argument. In writing, the variables are added
+// to the context of each DEF FN, from which its body is written
+static range eval_fn(analysis* a, const program* p, state* s, const ast_expr* expr)
+{
+    if (a->fn_depth > 8 || expr->arguments.count == 0) {
         return not_whole();
     }
+    range arg = eval(a, p, s, expr->arguments.items[0]);
     ++a->fn_depth;
     bool any = false;
     range r = whole(0, 0);
     for (size_t i = 0; i < p->def_count; ++i) {
-        if (p->defs[i].fn == expr->analysis.symbol) {
-            range body = eval(a, p, p->defs[i].body);
-            r = any ? join(r, body) : body;
-            any = true;
+        def_fn* def = &p->defs[i];
+        if (def->fn != expr->analysis.symbol) {
+            continue;
         }
+        range saved = s->values[def->param];
+        s->values[def->param] = arg;
+        if (a->phase == writing && a->recording) {
+            join_into(a, &def->context, s);
+            a->summary.values[def->param] = join(a->summary.values[def->param], arg);
+        }
+        range body = eval(a, p, s, def->body);
+        s->values[def->param] = saved;
+        r = any ? join(r, body) : body;
+        any = true;
     }
     --a->fn_depth;
     // Without a DEF FN, FN stops the program, so it gives nothing
@@ -212,7 +411,7 @@ static range eval_fn(analysis* a, const program* p, const ast_expr* expr)
 }
 
 
-static range eval(analysis* a, const program* p, const ast_expr* expr)
+static range eval(analysis* a, const program* p, state* s, const ast_expr* expr)
 {
     const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
     switch (expr->tag) {
@@ -222,25 +421,26 @@ static range eval(analysis* a, const program* p, const ast_expr* expr)
                                : not_whole();
         }
         case e_varref:
-            return slot_of(a, p, expr)->value;
+            // An element of an array: what any element holds
+            return s->values[slot_of(p, expr)];
         case e_unary_plus:
-            return eval(a, p, arg[0]);
+            return eval(a, p, s, arg[0]);
         case e_unary_minus:
-            return neg(eval(a, p, arg[0]));
+            return neg(eval(a, p, s, arg[0]));
         case e_add:
-            return add(eval(a, p, arg[0]), eval(a, p, arg[1]));
+            return add(eval(a, p, s, arg[0]), eval(a, p, s, arg[1]));
         case e_sub:
-            return add(eval(a, p, arg[0]), neg(eval(a, p, arg[1])));
+            return add(eval(a, p, s, arg[0]), neg(eval(a, p, s, arg[1])));
         case e_mul:
-            return mul(eval(a, p, arg[0]), eval(a, p, arg[1]));
+            return mul(eval(a, p, s, arg[0]), eval(a, p, s, arg[1]));
         case e_NOT: {
             // NOT X is -X-1 of X rounded down
-            range x = as_integer(eval(a, p, arg[0]));
+            range x = as_integer(eval(a, p, s, arg[0]));
             return add(neg(x), whole(-1, -1));
         }
         case e_AND:
         case e_OR:
-            return logic(eval(a, p, arg[0]), eval(a, p, arg[1]), expr->tag == e_AND);
+            return logic(eval(a, p, s, arg[0]), eval(a, p, s, arg[1]), expr->tag == e_AND);
         case e_eq:
         case e_ne:
         case e_lt:
@@ -251,9 +451,9 @@ static range eval(analysis* a, const program* p, const ast_expr* expr)
         case e_always_true:
             return whole(-1, -1);
         case e_INT:
-            return as_integer(eval(a, p, arg[0]));
+            return as_integer(eval(a, p, s, arg[0]));
         case e_ABS: {
-            range x = eval(a, p, arg[0]);
+            range x = eval(a, p, s, arg[0]);
             if (!x.whole) {
                 return x;
             }
@@ -275,7 +475,7 @@ static range eval(analysis* a, const program* p, const ast_expr* expr)
         case e_FRE:
             return whole(536870912.0, 536870912.0);
         case e_FN:
-            return eval_fn(a, p, expr);
+            return eval_fn(a, p, s, expr);
         default:
             // The division, the power, and functions such as RND and VAL
             return not_whole();
@@ -284,150 +484,177 @@ static range eval(analysis* a, const program* p, const ast_expr* expr)
 
 
 //-----------------------------------------------------------------------------
-//  Statements
+//  Conditions
 //-----------------------------------------------------------------------------
 
-// The variable of 's' may also hold 'r': its range widens, to no bound for
-// a bound that keeps moving
-static void widen(analysis* a, slot* s, range r)
+static bool is_comparison(expr_tag tag)
 {
-    range old = s->value;
-    range now = join(old, r);
-    if (now.whole && now.lo < old.lo && ++s->lo_moves > WIDEN_AFTER) {
-        now.lo = -HUGE_VAL;
-    }
-    if (now.whole && now.hi > old.hi && ++s->hi_moves > WIDEN_AFTER) {
-        now.hi = HUGE_VAL;
-    }
-    if (now.whole != old.whole || now.lo != old.lo || now.hi != old.hi) {
-        s->value = now;
-        a->changed = true;
+    return tag == e_eq || tag == e_ne || tag == e_lt || tag == e_le || tag == e_gt
+           || tag == e_ge;
+}
+
+
+// Whether 'expr' can only be -1 or 0: a comparison, or AND, OR or NOT of
+// such, which then work as in logic
+static bool is_truth(const ast_expr* expr)
+{
+    switch (expr->tag) {
+        case e_AND:
+        case e_OR:
+            return is_truth(expr->arguments.items[0]) && is_truth(expr->arguments.items[1]);
+        case e_NOT:
+            return is_truth(expr->arguments.items[0]);
+        case e_always_true:
+            return true;
+        default:
+            return is_comparison(expr->tag);
     }
 }
 
 
-// A value 'r' is put into the variable of 'target', an e_varref
-static void assign(analysis* a, const program* p, const ast_expr* target, range r)
+// The comparison that is true when 'tag' is false
+static expr_tag negated(expr_tag tag)
 {
-    varref_type type = target->src.varref.type;
-    if (type == v_integer || type == v_integer_array) {
-        r = as_integer(r);
+    switch (tag) {
+        case e_lt:  return e_ge;
+        case e_le:  return e_gt;
+        case e_gt:  return e_le;
+        case e_ge:  return e_lt;
+        case e_eq:  return e_ne;
+        default:    return e_eq;
     }
-    widen(a, slot_of(a, p, target), r);
 }
 
 
-// Calls of FN in 'expr' and below: the argument goes into the parameter of
-// each DEF FN of the function in 'p'
-static void walk_calls(analysis* a, const program* p, const ast_expr* expr)
+// The comparison 'tag' with its sides swapped
+static expr_tag mirrored(expr_tag tag)
 {
-    for (size_t i = 0; i < expr->arguments.count; ++i) {
-        walk_calls(a, p, expr->arguments.items[i]);
+    switch (tag) {
+        case e_lt:  return e_gt;
+        case e_le:  return e_ge;
+        case e_gt:  return e_lt;
+        case e_ge:  return e_le;
+        default:    return tag;
     }
-    if (expr->tag != e_FN || expr->arguments.count == 0) {
+}
+
+
+// Whether 'expr' is a numeric variable, not an element of an array
+static bool is_scalar(const ast_expr* expr)
+{
+    return expr->tag == e_varref && expr->arguments.count == 0 && expr->result == r_number;
+}
+
+
+// A bound that a condition gives, if it is exact as a double
+static bool exact(double bound)
+{
+    return bound >= -EXACT && bound <= EXACT;
+}
+
+
+// The variable of 'slot' is 'tag' to a value in 'r': its range in 's'
+// narrows, and if nothing is left, 's' is never reached. Only whole numbers
+// are narrowed, as the bounds of others are not known
+static void narrow_var(state* s, size_t slot, expr_tag tag, range r)
+{
+    range* x = &s->values[slot];
+    if (!x->whole || !r.whole) {
         return;
     }
-    range arg = eval(a, p, expr->arguments.items[0]);
-    for (size_t i = 0; i < p->def_count; ++i) {
-        if (p->defs[i].fn == expr->analysis.symbol) {
-            widen(a, &a->slots[p->slot_of[p->defs[i].param->index]], arg);
-        }
-    }
-}
-
-
-// FOR var = start TO limit STEP step: the values of the variable, from the
-// start to the last value that the loop gives it, which may pass the limit
-// by one step
-static range for_values(analysis* a, const program* p, const ast_stmt* stmt)
-{
-    const ast_expr* const* param = (const ast_expr* const*)stmt->param.items;
-    range start = eval(a, p, param[1]);
-    range limit = eval(a, p, param[2]);
-    range step = stmt->param.count > 3 ? eval(a, p, param[3]) : whole(1, 1);
-    if (!start.whole || !limit.whole || !step.whole) {
-        return not_whole();
-    }
-    if (step.lo > 0) {
-        return join(start, whole(start.lo, limit.hi + step.hi));
-    }
-    if (step.hi < 0) {
-        return join(start, whole(limit.lo + step.lo, start.hi));
-    }
-    return any_whole();
-}
-
-
-// The statement 'stmt' of the program 'user' widens the variables it sets
-static void visit_stmt(void* user, ast_stmt* stmt)
-{
-    analysis* a = (analysis*)((void**)user)[0];
-    const program* p = (const program*)((void**)user)[1];
-    for (size_t i = 0; i < stmt->param.count; ++i) {
-        walk_calls(a, p, stmt->param.items[i]);
-    }
-    const ast_expr* const* param = (const ast_expr* const*)stmt->param.items;
-    size_t count = stmt->param.count;
-    switch (stmt->tag) {
-        case s_LET:
-            if (param[0]->result == r_number) {
-                assign(a, p, param[0], eval(a, p, param[1]));
+    double lo = x->lo;
+    double hi = x->hi;
+    switch (tag) {
+        case e_lt:
+            hi = exact(r.hi - 1) && r.hi - 1 < hi ? r.hi - 1 : hi;
+            break;
+        case e_le:
+            hi = r.hi < hi ? r.hi : hi;
+            break;
+        case e_gt:
+            lo = exact(r.lo + 1) && r.lo + 1 > lo ? r.lo + 1 : lo;
+            break;
+        case e_ge:
+            lo = r.lo > lo ? r.lo : lo;
+            break;
+        case e_eq:
+            lo = r.lo > lo ? r.lo : lo;
+            hi = r.hi < hi ? r.hi : hi;
+            break;
+        case e_ne:
+            // Only a single value at a bound narrows
+            if (r.lo == r.hi && lo == r.lo && exact(lo + 1)) {
+                lo += 1;
             }
-            break;
-        case s_FOR:
-            assign(a, p, param[0], for_values(a, p, stmt));
-            break;
-        case s_READ:
-            for (size_t i = 0; i < count; ++i) {
-                if (param[i]->result == r_number) {
-                    assign(a, p, param[i], a->data);
-                }
-            }
-            break;
-        case s_GET:
-        case s_GET_hash:
-            // A digit is its value, and other keys 0, or an error
-            for (size_t i = stmt->tag == s_GET_hash ? 1 : 0; i < count; ++i) {
-                if (param[i]->result == r_number) {
-                    assign(a, p, param[i], whole(0, 9));
-                }
-            }
-            break;
-        case s_INPUT:
-        case s_INPUT_hash:
-            for (size_t i = stmt->tag == s_INPUT_hash ? 1 : 0; i < count; ++i) {
-                if (param[i]->tag == e_varref && param[i]->result == r_number) {
-                    assign(a, p, param[i], not_whole());
-                }
+            if (r.lo == r.hi && hi == r.lo && exact(hi - 1)) {
+                hi -= 1;
             }
             break;
         default:
             break;
     }
+    if (lo > hi) {
+        s->reached = false;
+    } else {
+        x->lo = lo;
+        x->hi = hi;
+    }
 }
 
 
-// Add the DEF FN 'stmt' of the program 'user' to its list
-static void collect_def(void* user, ast_stmt* stmt)
+// The variables 's' where the condition 'cond' is 'truth': narrowed by
+// comparisons of a variable, as in IF K<1000
+static void narrow(analysis* a, const program* p, state* s, const ast_expr* cond, bool truth)
 {
-    program* p = (program*)user;
-    if (stmt->tag != s_DEF) {
-        return;
+    const ast_expr* const* arg = (const ast_expr* const*)cond->arguments.items;
+    switch (cond->tag) {
+        case e_eq:
+        case e_ne:
+        case e_lt:
+        case e_le:
+        case e_gt:
+        case e_ge: {
+            if (arg[0]->result != r_number) {
+                return;
+            }
+            expr_tag tag = truth ? cond->tag : negated(cond->tag);
+            range left = eval(a, p, s, arg[0]);
+            range right = eval(a, p, s, arg[1]);
+            if (is_scalar(arg[0])) {
+                narrow_var(s, slot_of(p, arg[0]), tag, right);
+            }
+            if (is_scalar(arg[1])) {
+                narrow_var(s, slot_of(p, arg[1]), mirrored(tag), left);
+            }
+            return;
+        }
+        case e_AND:
+        case e_OR:
+            // Both sides are true when AND of truths is, and both false
+            // when OR is
+            if (truth == (cond->tag == e_AND) && is_truth(cond)) {
+                narrow(a, p, s, arg[0], truth);
+                narrow(a, p, s, arg[1], truth);
+            }
+            return;
+        case e_NOT:
+            if (is_truth(arg[0])) {
+                narrow(a, p, s, arg[0], !truth);
+            }
+            return;
+        case e_varref:
+            if (is_scalar(cond)) {
+                narrow_var(s, slot_of(p, cond), truth ? e_ne : e_eq, whole(0, 0));
+            }
+            return;
+        default:
+            return;
     }
-    if (p->def_count == p->def_cap) {
-        p->def_cap = p->def_cap ? p->def_cap * 2 : 4;
-        p->defs = (def_fn*)xrealloc(p->defs, alloc_mul(p->def_cap, sizeof(def_fn)));
-    }
-    const ast_expr* fn = stmt->param.items[0];
-    def_fn* def = &p->defs[p->def_count++];
-    def->fn = fn->analysis.symbol;
-    def->param = fn->arguments.items[0]->analysis.symbol;
-    def->body = stmt->param.items[1];
 }
 
 
 //-----------------------------------------------------------------------------
-//  Results
+//  Statements
 //-----------------------------------------------------------------------------
 
 // 'r' as what is known about an integer
@@ -443,28 +670,510 @@ static ast_known_int known_of(range r)
 }
 
 
-// Write what is known about each numeric expression in 'expr' and below
-static void write_expr(analysis* a, const program* p, ast_expr* expr)
+// In writing: what is known about each numeric expression in 'expr' and
+// below, in the variables 's'
+static void write_expr(analysis* a, const program* p, state* s, ast_expr* expr)
 {
-    for (size_t i = 0; i < expr->arguments.count; ++i) {
-        write_expr(a, p, expr->arguments.items[i]);
-    }
-    if (expr->result != r_number || expr->tag == e_number) {
+    if (a->phase != writing) {
         return;
     }
-    expr->known.number.int_val = known_of(eval(a, p, expr));
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        write_expr(a, p, s, expr->arguments.items[i]);
+    }
+    if (expr->result == r_number && expr->tag != e_number) {
+        expr->known.number.int_val = known_of(eval(a, p, s, expr));
+    }
 }
 
 
-// The statement 'stmt' of the program 'user': what is known about its
-// expressions
-static void write_stmt(void* user, ast_stmt* stmt)
+// A value 'r' is put into the variable of 'target', an e_varref. A variable
+// then holds it; an array holds it besides what it did, in another element
+static void assign(const program* p, state* s, const ast_expr* target, range r)
 {
-    analysis* a = (analysis*)((void**)user)[0];
-    const program* p = (const program*)((void**)user)[1];
-    for (size_t i = 0; i < stmt->param.count; ++i) {
-        write_expr(a, p, stmt->param.items[i]);
+    varref_type type = target->src.varref.type;
+    if (type == v_integer || type == v_integer_array) {
+        r = as_integer(r);
     }
+    size_t k = slot_of(p, target);
+    s->values[k] = target->arguments.count > 0 ? join(s->values[k], r) : r;
+}
+
+
+// The FOR at the end of the block 'block' of 'p'
+static for_loop* for_of(program* p, size_t block)
+{
+    for (size_t i = 0; i < p->for_count; ++i) {
+        if (p->fors[i].block == block) {
+            return &p->fors[i];
+        }
+    }
+    panic("for_of(): a FOR that was not found");
+    return NULL;
+}
+
+
+// The FOR 'f' gave the limit and step 'limit' and 'step'
+static void record_for(analysis* a, for_loop* f, range limit, range step)
+{
+    switch (a->phase) {
+        case widening:
+            if (!f->reached) {
+                f->reached = true;
+                f->limit = limit;
+                f->step = step;
+                a->changed = true;
+            } else if (!same_range(join(f->limit, limit), f->limit)
+                       || !same_range(join(f->step, step), f->step)) {
+                f->limit = join(f->limit, limit);
+                f->step = join(f->step, step);
+                a->changed = true;
+            }
+            break;
+        case narrowing:
+            f->next_limit = f->next_reached ? join(f->next_limit, limit) : limit;
+            f->next_step = f->next_reached ? join(f->next_step, step) : step;
+            f->next_reached = true;
+            break;
+        case writing:
+            break;
+    }
+}
+
+
+// The statement 'stmt' of 'p' changes the variables 's'. Nothing is done
+// here for where it goes on, at the end of a block
+static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
+{
+    ast_expr* const* param = (ast_expr* const*)stmt->param.items;
+    size_t count = stmt->param.count;
+    if (a->phase == writing && stmt->tag != s_DEF && stmt->tag != s_FOR) {
+        // The body of DEF FN is written from its calls
+        for (size_t i = 0; i < count; ++i) {
+            write_expr(a, p, s, param[i]);
+        }
+    }
+    switch (stmt->tag) {
+        case s_LET:
+            if (param[0]->tag == e_varref && param[0]->result == r_number) {
+                assign(p, s, param[0], eval(a, p, s, param[1]));
+            }
+            break;
+        case s_FOR: {
+            // As on the C64: the variable is set, then TO and STEP computed
+            write_expr(a, p, s, param[0]);
+            write_expr(a, p, s, param[1]);
+            assign(p, s, param[0], eval(a, p, s, param[1]));
+            for (size_t i = 2; i < count; ++i) {
+                write_expr(a, p, s, param[i]);
+            }
+            range limit = eval(a, p, s, param[2]);
+            range step = count > 3 ? eval(a, p, s, param[3]) : whole(1, 1);
+            record_for(a, for_of(p, stmt->analysis.block->index), limit, step);
+            break;
+        }
+        case s_READ:
+            for (size_t i = 0; i < count; ++i) {
+                if (param[i]->result == r_number) {
+                    assign(p, s, param[i], a->data);
+                }
+            }
+            break;
+        case s_GET:
+        case s_GET_hash:
+            // A digit is its value, and other keys 0, or an error
+            for (size_t i = stmt->tag == s_GET_hash ? 1 : 0; i < count; ++i) {
+                if (param[i]->result == r_number) {
+                    assign(p, s, param[i], whole(0, 9));
+                }
+            }
+            break;
+        case s_INPUT:
+        case s_INPUT_hash:
+            for (size_t i = stmt->tag == s_INPUT_hash ? 1 : 0; i < count; ++i) {
+                if (param[i]->tag == e_varref && param[i]->result == r_number) {
+                    assign(p, s, param[i], not_whole());
+                }
+            }
+            break;
+        case s_CLR:
+            copy_state(a, s, &a->zeros);
+            break;
+        default:
+            break;
+    }
+    if (a->phase == writing) {
+        join_into(a, &a->summary, s);
+    }
+}
+
+
+// The variables 's' reach the start of the block 'k' of 'q'
+static void push(analysis* a, program* q, size_t k, const state* s)
+{
+    if (!s->reached) {
+        return;
+    }
+    block_info* b = &q->blocks[k];
+    switch (a->phase) {
+        case widening:
+            if (widen_into(a, b, s)) {
+                b->dirty = true;
+            }
+            break;
+        case narrowing:
+            join_into(a, &b->next_in, s);
+            break;
+        case writing:
+            break;
+    }
+}
+
+
+// The variables 's' go on along the edges of 'block' of 'p' of 'kind', or of
+// any kind but edge_resume if 'kind' is edge_undefined
+static void push_edges(analysis* a, program* p, const ast_basic_block* block, edge_kind kind,
+                       const state* s)
+{
+    for (size_t e = 0; e < block->edge_count; ++e) {
+        const ast_edge* edge = &block->edges[e];
+        if (edge->target && (kind == edge_undefined ? edge->kind != edge_resume
+                                                    : edge->kind == kind)) {
+            push(a, p, edge->target->index, s);
+        }
+    }
+}
+
+
+// NEXT of the FOR 'f' in 's': the loop goes on if the variable has not
+// passed the limit in the direction of the step, else it is done
+static void narrow_loop(state* s, const for_loop* f, bool goes_on)
+{
+    if (!f->step.whole || !f->limit.whole) {
+        return;
+    }
+    if (f->step.lo > 0) {
+        narrow_var(s, f->slot, goes_on ? e_le : e_gt, f->limit);
+    } else if (f->step.hi < 0) {
+        narrow_var(s, f->slot, goes_on ? e_ge : e_lt, f->limit);
+    }
+}
+
+
+// NEXT 'stmt' at the end of a block of 'p', with the variables 's': for each
+// of its variables, or the innermost FOR, the step of each FOR that it may
+// be is added, and the loop of that FOR goes on, or NEXT goes on to its next
+// variable when it is done
+static void run_next(analysis* a, program* p, const ast_basic_block* block, const ast_stmt* stmt,
+                     state* s)
+{
+    size_t vars = stmt->param.count;
+    for (size_t v = 0; v < (vars > 0 ? vars : 1); ++v) {
+        a->done.reached = false;
+        for (size_t i = 0; i < p->for_count; ++i) {
+            const for_loop* f = &p->fors[i];
+            if (!f->reached || (vars > 0 && f->slot != slot_of(p, stmt->param.items[v]))) {
+                continue;
+            }
+            state* t = &a->temp;
+            copy_state(a, t, s);
+            range value = add(t->values[f->slot], f->step);
+            t->values[f->slot] = f->integer ? as_integer(value) : value;
+            if (a->phase == writing) {
+                join_into(a, &a->summary, t);
+            }
+            copy_state(a, &a->edge, t);
+            narrow_loop(&a->edge, f, false);
+            join_into(a, &a->done, &a->edge);
+            narrow_loop(t, f, true);
+            if (f->loop) {
+                push(a, p, f->loop->index, t);
+            }
+        }
+        // Without a FOR, NEXT stops with an error
+        copy_state(a, s, &a->done);
+        if (!s->reached) {
+            return;
+        }
+    }
+    push_edges(a, p, block, edge_done, s);
+}
+
+
+// The block 'k' of 'p', from the variables at its start: its statements,
+// and where it goes on
+static void run_block(analysis* a, program* p, size_t k)
+{
+    const ast_basic_block* block = p->prog->analysis.cfg.blocks[k];
+    state* s = &a->work;
+    copy_state(a, s, &p->blocks[k].in);
+    if (!s->reached) {
+        return;
+    }
+    if (a->phase == writing) {
+        join_into(a, &a->summary, s);
+    }
+    for (size_t i = 0; i < block->count; ++i) {
+        run_stmt(a, p, s, block->stmts[i]);
+    }
+    const ast_stmt* last = block->stmts[block->count - 1];
+    switch (last->tag) {
+        case s_IF: {
+            const ast_expr* cond = last->param.items[0];
+            copy_state(a, &a->temp, s);
+            narrow(a, p, &a->temp, cond, true);
+            push_edges(a, p, block, edge_true, &a->temp);
+            narrow(a, p, s, cond, false);
+            push_edges(a, p, block, edge_false, s);
+            break;
+        }
+        case s_NEXT:
+            run_next(a, p, block, last, s);
+            break;
+        case s_GOSUB:
+            // After RETURN, it goes on from the variables that RETURN has
+            push_edges(a, p, block, edge_call, s);
+            break;
+        case s_ON_GOSUB:
+            // On after it also when the number is not among its lines
+            push_edges(a, p, block, edge_call, s);
+            push_edges(a, p, block, edge_resume, s);
+            break;
+        case s_RETURN:
+            for (size_t i = 0; i < p->blocks[k].return_count; ++i) {
+                push(a, p, p->blocks[k].returns[i]->index, s);
+            }
+            break;
+        case s_RUN:
+            // RUN clears the variables
+            push_edges(a, p, block, edge_run, &a->zeros);
+            break;
+        case s_LOAD:
+            // Any program of the complex starts with the variables
+            for (size_t q = 0; q < a->count; ++q) {
+                if (a->programs[q].prog->analysis.cfg.count > 0) {
+                    push(a, &a->programs[q], 0, s);
+                }
+            }
+            break;
+        default:
+            push_edges(a, p, block, edge_undefined, s);
+            break;
+    }
+}
+
+
+//-----------------------------------------------------------------------------
+//  Setting up
+//-----------------------------------------------------------------------------
+
+// Add the DEF FN 'stmt' of the program 'user' to its list
+static void collect_def(void* user, ast_stmt* stmt)
+{
+    void** pair = (void**)user;
+    analysis* a = (analysis*)pair[0];
+    program* p = (program*)pair[1];
+    if (stmt->tag != s_DEF) {
+        return;
+    }
+    if (p->def_count == p->def_cap) {
+        p->def_cap = p->def_cap ? p->def_cap * 2 : 4;
+        p->defs = (def_fn*)xrealloc(p->defs, alloc_mul(p->def_cap, sizeof(def_fn)));
+    }
+    const ast_expr* fn = stmt->param.items[0];
+    def_fn* def = &p->defs[p->def_count++];
+    def->fn = fn->analysis.symbol;
+    def->param = slot_of(p, fn->arguments.items[0]);
+    def->body = stmt->param.items[1];
+    def->context = new_state(a);
+}
+
+
+// Nothing is known about the numeric expression 'expr', as where it is never
+// reached, until it is written
+static void forget_expr(void* user, ast_expr* expr)
+{
+    (void)user;
+    if (expr->result == r_number && expr->tag != e_number) {
+        expr->known.number.int_val = known_of(not_whole());
+    }
+}
+
+
+static void forget_stmt(void* user, ast_stmt* stmt)
+{
+    for (size_t i = 0; i < stmt->param.count; ++i) {
+        ast_visit_expr(stmt->param.items[i], NULL, forget_expr, user);
+    }
+}
+
+
+// RETURN in the block 'r' of 'p' may go on at 'after'
+static void add_return(program* p, size_t r, const ast_basic_block* after)
+{
+    block_info* b = &p->blocks[r];
+    for (size_t i = 0; i < b->return_count; ++i) {
+        if (b->returns[i] == after) {
+            return;
+        }
+    }
+    if (b->return_count == b->return_cap) {
+        b->return_cap = b->return_cap ? b->return_cap * 2 : 4;
+        b->returns = (const ast_basic_block**)xrealloc(
+            (void*)b->returns, alloc_mul(b->return_cap, sizeof(ast_basic_block*)));
+    }
+    b->returns[b->return_count++] = after;
+}
+
+
+// Where each RETURN of 'p' may go on: after each GOSUB from whose
+// subroutine it can be reached. From a subroutine, the search goes past
+// GOSUB in it to after that GOSUB, as that one RETURN goes back there, and
+// past NEXT to after any FOR. Without this, every RETURN would go back after
+// every GOSUB, and values would flow around between subroutines
+static void find_returns(program* p)
+{
+    const ast_cfg* cfg = &p->prog->analysis.cfg;
+    bool* seen = xcalloc_array(bool, cfg->count + 1);
+    size_t* todo = xmalloc_array(size_t, cfg->count + 1);
+    for (size_t g = 0; g < cfg->count; ++g) {
+        const ast_basic_block* gosub = cfg->blocks[g];
+        const ast_stmt* call = gosub->stmts[gosub->count - 1];
+        if (call->tag != s_GOSUB && call->tag != s_ON_GOSUB) {
+            continue;
+        }
+        const ast_basic_block* after = NULL;
+        for (size_t e = 0; e < gosub->edge_count; ++e) {
+            if (gosub->edges[e].kind == edge_resume) {
+                after = gosub->edges[e].target;
+            }
+        }
+        if (!after) {
+            continue;   // At the end of the program, RETURN ends it
+        }
+        memset(seen, 0, (cfg->count + 1) * sizeof(bool));
+        size_t count = 0;
+        for (size_t e = 0; e < gosub->edge_count; ++e) {
+            const ast_basic_block* target = gosub->edges[e].target;
+            if (gosub->edges[e].kind == edge_call && target && !seen[target->index]) {
+                seen[target->index] = true;
+                todo[count++] = target->index;
+            }
+        }
+        while (count > 0) {
+            size_t k = todo[--count];
+            const ast_basic_block* block = cfg->blocks[k];
+            const ast_stmt* last = block->stmts[block->count - 1];
+            if (last->tag == s_RETURN) {
+                add_return(p, k, after);
+                continue;
+            }
+            bool nested = last->tag == s_GOSUB || last->tag == s_ON_GOSUB;
+            for (size_t e = 0; e < block->edge_count; ++e) {
+                const ast_edge* edge = &block->edges[e];
+                // RUN clears the stack, so its RETURN goes nowhere
+                if (!edge->target || edge->kind == edge_run || (nested && edge->kind == edge_call)
+                        || seen[edge->target->index]) {
+                    continue;
+                }
+                seen[edge->target->index] = true;
+                todo[count++] = edge->target->index;
+            }
+            if (last->tag == s_NEXT) {
+                for (size_t i = 0; i < p->for_count; ++i) {
+                    const ast_basic_block* loop = p->fors[i].loop;
+                    if (loop && !seen[loop->index]) {
+                        seen[loop->index] = true;
+                        todo[count++] = loop->index;
+                    }
+                }
+            }
+        }
+    }
+    xfree(todo);
+    xfree(seen);
+}
+
+
+// The blocks, FOR and return points of 'p'
+static void collect_blocks(analysis* a, program* p)
+{
+    const ast_cfg* cfg = &p->prog->analysis.cfg;
+    if (!cfg->built) {
+        panic("analyse_integers(): the program has no control flow graph");
+    }
+    p->blocks = xcalloc_array(block_info, cfg->count + 1);
+    p->fors = xcalloc_array(for_loop, cfg->count + 1);
+    for (size_t k = 0; k < cfg->count; ++k) {
+        block_info* b = &p->blocks[k];
+        b->in = new_state(a);
+        b->next_in = new_state(a);
+        b->dirty = false;
+        b->lo_moves = xcalloc_array(int, a->slot_count + 1);
+        b->hi_moves = xcalloc_array(int, a->slot_count + 1);
+        const ast_basic_block* block = cfg->blocks[k];
+        const ast_stmt* last = block->stmts[block->count - 1];
+        if (last->tag == s_FOR) {
+            // A FOR ends its block, and NEXT goes on in the next
+            for_loop* f = &p->fors[p->for_count++];
+            const ast_expr* var = last->param.items[0];
+            f->block = k;
+            f->slot = slot_of(p, var);
+            f->integer = var->src.varref.type == v_integer;
+            f->loop = NULL;
+            for (size_t e = 0; e < block->edge_count; ++e) {
+                if (block->edges[e].kind == edge_fall) {
+                    f->loop = block->edges[e].target;
+                }
+            }
+            f->reached = false;
+            f->next_reached = false;
+        }
+    }
+    find_returns(p);
+}
+
+
+static void add_threshold(analysis* a, double value)
+{
+    if (!exact(value)) {
+        return;
+    }
+    if (a->threshold_count == a->threshold_cap) {
+        a->threshold_cap = a->threshold_cap ? a->threshold_cap * 2 : 64;
+        a->thresholds = (double*)xrealloc(a->thresholds,
+                                          alloc_mul(a->threshold_cap, sizeof(double)));
+    }
+    a->thresholds[a->threshold_count++] = value;
+}
+
+
+// A whole number in the program, and one off each way, as K<1000 makes 999
+// the bound of K, is where widening stops
+static void collect_threshold(void* user, ast_expr* expr)
+{
+    analysis* a = (analysis*)user;
+    const ast_known_int* known = &expr->known.number.int_val;
+    if (expr->tag == e_number && known->good && known->got_value) {
+        add_threshold(a, (double)known->value - 1);
+        add_threshold(a, (double)known->value);
+        add_threshold(a, (double)known->value + 1);
+    }
+}
+
+
+static void collect_thresholds(void* user, ast_stmt* stmt)
+{
+    for (size_t i = 0; i < stmt->param.count; ++i) {
+        ast_visit_expr(stmt->param.items[i], collect_threshold, NULL, user);
+    }
+}
+
+
+static int compare_doubles(const void* x, const void* y)
+{
+    double a = *(const double*)x;
+    double b = *(const double*)y;
+    return (a > b) - (a < b);
 }
 
 
@@ -475,20 +1184,145 @@ static bool is_numeric(varref_type type)
 }
 
 
+//-----------------------------------------------------------------------------
+//  The analysis
+//-----------------------------------------------------------------------------
+
+// Widening: from the start of the first program, every block is computed
+// until nothing changes, with bounds that keep moving widened to none
+static void widen_all(analysis* a)
+{
+    a->phase = widening;
+    if (a->count > 0 && a->programs[0].prog->analysis.cfg.count > 0) {
+        push(a, &a->programs[0], 0, &a->zeros);
+    }
+    bool any;
+    do {
+        any = false;
+        for (size_t q = 0; q < a->count; ++q) {
+            program* p = &a->programs[q];
+            size_t count = p->prog->analysis.cfg.count;
+            for (size_t k = 0; k < count; ++k) {
+                if (!p->blocks[k].dirty) {
+                    continue;
+                }
+                p->blocks[k].dirty = false;
+                any = true;
+                a->changed = false;
+                run_block(a, p, k);
+                if (a->changed) {
+                    // A FOR changed, which its NEXT use
+                    for (size_t i = 0; i < count; ++i) {
+                        p->blocks[i].dirty = p->blocks[i].in.reached;
+                    }
+                }
+            }
+        }
+    } while (any);
+}
+
+
+// Narrowing: rounds that compute every block again from the start of the
+// blocks before it, without widening, which gives back the bounds of
+// conditions. Each round keeps the results right
+static void narrow_all(analysis* a)
+{
+    a->phase = narrowing;
+    for (int round = 0; round < NARROW_ROUNDS; ++round) {
+        for (size_t q = 0; q < a->count; ++q) {
+            program* p = &a->programs[q];
+            for (size_t k = 0; k < p->prog->analysis.cfg.count; ++k) {
+                p->blocks[k].next_in.reached = false;
+            }
+            for (size_t i = 0; i < p->for_count; ++i) {
+                p->fors[i].next_reached = false;
+            }
+        }
+        if (a->count > 0 && a->programs[0].prog->analysis.cfg.count > 0) {
+            push(a, &a->programs[0], 0, &a->zeros);
+        }
+        for (size_t q = 0; q < a->count; ++q) {
+            program* p = &a->programs[q];
+            for (size_t k = 0; k < p->prog->analysis.cfg.count; ++k) {
+                run_block(a, p, k);
+            }
+        }
+        bool changed = false;
+        for (size_t q = 0; q < a->count; ++q) {
+            program* p = &a->programs[q];
+            for (size_t k = 0; k < p->prog->analysis.cfg.count; ++k) {
+                block_info* b = &p->blocks[k];
+                changed = changed || !same_state(a, &b->in, &b->next_in);
+                state swap = b->in;
+                b->in = b->next_in;
+                b->next_in = swap;
+            }
+            for (size_t i = 0; i < p->for_count; ++i) {
+                for_loop* f = &p->fors[i];
+                changed = changed || f->reached != f->next_reached
+                          || (f->reached && (!same_range(f->limit, f->next_limit)
+                                             || !same_range(f->step, f->next_step)));
+                f->reached = f->next_reached;
+                f->limit = f->next_limit;
+                f->step = f->next_step;
+            }
+        }
+        if (!changed) {
+            break;
+        }
+    }
+}
+
+
+// Writing: what is known about each expression where it is reached, and
+// about each variable from all the values it takes
+static void write_all(analysis* a)
+{
+    a->phase = writing;
+    a->recording = true;
+    copy_state(a, &a->summary, &a->zeros);
+    for (size_t q = 0; q < a->count; ++q) {
+        ast_visit_stmts(a->programs[q].prog, forget_stmt, NULL);
+    }
+    for (size_t q = 0; q < a->count; ++q) {
+        program* p = &a->programs[q];
+        for (size_t k = 0; k < p->prog->analysis.cfg.count; ++k) {
+            run_block(a, p, k);
+        }
+    }
+    // The bodies of DEF FN, from all their calls, which are known now, also
+    // those in other bodies
+    a->recording = false;
+    for (size_t q = 0; q < a->count; ++q) {
+        program* p = &a->programs[q];
+        for (size_t i = 0; i < p->def_count; ++i) {
+            if (p->defs[i].context.reached) {
+                write_expr(a, p, &p->defs[i].context, p->defs[i].body);
+            }
+        }
+    }
+    for (size_t q = 0; q < a->count; ++q) {
+        program* p = &a->programs[q];
+        for (ast_symbol* symbol = p->prog->analysis.symbols.first; symbol;
+             symbol = symbol->next) {
+            if (is_numeric(symbol->type)) {
+                symbol->known = known_of(a->summary.values[p->slot_of[symbol->index]]);
+            }
+        }
+    }
+}
+
+
 void analyse_integers(ast_prog* const* progs, size_t count)
 {
     analysis a;
-    a.slots = NULL;
-    a.slot_count = 0;
+    memset(&a, 0, sizeof a);
     a.count = count;
-    a.programs = xcalloc_array(program, count);
-    a.changed = false;
-    a.fn_depth = 0;
+    a.programs = xcalloc_array(program, count + 1);
 
     // The slots, one for each key in all the programs
     symtab keys;
     symtab_init(&keys);
-    size_t cap = 0;
     for (size_t k = 0; k < count; ++k) {
         program* p = &a.programs[k];
         p->prog = progs[k];
@@ -497,21 +1331,28 @@ void analyse_integers(ast_prog* const* progs, size_t count)
         for (const ast_symbol* symbol = symbols->first; symbol; symbol = symbol->next) {
             void** value = symtab_find_or_insert(&keys, symbol->key);
             if (!*value) {
-                if (a.slot_count == cap) {
-                    cap = cap ? cap * 2 : 64;
-                    a.slots = (slot*)xrealloc(a.slots, alloc_mul(cap, sizeof(slot)));
-                }
-                slot* s = &a.slots[a.slot_count];
-                s->value = whole(0, 0);
-                s->lo_moves = 0;
-                s->hi_moves = 0;
                 *value = (void*)(uintptr_t)(++a.slot_count);
             }
             p->slot_of[symbol->index] = (size_t)(uintptr_t)*value - 1;
         }
-        ast_visit_stmts(progs[k], collect_def, p);
     }
     symtab_free(&keys);
+
+    a.zeros = new_state(&a);
+    a.zeros.reached = true;
+    for (size_t i = 0; i < a.slot_count; ++i) {
+        a.zeros.values[i] = whole(0, 0);
+    }
+    a.summary = new_state(&a);
+    a.work = new_state(&a);
+    a.temp = new_state(&a);
+    a.done = new_state(&a);
+    a.edge = new_state(&a);
+    for (size_t k = 0; k < count; ++k) {
+        void* pair[2] = { &a, &a.programs[k] };
+        ast_visit_stmts(progs[k], collect_def, pair);
+        collect_blocks(&a, &a.programs[k]);
+    }
 
     // READ can give any number of DATA in the programs
     bool any_data = false;
@@ -531,32 +1372,44 @@ void analyse_integers(ast_prog* const* progs, size_t count)
         }
     }
 
-    // The fixed point
-    do {
-        a.changed = false;
-        for (size_t k = 0; k < count; ++k) {
-            void* user[2] = { &a, &a.programs[k] };
-            ast_visit_stmts(progs[k], visit_stmt, user);
-        }
-    } while (a.changed);
+    // The thresholds of widening, and 0, where variables start
+    add_threshold(&a, 0);
+    for (size_t k = 0; k < count; ++k) {
+        ast_visit_stmts(progs[k], collect_thresholds, &a);
+    }
+    if (a.threshold_count > 0) {
+        qsort(a.thresholds, a.threshold_count, sizeof(double), compare_doubles);
+    }
 
-    // The results
+    widen_all(&a);
+    narrow_all(&a);
+    write_all(&a);
+
     for (size_t k = 0; k < count; ++k) {
         program* p = &a.programs[k];
-        for (ast_symbol* symbol = progs[k]->analysis.symbols.first; symbol;
-             symbol = symbol->next) {
-            if (is_numeric(symbol->type)) {
-                symbol->known = known_of(a.slots[p->slot_of[symbol->index]].value);
-            }
+        for (size_t i = 0; i < p->def_count; ++i) {
+            xfree(p->defs[i].context.values);
         }
-        void* user[2] = { &a, p };
-        ast_visit_stmts(progs[k], write_stmt, user);
-    }
-
-    for (size_t k = 0; k < count; ++k) {
-        xfree(a.programs[k].slot_of);
-        xfree(a.programs[k].defs);
+        for (size_t i = 0; i < p->prog->analysis.cfg.count; ++i) {
+            xfree(p->blocks[i].in.values);
+            xfree(p->blocks[i].next_in.values);
+            xfree(p->blocks[i].lo_moves);
+            xfree(p->blocks[i].hi_moves);
+        }
+        xfree(p->slot_of);
+        xfree(p->defs);
+        for (size_t i = 0; i < p->prog->analysis.cfg.count; ++i) {
+            xfree((void*)p->blocks[i].returns);
+        }
+        xfree(p->blocks);
+        xfree(p->fors);
     }
     xfree(a.programs);
-    xfree(a.slots);
+    xfree(a.zeros.values);
+    xfree(a.summary.values);
+    xfree(a.work.values);
+    xfree(a.temp.values);
+    xfree(a.done.values);
+    xfree(a.edge.values);
+    xfree(a.thresholds);
 }

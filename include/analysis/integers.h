@@ -17,16 +17,26 @@
 // collect_data(). The results are 'known' of each numeric symbol, and
 // 'known.number.int_val' of each numeric expression.
 //
-// This is the first step: one result for each variable over the whole
-// program, not one for each place in it, so a condition such as IF A<10
-// tells nothing. A variable is 0 before it is set, and after CLR. The
-// analysis finds a fixed point: every assignment, FOR, READ, INPUT, GET and
-// call of FN widens the result of its variable until nothing changes. A
-// bound that keeps moving is widened to no bound after a few rounds, so it
-// ends. A bound is only kept within 2^53, where every whole number is exact
-// as a floating point number; beyond that, it is no bound. "Integer" means
-// that the value is always a whole number, as a floating point number or as
-// an integer variable, not that it fits in a C integer
+// It follows the control flow graph of build_cfg(), which each program must
+// have: the ranges of the variables at the start of each block. A variable
+// is 0 at the start, and after CLR and RUN. IF narrows the variables it
+// compares on each of its edges, as IF K<1000 gives K at most 999; NEXT adds
+// the step of each FOR it may belong to, and narrows by its limit; RETURN
+// goes on after each GOSUB from whose subroutine it can be reached; LOAD
+// starts every program of the complex with the variables it has; FN computes
+// its bodies with the argument as the parameter.
+//
+// The analysis first finds a fixed point, where a bound that keeps moving is
+// widened to the next whole number in the program, or one off it, and else
+// to no bound, so it ends; then rounds without widening narrow it again. A
+// bound is only kept within 2^53, where every whole number is exact as a
+// floating point number; beyond that, it is no bound.
+//
+// The results are what is known about each numeric expression where it is,
+// nothing where the program never comes, and for each variable, all the
+// values it takes anywhere. "Integer" means that the value is always a whole
+// number, as a floating point number or as an integer variable, not that it
+// fits in a C integer
 void analyse_integers(ast_prog* const* progs, size_t count);
 
 
