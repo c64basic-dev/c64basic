@@ -1,0 +1,3 @@
+#/bin/sh
+
+tr 'A-Z' 'a-z' < test.bas | petcat -w2 -o test.prg --
