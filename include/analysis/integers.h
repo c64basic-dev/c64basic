@@ -31,6 +31,10 @@
 // INT(A/B) of whole numbers, where B has one sign, is whole with bounds:
 // within 2^53 it is exactly A divided by B rounded down.
 //
+// Numbers that are not whole get bounds too, widened by more than the
+// rounding of each operation and kept only within 1E300: they tell that a
+// value is far from an overflow, and that a divisor is never 0.
+//
 // The analysis first finds a fixed point, where a bound that keeps moving is
 // widened to the next whole number in the program, or one off it, and else
 // to no bound, so it ends; then rounds without widening narrow it again. A
@@ -38,6 +42,7 @@
 // floating point number; beyond that, it is no bound.
 //
 // The results are what is known about each numeric expression where it is,
+// 'known.number.int_val' and 'known.number.real',
 // nothing where the program never comes, and for each variable, all the
 // values it takes anywhere. "Integer" means that the value is always a whole
 // number, as a floating point number or as an integer variable, not that it

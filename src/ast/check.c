@@ -226,6 +226,10 @@ static void check_array(checker* c, const char* what, const char* owner, size_t 
 static void check_known_number(checker* c, size_t pos, const ast_known_number* number)
 {
     const ast_known_int* int_val = &number->int_val;
+    if (number->real.good && !(number->real.min_value <= number->real.max_value)) {
+        bad(c, pos, "the bounds $F to $F are empty", number->real.min_value,
+            number->real.max_value);
+    }
     if (!int_val->good) {
         return;
     }

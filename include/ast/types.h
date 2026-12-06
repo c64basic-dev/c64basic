@@ -19,6 +19,7 @@ typedef struct ast_expr_array       ast_expr_array;
 typedef struct ast_varref           ast_varref;
 typedef union  ast_expr_src         ast_expr_src;
 typedef struct ast_known_int        ast_known_int;
+typedef struct ast_known_real       ast_known_real;
 typedef struct ast_known_number     ast_known_number;
 typedef struct ast_known_string     ast_known_string;
 typedef union  ast_expr_known       ast_expr_known;
@@ -212,12 +213,23 @@ struct ast_known_int {
 };
 
 
+// Bounds of the value of a numeric expression, which need not be whole: if
+// 'good' is set, it is always between 'min_value' and 'max_value', which are
+// finite, far from an overflow
+struct ast_known_real {
+    bool        good;
+    floating    min_value;
+    floating    max_value;
+};
+
+
 // What is known about the value of a numeric expression. If 'got_value' is
 // set, it is always 'value', as for a literal
 struct ast_known_number {
     bool            got_value;
     floating        value;
     ast_known_int   int_val;
+    ast_known_real  real;       // Set by analyse_integers(), not for literals
 };
 
 

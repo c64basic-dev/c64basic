@@ -285,7 +285,10 @@ The modules:
   in rounds. The checks of a statement narrow what follows it
   (`learn_checks()`): a divisor is not 0, an index not negative. INT(A/B)
   of whole numbers is whole with bounds (`int_div()`). Where the program
-  never comes, nothing is known. The results
+  never comes, nothing is known. Numbers that are not whole get bounds
+  too, widened by the rounding (`real()`) and kept within 1E300, which
+  `known.number.real` holds: then + - * need no overflow check, and / none
+  when its divisor is never 0 and its result has bounds. The results
   are `ast_symbol.known`, all the values a variable takes, and
   `known.number.int_val` of the expressions. `codegen.c` uses them: a
   scalar float variable with both bounds is declared `integer` (still

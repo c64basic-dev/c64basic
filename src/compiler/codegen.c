@@ -558,17 +558,26 @@ static const char* arithmetic_function(expr_tag tag)
 }
 
 
-// Whether the arithmetic 'expr' needs no check: + - * whose result is whole
-// with bounds cannot overflow, and / by a whole number that is never 0
-// cannot divide by zero, nor overflow, as the result is at most the
-// dividend
+// Whether the arithmetic 'expr' needs no check: + - * whose result has
+// bounds cannot overflow, as the analysis keeps them far from it, and / by
+// a whole number that is never 0 cannot divide by zero, nor overflow, as the
+// result is at most the dividend; nor / by a number that is never 0 when
+// the result has bounds
 static bool no_check(const ast_expr* expr)
 {
+    const ast_known_real* result = &expr->known.number.real;
     if (expr->tag == e_div) {
-        const ast_known_int* divisor = &expr->arguments.items[1]->known.number.int_val;
-        return divisor->good && (divisor->min_value > 0 || divisor->max_value < 0);
+        const ast_expr* divisor = expr->arguments.items[1];
+        const ast_known_int* whole = &divisor->known.number.int_val;
+        const ast_known_real* real = &divisor->known.number.real;
+        if (whole->good && (whole->min_value > 0 || whole->max_value < 0)) {
+            return true;
+        }
+        // A divisor that is never 0 might still be small enough for an
+        // overflow, but not if the result has bounds
+        return real->good && (real->min_value > 0 || real->max_value < 0) && result->good;
     }
-    return bounded(&expr->known.number.int_val);
+    return bounded(&expr->known.number.int_val) || result->good;
 }
 
 

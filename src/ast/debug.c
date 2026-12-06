@@ -399,6 +399,8 @@ static void tree_number(tree_dump* t, const ast_known_number* number)
         oputz(&t->out, " range=");
         tree_range(t, number->int_val.min_value, number->int_val.max_value,
                    INT64_MIN, INT64_MAX);
+    } else if (number->real.good) {
+        oprint(&t->out, " bounds=[$F..$F]", number->real.min_value, number->real.max_value);
     }
 }
 

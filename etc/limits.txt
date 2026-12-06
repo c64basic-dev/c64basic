@@ -57,7 +57,9 @@ Means: Numbers are printed with 9 digits, as on the C64, which hides most
        Where the compiler can show that a variable only holds whole
        numbers within bounds, as the variable of FOR I=1 TO 10 does, it
        keeps it as an integer, and leaves out checks for overflow and
-       division by zero that can never fail. That is faster, and gives
+       division by zero that can never fail. It also finds bounds of
+       numbers that are not whole, as X in a loop of X=X+0.5 until X<10,
+       and leaves out checks of overflow where a value is far from one. That is faster, and gives
        exactly the same results, as whole numbers up to 2^53 are exact as
        doubles, so a program cannot tell the difference.
 

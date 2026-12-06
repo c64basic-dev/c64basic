@@ -127,7 +127,7 @@ static void test_expressions(void)
     TEST(holds("B", -1, 0));
     TEST(holds("C", -1, 0));      // 0 before it is set
     TEST(holds("D", -1, 254));
-    TEST(holds("E", INTEGER_MIN, INTEGER_MAX));
+    TEST(holds("E", 0, 7));       // RND is from 0 to 1
     analyse("10 A=ABS(-5):B=SGN(X):C=LEN(\"AB\"):D=ASC(\"A\"):E=255 AND 7:F=4 OR 3\n");
     TEST(holds("A", 0, 5));
     TEST(holds("B", -1, 1));
@@ -241,6 +241,29 @@ static void test_division(void)
 }
 
 
+// Bounds of numbers that are not whole, which only tell that a value is
+// far from an overflow, and so are widened by the rounding
+static void test_real(void)
+{
+    analyse("10 X=0\n20 X=X+0.5:IF X<10 THEN 20\n30 A=X/4:B=SIN(X)*X:C=INT(X*3)\n");
+    const ast_stmt* stmt = progs[0]->lines.items[2]->stmts.first;
+    const ast_known_real* r = &stmt->param.items[1]->known.number.real;
+    // After the loop, X is from 10 to 10.5
+    TEST(r->good && r->min_value <= 2.5 && r->min_value > 2.49 && r->max_value >= 2.625
+         && r->max_value < 2.63);
+    r = &stmt->next->param.items[1]->known.number.real;
+    TEST(r->good && r->min_value <= -10.5 && r->max_value >= 10.5 && r->max_value < 10.6);
+    TEST(holds("C", 0, 31));
+    // A divisor that may be 0 gives no bounds
+    analyse("10 READ D:A=1/D:DATA 0.5,-2\n");
+    TEST(!progs[0]->lines.items[0]->stmts.first->next->param.items[1]->known.number.real.good);
+    analyse("10 READ D:IF D>0.25 THEN A=1/D\n20 DATA -1,0.5,2\n");
+    const ast_stmt* let = progs[0]->lines.items[0]->stmts.first->next->src.body.first;
+    r = &let->param.items[1]->known.number.real;
+    TEST(r->good && r->max_value >= 4 && r->max_value < 4.01);
+}
+
+
 // Tests of integers.c
 void test_integers(void)
 {
@@ -250,5 +273,6 @@ void test_integers(void)
     test_complex();
     test_flow();
     test_division();
+    test_real();
     free_progs();
 }

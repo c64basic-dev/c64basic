@@ -1198,3 +1198,28 @@ Expected output, also in the .out files:
  2  3 
 
  1  2  3 
+
+
+36-bounds.bas and 36-bounds-error.bas
+-------------------------------------
+
+Purpose: Numbers that are not whole get bounds, so checks of overflow and
+         of division by zero that cannot fail are left out, and those that
+         can are kept; etc/limits.txt
+Set:     2026-12-06
+Reached: 2026-12-06
+
+36-bounds.bas: a loop of X=X+0.5 up to 10, where X*X/3 needs no check but
+the sum does; a division by RND(1)*10 where IF has made it greater than
+1; and a product near the largest number, which keeps its check.
+
+36-bounds-error.bas: the product goes past the largest number, which is
+still an overflow.
+
+Expected output, also in the .out file:
+
+ 10  239.166667 
+-1 
+ 1E+300 
+ 1E+301 
+ 1E+302 

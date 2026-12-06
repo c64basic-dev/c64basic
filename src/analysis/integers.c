@@ -11,9 +11,12 @@
 
 
 // What is known about the values of a variable or an expression: 'whole' if
-// they are all whole numbers, between 'lo' and 'hi', which are -HUGE_VAL and
-// HUGE_VAL for no bound. Not whole is the top of the lattice: the values
-// may be anything. A variable starts at [0, 0], as it is 0 before it is set
+// they are all whole numbers, and between 'lo' and 'hi', which are -HUGE_VAL
+// and HUGE_VAL for no bound. Bounds of whole numbers are exact, and within
+// 2^53; bounds of others are widened by the rounding, and only kept within
+// 1E300, as they are only for knowing that a value is far from an overflow.
+// Not whole without bounds is the top of the lattice: the values may be
+// anything. A variable starts at [0, 0], as it is 0 before it is set
 typedef struct {
     bool    whole;
     double  lo;
@@ -24,6 +27,12 @@ typedef struct {
 // The largest whole number up to which all whole numbers are exact in a
 // double; a bound beyond it is no bound
 #define EXACT       9007199254740992.0  // 2^53
+
+// Bounds of numbers that need not be whole: beyond LARGE is no bound, far
+// from an overflow at about 1.8E308, and each operation widens them by
+// ROUNDING of their size, more than the rounding of a double, 2^-53
+#define LARGE       1e300
+#define ROUNDING    1e-15
 
 // How many times a bound of a variable at the start of a block may move
 // before it is widened to no bound, so the analysis ends also for A=A+1 in
@@ -157,19 +166,66 @@ static range any_whole(void)
 }
 
 
-static range join(range a, range b)
+static double magnitude(double x)
 {
-    if (!a.whole || !b.whole) {
-        return not_whole();
-    }
-    return whole(a.lo < b.lo ? a.lo : b.lo, a.hi > b.hi ? a.hi : b.hi);
+    return x < 0 ? -x : x;
 }
 
 
-// As an integer variable holds it: rounded down, so always whole
+// Numbers between 'lo' and 'hi', not only whole ones, widened outwards by
+// more than the rounding of the operation that gave them, so the bounds
+// hold for what doubles compute. A bound beyond LARGE is none: a bound is
+// only for knowing that a value is far from an overflow
+static range real(double lo, double hi)
+{
+    lo -= magnitude(lo) * ROUNDING;
+    hi += magnitude(hi) * ROUNDING;
+    range r = { false, lo < -LARGE ? -HUGE_VAL : lo, hi > LARGE ? HUGE_VAL : hi };
+    return r;
+}
+
+
+// Between 'lo' and 'hi', whole if 'is_whole', as an operation gives it
+static range between(bool is_whole, double lo, double hi)
+{
+    return is_whole ? whole(lo, hi) : real(lo, hi);
+}
+
+
+// Between 'lo' and 'hi', which are exact, as bounds that are known already
+static range exactly(bool is_whole, double lo, double hi)
+{
+    if (is_whole) {
+        return whole(lo, hi);
+    }
+    range r = { false, lo < -LARGE ? -HUGE_VAL : lo, hi > LARGE ? HUGE_VAL : hi };
+    return r;
+}
+
+
+static range join(range a, range b)
+{
+    return exactly(a.whole && b.whole, a.lo < b.lo ? a.lo : b.lo, a.hi > b.hi ? a.hi : b.hi);
+}
+
+
+// 'x' rounded down. Not floor(), so the analysis does not need the C math
+// library. From 2^53, every double is whole
+static double round_down(double x)
+{
+    if (!(magnitude(x) < EXACT)) {
+        return x;
+    }
+    double t = (double)(int64_t)x;
+    return t > x ? t - 1 : t;
+}
+
+
+// As an integer variable holds it, and as INT gives it: rounded down, so
+// always whole
 static range as_integer(range r)
 {
-    return r.whole ? r : any_whole();
+    return r.whole ? r : whole(round_down(r.lo), round_down(r.hi));
 }
 
 
@@ -185,47 +241,62 @@ static double bound_mul(double a, double b)
 
 static range add(range a, range b)
 {
-    if (!a.whole || !b.whole) {
-        return not_whole();
-    }
-    return whole(a.lo + b.lo, a.hi + b.hi);
+    return between(a.whole && b.whole, a.lo + b.lo, a.hi + b.hi);
 }
 
 
 static range neg(range a)
 {
-    if (!a.whole) {
-        return not_whole();
+    return exactly(a.whole, -a.hi, -a.lo);
+}
+
+
+// The least and greatest of the four corners 'p', or no bounds if one of
+// them is not a number, as no bound divided by no bound
+static range corners(bool is_whole, const double p[4])
+{
+    double lo = p[0];
+    double hi = p[0];
+    for (int i = 0; i < 4; ++i) {
+        if (isnan(p[i])) {
+            return is_whole ? any_whole() : not_whole();
+        }
+        lo = p[i] < lo ? p[i] : lo;
+        hi = p[i] > hi ? p[i] : hi;
     }
-    return whole(-a.hi, -a.lo);
+    return between(is_whole, lo, hi);
 }
 
 
 static range mul(range a, range b)
 {
-    if (!a.whole || !b.whole) {
-        return not_whole();
-    }
     double p[4] = {
         bound_mul(a.lo, b.lo), bound_mul(a.lo, b.hi), bound_mul(a.hi, b.lo), bound_mul(a.hi, b.hi),
     };
-    double lo = p[0];
-    double hi = p[0];
-    for (int i = 1; i < 4; ++i) {
-        lo = p[i] < lo ? p[i] : lo;
-        hi = p[i] > hi ? p[i] : hi;
+    return corners(a.whole && b.whole, p);
+}
+
+
+// A/B, never whole: bounds only if B is never 0, with one sign
+static range divide(range a, range b)
+{
+    if (!(b.lo > 0 || b.hi < 0)) {
+        return not_whole();
     }
-    return whole(lo, hi);
+    double p[4] = { a.lo / b.lo, a.lo / b.hi, a.hi / b.lo, a.hi / b.hi };
+    return corners(false, p);
 }
 
 
 // AND and OR, which round down their operands to whole numbers first
 static range logic(range a, range b, bool is_and)
 {
-    if (a.whole && b.whole && a.lo >= -1 && a.hi <= 0 && b.lo >= -1 && b.hi <= 0) {
+    a = as_integer(a);
+    b = as_integer(b);
+    if (a.lo >= -1 && a.hi <= 0 && b.lo >= -1 && b.hi <= 0) {
         return whole(-1, 0);                // Of conditions, as is usual
     }
-    if (a.whole && b.whole && a.lo >= 0 && b.lo >= 0 && a.hi < EXACT && b.hi < EXACT) {
+    if (a.lo >= 0 && b.lo >= 0 && a.hi < EXACT && b.hi < EXACT) {
         if (is_and) {
             return whole(0, a.hi < b.hi ? a.hi : b.hi);
         }
@@ -240,18 +311,6 @@ static range logic(range a, range b, bool is_and)
 }
 
 
-// 'x' rounded down, where it is within 2^63 or no bound. Not floor(), so
-// the analysis does not need the C math library
-static double round_down(double x)
-{
-    if (isinf(x)) {
-        return x;
-    }
-    double t = (double)(int64_t)x;
-    return t > x ? t - 1 : t;
-}
-
-
 // INT(A/B) of whole A and B, where B is never 0 and has the same sign
 // throughout: rounded down, between the quotients of the corners. With
 // doubles, A/B is rounded, but INT of it is exactly A divided by B rounded
@@ -260,20 +319,11 @@ static double round_down(double x)
 static range int_div(range x, range y)
 {
     if (!x.whole || !y.whole || !(y.lo > 0 || y.hi < 0)) {
-        return any_whole();
+        return as_integer(divide(x, y));
     }
     double q[4] = { x.lo / y.lo, x.lo / y.hi, x.hi / y.lo, x.hi / y.hi };
-    double lo = HUGE_VAL;
-    double hi = -HUGE_VAL;
-    for (int i = 0; i < 4; ++i) {
-        // inf / inf, where neither bound is known
-        if (isnan(q[i])) {
-            return any_whole();
-        }
-        lo = q[i] < lo ? q[i] : lo;
-        hi = q[i] > hi ? q[i] : hi;
-    }
-    return whole(round_down(lo), round_down(hi));
+    range r = corners(true, q);
+    return whole(round_down(r.lo), round_down(r.hi));
 }
 
 
@@ -385,10 +435,10 @@ static bool widen_into(const analysis* a, block_info* b, const state* from)
     for (size_t i = 0; i < a->slot_count; ++i) {
         range old = b->in.values[i];
         range now = join(old, from->values[i]);
-        if (now.whole && now.lo < old.lo && ++b->lo_moves[i] > WIDEN_AFTER) {
+        if (now.lo < old.lo && ++b->lo_moves[i] > WIDEN_AFTER) {
             now.lo = threshold_below(a, now.lo);
         }
-        if (now.whole && now.hi > old.hi && ++b->hi_moves[i] > WIDEN_AFTER) {
+        if (now.hi > old.hi && ++b->hi_moves[i] > WIDEN_AFTER) {
             now.hi = threshold_above(a, now.hi);
         }
         if (!same_range(now, old)) {
@@ -448,15 +498,23 @@ static range eval_fn(analysis* a, const program* p, state* s, const ast_expr* ex
 }
 
 
+// What 'number', a literal or an item of DATA, is: whole if it is
+static range literal(const ast_known_number* number)
+{
+    const ast_known_int* known = &number->int_val;
+    if (known->good) {
+        return whole((double)known->value, (double)known->value);
+    }
+    return number->got_value ? exactly(false, number->value, number->value) : not_whole();
+}
+
+
 static range eval(analysis* a, const program* p, state* s, const ast_expr* expr)
 {
     const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
     switch (expr->tag) {
-        case e_number: {
-            const ast_known_int* known = &expr->known.number.int_val;
-            return known->good ? whole((double)known->value, (double)known->value)
-                               : not_whole();
-        }
+        case e_number:
+            return literal(&expr->known.number);
         case e_varref:
             // An element of an array: what any element holds
             return s->values[slot_of(p, expr)];
@@ -495,12 +553,24 @@ static range eval(analysis* a, const program* p, state* s, const ast_expr* expr)
             return as_integer(eval(a, p, s, arg[0]));
         case e_ABS: {
             range x = eval(a, p, s, arg[0]);
-            if (!x.whole) {
-                return x;
-            }
             double lo = x.lo >= 0 ? x.lo : x.hi <= 0 ? -x.hi : 0;
             double hi = -x.lo > x.hi ? -x.lo : x.hi;
-            return whole(lo, hi);
+            return exactly(x.whole, lo, hi);
+        }
+        case e_div:
+            return divide(eval(a, p, s, arg[0]), eval(a, p, s, arg[1]));
+        case e_RND:
+            return exactly(false, 0, 1);
+        case e_SIN:
+        case e_COS:
+            return exactly(false, -1, 1);
+        case e_ATN:
+            return exactly(false, -1.5707963267948968, 1.5707963267948968);
+        case e_SQR: {
+            // The root of a number from 0 is at most the number, or 1
+            range x = eval(a, p, s, arg[0]);
+            double hi = x.hi > 1 ? x.hi : 1;
+            return exactly(false, 0, hi);
         }
         case e_SGN:
             return whole(-1, 1);
@@ -600,34 +670,48 @@ static bool exact(double bound)
 static void narrow_var(state* s, size_t slot, expr_tag tag, range r)
 {
     range* x = &s->values[slot];
-    if (!x->whole || !r.whole) {
-        return;
-    }
     double lo = x->lo;
     double hi = x->hi;
+    // The bound that 'x' gets: for a whole number, the next whole number on
+    // the right side; for others, the bound of 'r'
+    double below = r.hi;    // For < and <=
+    double above = r.lo;    // For > and >=
+    if (x->whole) {
+        double t = round_down(r.hi);
+        below = tag == e_lt && t == r.hi ? t - 1 : t;
+        t = round_down(r.lo);
+        above = tag == e_gt ? t + 1 : t == r.lo ? t : t + 1;
+        if (!exact(below)) {
+            below = HUGE_VAL;
+        }
+        if (!exact(above)) {
+            above = -HUGE_VAL;
+        }
+    }
     switch (tag) {
         case e_lt:
-            hi = exact(r.hi - 1) && r.hi - 1 < hi ? r.hi - 1 : hi;
-            break;
         case e_le:
-            hi = r.hi < hi ? r.hi : hi;
+            hi = below < hi ? below : hi;
             break;
         case e_gt:
-            lo = exact(r.lo + 1) && r.lo + 1 > lo ? r.lo + 1 : lo;
-            break;
         case e_ge:
-            lo = r.lo > lo ? r.lo : lo;
+            lo = above > lo ? above : lo;
             break;
         case e_eq:
-            lo = r.lo > lo ? r.lo : lo;
-            hi = r.hi < hi ? r.hi : hi;
+            if (x->whole) {
+                // As for <= and >=
+                double t = round_down(r.hi);
+                below = exact(t) ? t : HUGE_VAL;
+            }
+            hi = below < hi ? below : hi;
+            lo = above > lo ? above : lo;
             break;
         case e_ne:
-            // Only a single value at a bound narrows
-            if (r.lo == r.hi && lo == r.lo && exact(lo + 1)) {
+            // Only a single whole value at a bound narrows
+            if (x->whole && r.whole && r.lo == r.hi && lo == r.lo && exact(lo + 1)) {
                 lo += 1;
             }
-            if (r.lo == r.hi && hi == r.lo && exact(hi - 1)) {
+            if (x->whole && r.whole && r.lo == r.hi && hi == r.lo && exact(hi - 1)) {
                 hi -= 1;
             }
             break;
@@ -711,6 +795,17 @@ static ast_known_int known_of(range r)
 }
 
 
+// 'r' as bounds of a number
+static ast_known_real real_of(range r)
+{
+    ast_known_real known;
+    known.good = r.lo != -HUGE_VAL && r.hi != HUGE_VAL;
+    known.min_value = known.good ? r.lo : 0;
+    known.max_value = known.good ? r.hi : 0;
+    return known;
+}
+
+
 // In writing: what is known about each numeric expression in 'expr' and
 // below, in the variables 's'
 static void write_expr(analysis* a, const program* p, state* s, ast_expr* expr)
@@ -722,7 +817,9 @@ static void write_expr(analysis* a, const program* p, state* s, ast_expr* expr)
         write_expr(a, p, s, expr->arguments.items[i]);
     }
     if (expr->result == r_number && expr->tag != e_number) {
-        expr->known.number.int_val = known_of(eval(a, p, s, expr));
+        range r = eval(a, p, s, expr);
+        expr->known.number.int_val = known_of(r);
+        expr->known.number.real = real_of(r);
     }
 }
 
@@ -946,9 +1043,6 @@ static void push_edges(analysis* a, program* p, const ast_basic_block* block, ed
 // passed the limit in the direction of the step, else it is done
 static void narrow_loop(state* s, const for_loop* f, bool goes_on)
 {
-    if (!f->step.whole || !f->limit.whole) {
-        return;
-    }
     if (f->step.lo > 0) {
         narrow_var(s, f->slot, goes_on ? e_le : e_gt, f->limit);
     } else if (f->step.hi < 0) {
@@ -1128,6 +1222,7 @@ static void forget_expr(void* user, ast_expr* expr)
     (void)user;
     if (expr->result == r_number && expr->tag != e_number) {
         expr->known.number.int_val = known_of(not_whole());
+        expr->known.number.real = real_of(not_whole());
     }
 }
 
@@ -1497,9 +1592,7 @@ void analyse_integers(ast_prog* const* progs, size_t count)
             if (!item->is_number) {
                 continue;
             }
-            const ast_known_int* known = &item->number.int_val;
-            range r = known->good ? whole((double)known->value, (double)known->value)
-                                  : not_whole();
+            range r = literal(&item->number);
             a.data = any_data ? join(a.data, r) : r;
             any_data = true;
         }
