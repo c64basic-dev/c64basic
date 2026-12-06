@@ -335,9 +335,9 @@ struct ast_stmt_analysis {
     ast_basic_block* block;     // The basic block it is in
     ast_matches*    matches;    // NEXT: one for each variable, or one if it
                                 // has none; RETURN: one. NULL if not reached
-    bool            static_frame;   // FOR: its frame is not kept on the
-                                    // stack at run time, as where it is
-                                    // known everywhere
+    bool            static_frame;   // FOR and GOSUB: its frame is not kept
+                                    // on the stack at run time, as where
+                                    // it is known everywhere
 };
 
 

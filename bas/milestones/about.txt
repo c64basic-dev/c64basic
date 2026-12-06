@@ -1223,3 +1223,27 @@ Expected output, also in the .out file:
  1E+300 
  1E+301 
  1E+302 
+
+
+37-gosub.bas
+------------
+
+Purpose: A GOSUB whose RETURN can only go back to it keeps no frame on
+         the stack at run time, unless something would then see past it;
+         etc/limits.txt
+Set:     2026-12-06
+Reached: 2026-12-06
+
+A subroutine called from one place in a loop; one called from two places,
+which keeps its frame; RETURN from inside a FOR of the subroutine; a FOR
+in a subroutine of the variable of the loop around the GOSUB, which on the
+C64 does not remove that loop, as the GOSUB is in the way, so that GOSUB
+keeps its frame; and a GOSUB last in the program, whose RETURN ends it.
+
+Expected output, also in the .out file:
+
+ 1  2  3 
+ 10  20  10  20 
+ 2  2 
+-7 -8  9 
+LAST

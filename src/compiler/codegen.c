@@ -109,16 +109,25 @@ static void put_array_call(generator* g, const ast_expr* expr, const char* funct
                   symbol->dimensions, symbol->first_use->line->lineno);
         end_error();
     }
-    oprint(&g->out, "$Z(&$Z$R, (const floating[]){", function,
-           type == v_string_array ? "b_as_" : type == v_integer_array ? "b_ai_" : "b_a_",
-           symbol->normalized->text);
-    for (size_t i = 0; i < expr->arguments.count; ++i) {
+    // An element of one or two dimensions has its own function, with the
+    // indices as arguments, which is faster
+    const char* prefix = type == v_string_array ? "b_as_" : type == v_integer_array ? "b_ai_"
+                                                                                  : "b_a_";
+    size_t count = expr->arguments.count;
+    bool element = strcmp(function, "rt_dim") != 0 && (count == 1 || count == 2);
+    if (element) {
+        oprint(&g->out, "$Z$N(&$Z$R, ", function, count, prefix, symbol->normalized->text);
+    } else {
+        oprint(&g->out, "$Z(&$Z$R, (const floating[]){", function, prefix,
+               symbol->normalized->text);
+    }
+    for (size_t i = 0; i < count; ++i) {
         if (i > 0) {
             oputz(&g->out, ", ");
         }
         put_expr(g, expr->arguments.items[i]);
     }
-    oprint(&g->out, "}, $L)", expr->line->lineno);
+    oprint(&g->out, element ? ", $L)" : "}, $L)", expr->line->lineno);
 }
 
 
@@ -1678,31 +1687,37 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             }
             break;
         case s_GOSUB:
-            oprint(&g->out, "    rt_gosub($N, $L);\n", point_of(g, &block->edges[1]),
-                   stmt->line->lineno);
+            // A static frame is not kept: its RETURN knows where to go
+            if (!stmt->analysis.static_frame) {
+                oprint(&g->out, "    rt_gosub($N, $L);\n", point_of(g, &block->edges[1]),
+                       stmt->line->lineno);
+            }
             break;
         case s_RETURN: {
             // To after the only GOSUB it can go back to, if there is one
             const ast_matches* m = stmt->analysis.matches;
             if (m && m->known && m->count == 1 && !m->may_fail) {
+                // After the GOSUB, or the end of the program if it is last
                 const ast_basic_block* gosub = m->stmts[0]->analysis.block;
-                const ast_edge* after = NULL;
+                const ast_basic_block* after = NULL;
                 for (size_t e = 0; e < gosub->edge_count; ++e) {
                     if (gosub->edges[e].kind == edge_resume) {
-                        after = &gosub->edges[e];
+                        after = gosub->edges[e].target;
                     }
+                }
+                if (m->stmts[0]->analysis.static_frame) {
+                    oputz(&g->out, "    ");
+                } else {
+                    oprint(&g->out, "    (void)rt_return($L);\n    ", stmt->line->lineno);
                 }
                 if (after) {
-                    oprint(&g->out, "    (void)rt_return($L);\n    ", stmt->line->lineno);
-                    if (after->target) {
-                        g->labelled[after->target->index] = true;
-                        oprint(&g->out, "goto b_B$N;\n", after->target->index);
-                    } else {
-                        g->end_used = true;
-                        oputz(&g->out, "goto b_end;\n");
-                    }
-                    break;
+                    g->labelled[after->index] = true;
+                    oprint(&g->out, "goto b_B$N;\n", after->index);
+                } else {
+                    g->end_used = true;
+                    oputz(&g->out, "goto b_end;\n");
                 }
+                break;
             }
             g->dispatch = true;
             oprint(&g->out, "    b_point = rt_return($L);\n    goto b_dispatch;\n",

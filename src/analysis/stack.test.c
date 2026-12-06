@@ -67,6 +67,13 @@ static bool is_static(const ast_stmt* stmt)
 }
 
 
+static bool is_gosub_static(const ast_stmt* stmt)
+{
+    return stmt && (stmt->tag == s_GOSUB || stmt->tag == s_ON_GOSUB)
+           && stmt->analysis.static_frame;
+}
+
+
 // NEXT matches its FOR, which is then static
 static void test_loops(void)
 {
@@ -127,12 +134,34 @@ static void test_gosubs(void)
 }
 
 
+// A GOSUB whose RETURN only goes back to it keeps no frame, unless a FOR
+// would see past it
+static void test_static_gosubs(void)
+{
+    build("10 GOSUB 100:END\n100 FOR K=1 TO 3:IF K=2 THEN RETURN\n110 NEXT:RETURN\n");
+    TEST(is_gosub_static(stmt_at(0, 0)));
+    TEST(is_static(stmt_at(1, 0)));
+    build("10 GOSUB 100:GOSUB 100:END\n100 RETURN\n");
+    TEST(!is_gosub_static(stmt_at(0, 0)));
+    TEST(!is_gosub_static(stmt_at(0, 1)));
+    // Without the GOSUB, FOR I in the subroutine would remove the outer one
+    build("10 FOR I=1 TO 2:GOSUB 100:NEXT:END\n100 FOR I=7 TO 8:NEXT:RETURN\n");
+    TEST(!is_gosub_static(stmt_at(0, 1)));
+    build("10 FOR I=1 TO 2:GOSUB 100:NEXT:END\n100 FOR J=7 TO 8:NEXT:RETURN\n");
+    TEST(is_gosub_static(stmt_at(0, 1)));
+    // ON ... GOSUB keeps its frame
+    build("10 ON 1 GOSUB 100:END\n100 RETURN\n");
+    TEST(!is_gosub_static(stmt_at(0, 0)));
+}
+
+
 // Tests of stack.c
 void test_stack(void)
 {
     test_loops();
     test_dynamic();
     test_gosubs();
+    test_static_gosubs();
     ast_free_prog(ast.current);
     ast.current = NULL;
 }

@@ -30,8 +30,9 @@ typedef struct {
 } stack_set;
 
 
-// That the FOR of block 'needs' can only be static if the FOR of block
-// 'above' is, as it removes that from above itself
+// That the FOR or GOSUB of block 'needs' can only be static if the FOR of
+// block 'above' is, as it, or NEXT or RETURN of it, removes that from above
+// itself
 typedef struct {
     size_t  needs;
     size_t  above;
@@ -221,6 +222,38 @@ static void add_pushed(stack_set* set, const stack* s, size_t frame)
 //  Results
 //-----------------------------------------------------------------------------
 
+// In collecting: a NEXT or FOR of 'var' (NULL for NEXT without one) that
+// looks down 's' stops at the GOSUB of frame 'i', as on the C64. If that
+// GOSUB had no frame at run time, it would look on below it, so where a FOR
+// it would find is below, the GOSUB must keep its frame
+static void check_blocked(analyser* a, const stack* s, size_t i, const ast_symbol* var)
+{
+    for (size_t j = 0; j < i; ++j) {
+        if (is_for(a, s->frames[j]) && (!var || var_of(a, s->frames[j]) == var)) {
+            a->dynamic[s->frames[i]] = true;
+            return;
+        }
+    }
+}
+
+
+// The frame where a NEXT or FOR of 'var' (NULL for the FOR on top) that
+// looks down 's' stops without finding it: the GOSUB below the FOR above
+// it; SIZE_MAX if it reaches the bottom
+static size_t blocked_at(const analyser* a, const stack* s, const ast_symbol* var)
+{
+    for (size_t i = s->depth; i > 0; --i) {
+        if (!is_for(a, s->frames[i - 1])) {
+            return i - 1;
+        }
+        if (!var) {
+            return SIZE_MAX;
+        }
+    }
+    return SIZE_MAX;
+}
+
+
 static void add_constraint(analyser* a, size_t needs, size_t above)
 {
     if (a->constraint_count == a->constraint_cap) {
@@ -304,6 +337,11 @@ static void run_for(analyser* a, size_t k, const stack_set* w)
                 }
             }
             s.depth = found;
+        } else if (a->collecting) {
+            size_t at = blocked_at(a, &s, var);
+            if (at != SIZE_MAX) {
+                check_blocked(a, &s, at, var);
+            }
         }
         if (a->collecting) {
             // Below a GOSUB, it is on the stack twice
@@ -359,6 +397,10 @@ static void run_next(analyser* a, size_t k, const ast_stmt* stmt, stack_set* w)
                 size_t m = next_match(a, s, var);
                 if (m == SIZE_MAX) {
                     f.may_fail = true;
+                    size_t at = a->collecting ? blocked_at(a, s, var) : SIZE_MAX;
+                    if (at != SIZE_MAX) {
+                        check_blocked(a, s, at, var);
+                    }
                     continue;
                 }
                 size_t frame = s->frames[m];
@@ -416,6 +458,12 @@ static void run_return(analyser* a, const ast_stmt* stmt, const stack_set* w)
                 continue;
             }
             add_found(&f, s->frames[m]);
+            if (a->collecting) {
+                // RETURN removes the FOR above the GOSUB
+                for (size_t j = m + 1; j < s->depth; ++j) {
+                    add_constraint(a, s->frames[m], s->frames[j]);
+                }
+            }
             stack t = *s;
             t.depth = m;
             push_stack(a, after_of(a, s->frames[m], edge_resume), &t);
@@ -425,6 +473,11 @@ static void run_return(analyser* a, const ast_stmt* stmt, const stack_set* w)
         ast_matches* m = region_array(&a->prog->analysis.cfg.region, ast_matches, 1);
         write_found(a, m, &f);
         ((ast_stmt*)stmt)->analysis.matches = m;
+        if (!f.known || f.count > 1 || f.may_fail) {
+            for (size_t i = 0; i < f.count; ++i) {
+                a->dynamic[f.frames[i]] = true;
+            }
+        }
     }
 }
 
@@ -470,6 +523,14 @@ static void run_block(analyser* a, size_t k)
                     clear_set(called);
                     for (size_t i = 0; i < w->count; ++i) {
                         add_pushed(called, &w->stacks[i], k);
+                        for (size_t j = 0; a->collecting && j < w->stacks[i].depth; ++j) {
+                            if (w->stacks[i].frames[j] == k) {
+                                a->dynamic[k] = true;   // It calls itself
+                            }
+                        }
+                    }
+                    if (a->collecting && last->tag == s_ON_GOSUB) {
+                        a->dynamic[k] = true;
                     }
                     push_set(a, edge->target, called);
                 } else if (edge->kind == edge_resume && last->tag == s_ON_GOSUB) {
@@ -533,7 +594,8 @@ static void find_static(analyser* a)
         }
     } while (changed);
     for (size_t k = 0; k < count; ++k) {
-        if (is_for(a, k)) {
+        stmt_tag tag = last_of(a, k)->tag;
+        if (tag == s_FOR || tag == s_GOSUB) {
             ((ast_stmt*)last_of(a, k))->analysis.static_frame
                 = a->in[k].reached && !a->dynamic[k] && !a->any_top;
         }

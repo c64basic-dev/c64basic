@@ -1264,6 +1264,74 @@ static size_t rt_offset(rt_array* array, const floating* index, line_number line
 }
 
 
+// rt_offset() of a one-dimensional 'array' and the index 'i': at once where
+// the array is dimensioned and 'i' within its bound, as it almost always is
+RT_STATIC size_t rt_offset1(rt_array* array, floating i, line_number line)
+{
+    if (array->data && i >= 0 && i < (floating)array->sizes[0]) {
+        return (size_t)i;
+    }
+    return rt_offset(array, &i, line);
+}
+
+
+// rt_offset() of a two-dimensional 'array' and the indices 'i' and 'j', as
+// rt_offset1()
+RT_STATIC size_t rt_offset2(rt_array* array, floating i, floating j, line_number line)
+{
+    if (array->data && i >= 0 && j >= 0 && i < (floating)array->sizes[0]
+            && j < (floating)array->sizes[1]) {
+        return (size_t)i * array->sizes[1] + (size_t)j;
+    }
+    floating index[2] = { i, j };
+    return rt_offset(array, index, line);
+}
+
+
+// The elements of arrays with one and two dimensions, as rt_elem(),
+// rt_ielem() and rt_selem(), with the indices as arguments
+RT_STATIC floating* rt_elem1(rt_array* array, floating i, line_number line)
+{
+    size_t offset = rt_offset1(array, i, line);
+    return (floating*)array->data + offset;
+}
+
+
+RT_STATIC floating* rt_elem2(rt_array* array, floating i, floating j, line_number line)
+{
+    size_t offset = rt_offset2(array, i, j, line);
+    return (floating*)array->data + offset;
+}
+
+
+RT_STATIC integer* rt_ielem1(rt_array* array, floating i, line_number line)
+{
+    size_t offset = rt_offset1(array, i, line);
+    return (integer*)array->data + offset;
+}
+
+
+RT_STATIC integer* rt_ielem2(rt_array* array, floating i, floating j, line_number line)
+{
+    size_t offset = rt_offset2(array, i, j, line);
+    return (integer*)array->data + offset;
+}
+
+
+RT_STATIC bstring* rt_selem1(rt_array* array, floating i, line_number line)
+{
+    size_t offset = rt_offset1(array, i, line);
+    return (bstring*)array->data + offset;
+}
+
+
+RT_STATIC bstring* rt_selem2(rt_array* array, floating i, floating j, line_number line)
+{
+    size_t offset = rt_offset2(array, i, j, line);
+    return (bstring*)array->data + offset;
+}
+
+
 // The element of an array of numbers, see rt_offset(). The offset is found
 // first, as it may dimension the array and so set 'data'
 RT_STATIC floating* rt_elem(rt_array* array, const floating* index, line_number line)

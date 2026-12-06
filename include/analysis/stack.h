@@ -27,7 +27,13 @@
 // known everywhere, the FOR at most once on any stack, every NEXT that may
 // match it matching only it and always, every FOR above it where NEXT or
 // FOR removes them also static, and every FOR of its variable static too,
-// so that NEXT and FOR at run time, which only see the others, find the same
+// so that NEXT and FOR at run time, which only see the others, find the same.
+//
+// Likewise for GOSUB, not ON ... GOSUB: its frame need not be kept if it is
+// at most once on any stack, every RETURN that may go back to it goes back
+// only to it, and always, every FOR above it there is static, and no NEXT
+// or FOR that stops at it, as on the C64, would find its FOR below it, as
+// it would at run time if the GOSUB were not there
 void analyse_stack(ast_prog* prog);
 
 

@@ -271,7 +271,11 @@ The modules:
   step in `b_limit_N` and `b_step_N` (N its block), and NEXT adds and
   compares inline, `rt_step()` and `rt_goes_on()` where it is not whole,
   and jumps straight back into the loop. RETURN with one GOSUB jumps after
-  it without the dispatch, which is only written where it is used.
+  it without the dispatch, which is only written where it is used; if
+  that GOSUB has a static frame too, neither calls `rt_gosub()` nor
+  `rt_return()`. An element of an array of one or two dimensions uses
+  `rt_elem1()`, `rt_elem2()` and their kin, with the indices as arguments
+  and a fast way where the array is dimensioned and they are in bounds.
   `analyse_integers()` (`analysis/integers.c`)
   is the first step of optimizing: an interval analysis that finds which
   numeric variables, arrays and expressions only hold whole numbers, and
