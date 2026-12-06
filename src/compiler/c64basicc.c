@@ -19,11 +19,14 @@
 
 
 // The options
-enum { opt_o, opt_g, opt_S, opt_save_temps, opt_run, opt_cc, opt_disk, opt_args, opt_no_args };
+enum {
+    opt_o, opt_g, opt_O0, opt_S, opt_save_temps, opt_run, opt_cc, opt_disk, opt_args, opt_no_args
+};
 
 static const cmdline_opt opts[] = {
     { "-o",          NULL,           "FILE", "Name of the program, or of the C program with -S" },
     { "-g",          NULL,           NULL,   "For debugging, with #line into the BASIC program" },
+    { "-O0",         NULL,           NULL,   "No optimizing, every check kept, for comparing" },
     { "-S",          NULL,           NULL,   "Only write the C program" },
     { "-save-temps", "--save-temps", NULL,   "Keep the C program" },
     { "-run",        NULL,           NULL,   "Run the program, with ARGS, and remove it" },
@@ -93,6 +96,7 @@ int main(int argc, char* argv[])
         switch (cmdline_take(&spec, &arg)) {
             case opt_o:          output = arg; break;
             case opt_g:          options.debug = true; break;
+            case opt_O0:         options.optimize = false; break;
             case opt_S:          only_c = true; break;
             case opt_save_temps: options.save_temps = true; break;
             case opt_run:        run_it = true; break;
@@ -115,7 +119,7 @@ int main(int argc, char* argv[])
         msg_error("-S and -run cannot be used together");
     }
 
-    compile_load(name);
+    compile_load(name, options.optimize);
     char_buffer dir;
     char_buffer exe_path;
     char_buffer c_path;

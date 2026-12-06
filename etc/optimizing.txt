@@ -1,0 +1,30 @@
+Optimizing
+==========
+
+The compiler writes the BASIC program as C, which a C compiler such as
+Clang, GCC, TCC or Microsoft's CL then compiles. Both optimize.
+
+The compiler of BASIC uses what it knows about the program that a C
+compiler does not: which variables only hold whole numbers within bounds,
+so it can keep them as integers; which FOR each NEXT belongs to, so a loop
+need not use the stack; which GOSUB each RETURN goes back to; and which
+checks of overflow, division by zero and array bounds can never fail, so
+they can be left out. It leaves to the C compiler what that does anyway,
+such as keeping values in registers, computing constants and removing
+code without effect.
+
+Optimizing never changes what a program does. A check is only left out
+where the compiler can show that it cannot fail, so errors such as
+?DIVISION BY ZERO come as they would without it, with their line, and
+results are the same, to the last bit of a floating point number: the
+order and form of a calculation are never changed (see limits.txt). The
+same holds with and without -g, which only adds debugging information for
+the C compiler and the check of the depth of the stack.
+
+With -O0, the compiler of BASIC leaves out its own optimizing: it then
+keeps every check and uses the stack for every FOR and GOSUB. A program
+must give exactly the same output either way, which the tests of the
+compiler check for every program they run.
+
+Some limits are there for optimizing: a string has at most 2^48
+characters, so LEN has a bound (see limits.txt).

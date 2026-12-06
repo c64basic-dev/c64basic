@@ -113,9 +113,24 @@ Some of it may later move into a README.
 - `etc/limits.txt` - the limits of the C64, how each is handled (most are
   lifted, as no working program depends on them) and what that means for a
   program. Update it whenever a limit is handled or changed.
+- `etc/optimizing.txt` - what the compiler optimizes and what it leaves to
+  the C compiler, and that optimizing never changes what a program does,
+  errors included. Update it when an optimization changes what it says.
 
 When a change affects documented behaviour, update the file in `etc/` with it.
 When a new area of behaviour is settled, give it a file of its own there.
+Everything in `etc/` is public; temporary notes go in the root of the
+project instead.
+
+`make manual` makes the files in `etc/` into a manual of HTML pages in
+`out/manual/`, with `txt2html` (`standalone`): a page of contents and a page
+for each file, in the order the Makefile lists them (a new file must be added
+there). It only needs the conventions the files already follow: the title
+underlined with `=`, sections underlined with `-`, paragraphs at the left
+margin, which flow, and everything else, such as indented examples, set as
+written. Labelled items such as `C64:`, `Here:` and `Means:` in
+`etc/limits.txt` become a list, and a name such as `limits.txt` a link. It
+warns about an underline of the wrong length.
 
 ## Build and test
 
@@ -280,7 +295,13 @@ The modules:
   `rt_offset()`, is `RT_NOINLINE`, so the fast way stays small enough for
   the C compiler to copy into the program. bas/bench/ has benchmarks that
   print their results, so C compilers cannot leave out their work, and
-  `bas/bench/run.sh` times them. `A$=A$+B$+...`, where what is added does
+  `bas/bench/run.sh` times them. `c64basicc -O0` (`compile_load()` with
+  `optimize` false) leaves out `analyse_integers()` and forgets what
+  `analyse_stack()` found, so the code keeps every check and frame; the
+  milestones are run both ways (`.O0.ok`). A statement with more than one
+  call of RND, or of FN that calls RND, computes them first into `b_n1`
+  on, in the order of BASIC (`put_calls()`), as C computes operands and
+  arguments in any order. `A$=A$+B$+...`, where what is added does
   not use A$, becomes `bstr_append()` of each (`put_append()`), which adds
   in place where A$ has room and no one else has it.
   `analyse_integers()` (`analysis/integers.c`)
@@ -516,7 +537,8 @@ The modules:
   and keep it.
 - `standalone` holds small, independent programs, one per `.c` file, that
   use no other module: tools that run during the build, such as `bin2c` and
-  `amalgamate`, and tools meant to be run by hand while developing. As they
+  `amalgamate`, `txt2html` for the manual, and tools meant to be run by hand
+  while developing. As they
   need nothing else, they can be built and run before any library, also by
   `HOST`.
 - `tools` holds small programs, one per `.c` file, that use `common`.

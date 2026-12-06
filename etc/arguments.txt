@@ -31,8 +31,8 @@ not get its arguments, and AR% and AR$() are plain variables.
 
 The options of the runtime, such as --stopwatch, come first and are not
 arguments of the program; "--" ends them, so an argument may begin with
-"-". With c64basic and c64basicc -run, the arguments follow the name of the
-BASIC program in the same way:
+"-". With c64basicc -run, the arguments follow the name of the BASIC
+program in the same way:
 
     c64basicc -run count.bas -- 10 data.txt
 

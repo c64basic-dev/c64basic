@@ -114,7 +114,17 @@ static size_t load_target(const ast_prog* prog, const ast_stmt* stmt)
 
 
 // Load and analyse a program, and the programs it loads, and they load
-void compile_load(const char* name)
+// What the analysis of the stack found, which the code generator would use,
+// is forgotten in 'stmt'
+static void forget_stack(void* user, ast_stmt* stmt)
+{
+    (void)user;
+    stmt->analysis.matches = NULL;
+    stmt->analysis.static_frame = false;
+}
+
+
+void compile_load(const char* name, bool optimize)
 {
     file_spec spec;
     fspec_result result = fspec_parse(&spec, range_z(name));
@@ -137,7 +147,13 @@ void compile_load(const char* name)
                                                       compiler.complex.loads[i]);
         }
     }
-    analyse_integers(compiler.complex.progs, compiler.complex.count);
+    if (optimize) {
+        analyse_integers(compiler.complex.progs, compiler.complex.count);
+        return;
+    }
+    for (size_t k = 0; k < compiler.complex.count; ++k) {
+        ast_visit_stmts(compiler.complex.progs[k], forget_stack, NULL);
+    }
 }
 
 
@@ -220,6 +236,7 @@ void compile_default_options(compile_options* options)
     }
     options->args = "AR";
     options->args_given = false;
+    options->optimize = true;
 }
 
 

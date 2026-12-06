@@ -16,6 +16,11 @@
 #define LINE_MARK '\x01'
 
 
+// The most calls of RND and FN in a statement that put_calls() computes
+// first, in the order of BASIC
+#define MAX_CALLS 64
+
+
 // What generate_c() works on
 typedef struct {
     const ast_prog* prog;
@@ -40,6 +45,8 @@ typedef struct {
                                 // number in a program complex
     const codegen_options* complex; // The options of a program complex, with
                                     // where its LOADs go; NULL for one alone
+    const ast_expr* calls[MAX_CALLS];   // Calls computed first, in b_n1 on,
+    size_t          call_count;         // see put_calls()
 } generator;
 
 
@@ -784,6 +791,13 @@ static void put_expr(generator* g, const ast_expr* expr)
 {
     if (expr->result != r_number) {
         unsupported_expr(g, expr);
+    }
+    // A call computed first, see put_calls()
+    for (size_t i = 0; i < g->call_count; ++i) {
+        if (g->calls[i] == expr) {
+            oprint(&g->out, "b_n$N", i + 1);
+            return;
+        }
     }
     if (expr->tag == e_INT && int_expr(expr)) {
         oputz(&g->out, "(floating)");
@@ -1592,6 +1606,135 @@ static void put_file_read(generator* g, const ast_stmt* stmt, const char* begin,
 }
 
 
+// Whether the DEF FN 'stmt' may give another value each time, as it calls RND
+typedef struct {
+    generator*          g;
+    const ast_symbol*   fn;
+    int                 depth;
+    bool                found;
+} impure_search;
+
+
+static bool is_impure(generator* g, const ast_expr* expr, int depth);
+
+
+static void find_impure_def(void* user, ast_stmt* stmt)
+{
+    impure_search* search = (impure_search*)user;
+    if (stmt->tag == s_DEF && stmt->param.items[0]->analysis.symbol == search->fn
+            && is_impure(search->g, stmt->param.items[1], search->depth + 1)) {
+        search->found = true;
+    }
+}
+
+
+// Whether 'expr' calls RND, directly or in the body of a DEF FN it calls
+static bool is_impure(generator* g, const ast_expr* expr, int depth)
+{
+    if (depth > 8) {
+        return true;    // FN in FN without end: to be sure
+    }
+    if (expr->tag == e_RND) {
+        return true;
+    }
+    if (expr->tag == e_FN) {
+        impure_search search = { g, expr->analysis.symbol, depth, false };
+        ast_visit_stmts((ast_prog*)g->prog, find_impure_def, &search);
+        if (search.found) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        if (is_impure(g, expr->arguments.items[i], depth)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+// Whether 'expr' is itself a call that may give another value each time:
+// RND, or FN of a body that calls RND
+static bool is_impure_call(generator* g, const ast_expr* expr)
+{
+    if (expr->tag == e_RND) {
+        return true;
+    }
+    if (expr->tag != e_FN) {
+        return false;
+    }
+    impure_search search = { g, expr->analysis.symbol, 0, false };
+    ast_visit_stmts((ast_prog*)g->prog, find_impure_def, &search);
+    return search.found;
+}
+
+
+// The number of such calls in 'expr'
+static size_t count_calls(generator* g, const ast_expr* expr)
+{
+    size_t count = is_impure_call(g, expr) ? 1 : 0;
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        count += count_calls(g, expr->arguments.items[i]);
+    }
+    return count;
+}
+
+
+// Compute the calls in 'expr' into b_n1 on, the parts of each first, in the
+// order in which BASIC computes them
+static void compute_calls(generator* g, const ast_expr* expr)
+{
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        compute_calls(g, expr->arguments.items[i]);
+    }
+    if (is_impure_call(g, expr) && g->call_count < MAX_CALLS) {
+        oprint(&g->out, "        floating b_n$N = ", g->call_count + 1);
+        put_expr(g, expr);
+        oputz(&g->out, ";\n");
+        g->calls[g->call_count++] = expr;
+    }
+}
+
+
+// A statement with more than one call of RND, or of FN that calls RND,
+// computes them first, in the order of BASIC, from left to right, the
+// parts of an expression before it: C computes the operands of an operator
+// and the arguments of a function in any order, and so would take the
+// numbers of RND in another order. Opens a block and returns whether it did,
+// for close_calls()
+static bool put_calls(generator* g, const ast_stmt* stmt)
+{
+    if (stmt->tag == s_DEF) {
+        return false;   // Its body is computed where FN is
+    }
+    size_t count = 0;
+    for (size_t i = 0; i < stmt->param.count; ++i) {
+        if (stmt->param.items[i]) {
+            count += count_calls(g, stmt->param.items[i]);
+        }
+    }
+    if (count < 2) {
+        return false;
+    }
+    oputz(&g->out, "    {\n");
+    for (size_t i = 0; i < stmt->param.count; ++i) {
+        if (stmt->param.items[i]) {
+            compute_calls(g, stmt->param.items[i]);
+        }
+    }
+    return true;
+}
+
+
+static void close_calls(generator* g, bool opened)
+{
+    if (opened) {
+        oputz(&g->out, "    }\n");
+        g->call_count = 0;
+    }
+}
+
+
 // A statement other than the last of its block, or the part of the last that
 // is done before the jump
 static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* block)
@@ -2061,9 +2204,16 @@ static void put_block(generator* g, const ast_basic_block* block)
             }
             put_line_comment(g, line);
         }
+        // The last statement may have a part in put_jumps()
+        bool calls = put_calls(g, stmt);
         put_stmt(g, stmt, block);
+        if (k + 1 < block->count) {
+            close_calls(g, calls);
+        } else {
+            put_jumps(g, block);
+            close_calls(g, calls);
+        }
     }
-    put_jumps(g, block);
 }
 
 
@@ -2135,11 +2285,18 @@ static void put_def_function(generator* g, const ast_stmt* stmt)
     oputz(&g->out, ";\n    floating b_result;\n    ");
     put_var_name(g, parameter);
     oputz(&g->out, whole ? " = (integer)b_arg;\n" : " = b_arg;\n");
+    // More than one call of RND in the body are computed first, in order
+    bool calls = count_calls(g, body) > 1;
+    if (calls) {
+        oputz(&g->out, "    {\n");
+        compute_calls(g, body);
+    }
     bool temps = open_temps(g, &body, 1);
     oprint(&g->out, "$Zb_result = ", g->ind);
     put_expr(g, body);
     oputz(&g->out, ";\n");
     close_temps(g, temps);
+    close_calls(g, calls);
     oputz(&g->out, "    ");
     put_var_name(g, parameter);
     oputz(&g->out, " = b_saved;\n    return b_result;\n}\n");
@@ -2556,6 +2713,7 @@ static void begin_generator(generator* g, const ast_prog* prog, const char* sfx,
     g->save_used = false;
     g->truth_used = false;
     g->value_used = false;
+    g->call_count = 0;
     g->arg_count = NULL;
     g->arg_strings = NULL;
     g->ind = "    ";

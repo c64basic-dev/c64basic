@@ -433,7 +433,27 @@ $(MILESTONE.DIR)/%.screen-ok: $(MILESTONE.DIR)/%$X bas/milestones/%.screen $$(SC
 	cmp $(MILESTONE.DIR)/$*.screen-got bas/milestones/$*.screen
 	touch $@
 
-milestones: $(MILESTONE.OK) $(SCREEN.OK)
+# Every program is also compiled with -O0, which leaves out all that the
+# analysis would let the compiler leave out, and must give exactly the same
+# output and errors: so the tests check the optimizing too. The program
+# with -O0 is NAME.O0, and runs in NAME.O0.run
+MILESTONE.O0  := $(MILESTONE.OK:%.ok=%.O0.ok)
+MILESTONE.RUN.O0 = (cd $(MILESTONE.DIR)/$*.O0.run && ../$*.O0$X) < $(MILESTONE.IN)
+
+$(MILESTONE.DIR)/%.O0.c: bas/milestones/%.bas $(OUT)/bin/c64basicc$X
+	$(MKDIR)
+	$(OUT)/bin/c64basicc$X -O0 -S -o $@ $<
+
+$(MILESTONE.DIR)/%.O0.ok: $(MILESTONE.DIR)/%.O0$X bas/milestones/%.out $$(MILESTONE.ERR) $$(wildcard bas/milestones/$$*.in)
+	rm -rf $(MILESTONE.DIR)/$*.O0.run
+	mkdir $(MILESTONE.DIR)/$*.O0.run
+	$(if $(MILESTONE.DISK),cp -R $(MILESTONE.DISK)/. $(MILESTONE.DIR)/$*.O0.run/)
+	$(if $(MILESTONE.ERR),! $(MILESTONE.RUN.O0) > $(MILESTONE.DIR)/$*.O0.got 2> $(MILESTONE.DIR)/$*.O0.errgot,$(MILESTONE.RUN.O0) > $(MILESTONE.DIR)/$*.O0.got)
+	cmp $(MILESTONE.DIR)/$*.O0.got bas/milestones/$*.out
+	$(if $(MILESTONE.ERR),cmp $(MILESTONE.DIR)/$*.O0.errgot $(MILESTONE.ERR))
+	touch $@
+
+milestones: $(MILESTONE.OK) $(MILESTONE.O0) $(SCREEN.OK)
 
 
 # -----------------------------------------------------------------------------
@@ -458,10 +478,30 @@ MATRIX.BUILD := $(if $(IF_WINDOWS),,msc msc++)
 
 
 # -----------------------------------------------------------------------------
+#	The manual
+# -----------------------------------------------------------------------------
+
+# HTML pages made by txt2html from the text files in etc/, which are the
+# chapters in this order, with a page of contents, out/manual/index.html.
+# Made by HOST, as it does not depend on the compiler
+MANUAL.FILES := $(addprefix etc/,limits.txt unsupported.txt optimizing.txt \
+                  arguments.txt pipes.txt screen.txt keyboard.txt devices.txt \
+                  disk.txt filenames.txt petscii.txt memory.txt copyright.txt)
+MANUAL.DIR   := out/manual
+TXT2HTML     := out/$(HOST)/bin/txt2html$(HOST.X)
+
+manual: $(MANUAL.DIR)/index.html
+
+$(MANUAL.DIR)/index.html: $(MANUAL.FILES) $(TXT2HTML)
+	$(MKDIR)
+	$(TXT2HTML) -o $(MANUAL.DIR) -t "C64 BASIC" $(MANUAL.FILES)
+
+
+# -----------------------------------------------------------------------------
 #	Primary targets
 # -----------------------------------------------------------------------------
 
-.PHONY: all again clean C++ test milestones matrix zip umount nothing $(TESTS)
+.PHONY: all again clean C++ test milestones matrix manual zip umount nothing $(TESTS)
 
 all: $(MODULES)
 

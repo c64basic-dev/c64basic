@@ -59,7 +59,7 @@ int main(int argc, char* argv[])
     }
     const char* name = cmdline_shift();
 
-    compile_load(name);
+    compile_load(name, options.optimize);
     char_buffer dir;
     char_buffer exe_path;
     char_buffer c_path;

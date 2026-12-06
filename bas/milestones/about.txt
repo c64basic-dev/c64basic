@@ -1270,3 +1270,26 @@ ABCDE! ABCDE
  16 
 BA£ 3  163 
  1, 2, 3,
+
+
+39-order.bas
+------------
+
+Purpose: Calls of RND, and of FN that calls RND, are computed from left to
+         right, as on the C64, also within one expression, where C would
+         compute the operands in any order
+Set:     2026-12-06
+Reached: 2026-12-06
+
+After RND(-1), the same numbers come again, so each line compares an
+expression with two or three calls against the numbers taken one at a
+time: RND(1)-RND(1)*2, FN R(1)-FN R(2)+RND(1), an index and a value of
+LET, and the arguments of MID$. Found by comparing the programs of
+bas/ahl/ compiled with and without -O0: POKER and KING dealt other cards.
+
+Expected output, also in the .out file:
+
+-1 
+-1 
+-1 
+-1 

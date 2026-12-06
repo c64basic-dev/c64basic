@@ -42,6 +42,8 @@ typedef struct {
                             // "AR"; NULL with --no-args
     bool        args_given; // --args was given, so a program that cannot
                             // have them is an error, not a warning
+    bool        optimize;   // Use what the analysis finds; not with -O0,
+                            // which keeps every check, for comparing
 } compile_options;
 
 
@@ -63,8 +65,11 @@ void compile_args_option(compile_options* options, const char* arg);
 // analysis with warnings, also for GOSUB that can grow the stack. So too for
 // the programs it loads with LOAD, and they load, each once, which make up
 // its program complex, see etc/filenames.txt. A LOAD must have a constant
-// name, which is looked up in the directory of the program that has it
-void compile_load(const char* name);
+// name, which is looked up in the directory of the program that has it.
+// Without 'optimize', the analyses for optimizing are left out: the code
+// generator then knows nothing of integers or of the stack, so it keeps
+// every check, every frame and the dispatch, see etc/optimizing.txt
+void compile_load(const char* name, bool optimize);
 
 
 // Free the programs that compile_load() loaded, ast.current with them
