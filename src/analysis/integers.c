@@ -129,7 +129,9 @@ typedef struct {
     phase_kind  phase;
     bool        changed;    // In widening, a FOR changed; in narrowing, anything
     state       zeros;      // All variables 0, as at the start and after CLR
-    state       summary;    // In writing: all values each variable takes
+    state       summary;    // In writing: all values each variable takes:
+                            // 0, as at the start and after CLR, and all
+                            // that are put into it, which give the rest
     bool        recording;  // In writing: FN adds to the context of its DEF FN
     state       work;       // For computing a block
     state       temp;
@@ -826,13 +828,16 @@ static void write_expr(analysis* a, const program* p, state* s, ast_expr* expr)
 
 // A value 'r' is put into the variable of 'target', an e_varref. A variable
 // then holds it; an array holds it besides what it did, in another element
-static void assign(const program* p, state* s, const ast_expr* target, range r)
+static void assign(analysis* a, const program* p, state* s, const ast_expr* target, range r)
 {
     varref_type type = target->src.varref.type;
     if (type == v_integer || type == v_integer_array) {
         r = as_integer(r);
     }
     size_t k = slot_of(p, target);
+    if (a->phase == writing) {
+        a->summary.values[k] = join(a->summary.values[k], r);
+    }
     s->values[k] = target->arguments.count > 0 ? join(s->values[k], r) : r;
 }
 
@@ -945,7 +950,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
     switch (stmt->tag) {
         case s_LET:
             if (param[0]->tag == e_varref && param[0]->result == r_number) {
-                assign(p, s, param[0], eval(a, p, s, param[1]));
+                assign(a, p, s, param[0], eval(a, p, s, param[1]));
             }
             break;
         case s_FOR: {
@@ -954,7 +959,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
             write_expr(a, p, s, param[1]);
             range start = eval(a, p, s, param[1]);
             learn_checks(a, p, s, param[1]);
-            assign(p, s, param[0], start);
+            assign(a, p, s, param[0], start);
             for (size_t i = 2; i < count; ++i) {
                 write_expr(a, p, s, param[i]);
             }
@@ -969,7 +974,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
         case s_READ:
             for (size_t i = 0; i < count; ++i) {
                 if (param[i]->result == r_number) {
-                    assign(p, s, param[i], a->data);
+                    assign(a, p, s, param[i], a->data);
                 }
             }
             break;
@@ -978,7 +983,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
             // A digit is its value, and other keys 0, or an error
             for (size_t i = stmt->tag == s_GET_hash ? 1 : 0; i < count; ++i) {
                 if (param[i]->result == r_number) {
-                    assign(p, s, param[i], whole(0, 9));
+                    assign(a, p, s, param[i], whole(0, 9));
                 }
             }
             break;
@@ -986,7 +991,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
         case s_INPUT_hash:
             for (size_t i = stmt->tag == s_INPUT_hash ? 1 : 0; i < count; ++i) {
                 if (param[i]->tag == e_varref && param[i]->result == r_number) {
-                    assign(p, s, param[i], not_whole());
+                    assign(a, p, s, param[i], not_whole());
                 }
             }
             break;
@@ -995,9 +1000,6 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
             break;
         default:
             break;
-    }
-    if (a->phase == writing) {
-        join_into(a, &a->summary, s);
     }
 }
 
@@ -1088,7 +1090,8 @@ static void run_next(analysis* a, program* p, const ast_basic_block* block, cons
             range value = add(t->values[f->slot], f->step);
             t->values[f->slot] = f->integer ? as_integer(value) : value;
             if (a->phase == writing) {
-                join_into(a, &a->summary, t);
+                a->summary.values[f->slot] = join(a->summary.values[f->slot],
+                                                  t->values[f->slot]);
             }
             copy_state(a, &a->edge, t);
             narrow_loop(&a->edge, f, false);
@@ -1117,9 +1120,6 @@ static void run_block(analysis* a, program* p, size_t k)
     copy_state(a, s, &p->blocks[k].in);
     if (!s->reached) {
         return;
-    }
-    if (a->phase == writing) {
-        join_into(a, &a->summary, s);
     }
     for (size_t i = 0; i < block->count; ++i) {
         run_stmt(a, p, s, block->stmts[i]);

@@ -275,7 +275,12 @@ The modules:
   that GOSUB has a static frame too, neither calls `rt_gosub()` nor
   `rt_return()`. An element of an array of one or two dimensions uses
   `rt_elem1()`, `rt_elem2()` and their kin, with the indices as arguments
-  and a fast way where the array is dimensioned and they are in bounds.
+  and a fast way where the array is dimensioned and they are in bounds;
+  `rt_elemi1()` and so on where the indices are C integers. The slow way,
+  `rt_offset()`, is `RT_NOINLINE`, so the fast way stays small enough for
+  the C compiler to copy into the program. bas/bench/ has benchmarks that
+  print their results, so C compilers cannot leave out their work, and
+  `bas/bench/run.sh` times them.
   `analyse_integers()` (`analysis/integers.c`)
   is the first step of optimizing: an interval analysis that finds which
   numeric variables, arrays and expressions only hold whole numbers, and
@@ -293,7 +298,9 @@ The modules:
   too, widened by the rounding (`real()`) and kept within 1E300, which
   `known.number.real` holds: then + - * need no overflow check, and / none
   when its divisor is never 0 and its result has bounds. The results
-  are `ast_symbol.known`, all the values a variable takes, and
+  are `ast_symbol.known`, all the values a variable takes (0 and every
+  value put into it, not the ranges at the blocks, which widening may
+  have left wider), and
   `known.number.int_val` of the expressions. `codegen.c` uses them: a
   scalar float variable with both bounds is declared `integer` (still
   `b_f_X`, `whole_var()`), its FOR uses `rt_for_whole()` when the limit

@@ -94,6 +94,10 @@ static void put_expr(generator* g, const ast_expr* expr);
 // with an array of the indices, or of the bounds in DIM, and the line. An
 // array whose uses have different numbers of indices can be right on the
 // C64, with CLR in between, but the compiler cannot handle it yet
+static bool int_expr(const ast_expr* expr);
+static void put_int_expr(generator* g, const ast_expr* expr);
+
+
 static void put_array_call(generator* g, const ast_expr* expr, const char* function)
 {
     const ast_symbol* symbol = expr->analysis.symbol;
@@ -115,8 +119,14 @@ static void put_array_call(generator* g, const ast_expr* expr, const char* funct
                                                                                   : "b_a_";
     size_t count = expr->arguments.count;
     bool element = strcmp(function, "rt_dim") != 0 && (count == 1 || count == 2);
+    // Indices that are all C integers are passed as such: "i" after the name
+    bool ints = element;
+    for (size_t i = 0; i < count; ++i) {
+        ints = ints && int_expr(expr->arguments.items[i]);
+    }
     if (element) {
-        oprint(&g->out, "$Z$N(&$Z$R, ", function, count, prefix, symbol->normalized->text);
+        oprint(&g->out, "$Z$Z$N(&$Z$R, ", function, ints ? "i" : "", count, prefix,
+               symbol->normalized->text);
     } else {
         oprint(&g->out, "$Z(&$Z$R, (const floating[]){", function, prefix,
                symbol->normalized->text);
@@ -125,7 +135,11 @@ static void put_array_call(generator* g, const ast_expr* expr, const char* funct
         if (i > 0) {
             oputz(&g->out, ", ");
         }
-        put_expr(g, expr->arguments.items[i]);
+        if (ints) {
+            put_int_expr(g, expr->arguments.items[i]);
+        } else {
+            put_expr(g, expr->arguments.items[i]);
+        }
     }
     oprint(&g->out, element ? ", $L)" : "}, $L)", expr->line->lineno);
 }
@@ -138,8 +152,6 @@ static void put_element(generator* g, const ast_expr* expr)
 }
 
 
-// The name of the simple numeric variable of 'expr', an e_varref: b_f_ for
-// floating point, b_i_ for an integer
 // Whether 'known' is whole numbers with both bounds, as analyse_integers()
 // finds them: computed in C integers, they give exactly what doubles give
 static bool bounded(const ast_known_int* known)
@@ -192,8 +204,11 @@ static bool int_expr(const ast_expr* expr)
         case e_number:
             return true;
         case e_varref:
-            return expr->arguments.count == 0
-                   && (expr->src.varref.type == v_integer || whole_var(expr->analysis.symbol));
+            // An element of an array of integers is a C integer too
+            return expr->src.varref.type == v_integer_array
+                   || (expr->arguments.count == 0
+                       && (expr->src.varref.type == v_integer
+                           || whole_var(expr->analysis.symbol)));
         case e_unary_plus:
         case e_unary_minus:
             return int_expr(expr->arguments.items[0]);
@@ -222,7 +237,13 @@ static void put_int_expr(generator* g, const ast_expr* expr)
             oprint(&g->out, "$I", expr->known.number.int_val.value);
             break;
         case e_varref:
-            put_var_name(g, expr);
+            if (expr->arguments.count > 0) {
+                oputz(&g->out, "(*");
+                put_array_call(g, expr, "rt_ielem");
+                oputc(&g->out, ')');
+            } else {
+                put_var_name(g, expr);
+            }
             break;
         case e_unary_plus:
             put_int_expr(g, arg[0]);
@@ -260,6 +281,8 @@ static void put_int_expr(generator* g, const ast_expr* expr)
 }
 
 
+// The name of the simple numeric variable of 'expr', an e_varref: b_f_ for
+// floating point, b_i_ for an integer
 static void put_var_name(generator* g, const ast_expr* expr)
 {
     const ast_symbol* symbol = expr->analysis.symbol;
@@ -1343,7 +1366,7 @@ static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
         oputz(&g->out, "bstr_retain(");
         put_sexpr(g, value);
         oputz(&g->out, "))");
-    } else if (integer && target->arguments.count == 0 && int_expr(value)) {
+    } else if (integer && int_expr(value)) {
         // Whole already, and within the bounds of an integer
         put_int_expr(g, value);
     } else if (integer) {

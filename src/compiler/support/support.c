@@ -16,6 +16,17 @@
 #include <stdlib.h>
 
 
+// A function the C compiler should not copy into its callers: the slow
+// way of one whose fast way should be copied, so that stays small
+#if defined(_MSC_VER)
+    #define RT_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+    #define RT_NOINLINE __attribute__((noinline))
+#else
+    #define RT_NOINLINE
+#endif
+
+
 // What is on the stack of FOR and GOSUB
 typedef enum {
     rt_frame_for,
@@ -1237,7 +1248,7 @@ RT_STATIC void rt_dim(rt_array* array, const floating* bounds, line_number line)
 // PERF: a loop over the dimensions and an array of indices for each use;
 //       specialized code for one and two dimensions, and checks the
 //       analysis can show are not needed, could be left out
-static size_t rt_offset(rt_array* array, const floating* index, line_number line)
+RT_NOINLINE static size_t rt_offset(rt_array* array, const floating* index, line_number line)
 {
     if (!array->data) {
         floating* bounds = xmalloc_array(floating, array->rank);
@@ -1268,10 +1279,34 @@ static size_t rt_offset(rt_array* array, const floating* index, line_number line
 // the array is dimensioned and 'i' within its bound, as it almost always is
 RT_STATIC size_t rt_offset1(rt_array* array, floating i, line_number line)
 {
-    if (array->data && i >= 0 && i < (floating)array->sizes[0]) {
+    // The sizes are far below 2^63, and a signed conversion is quicker
+    if (array->data && i >= 0 && i < (floating)(integer)array->sizes[0]) {
         return (size_t)i;
     }
     return rt_offset(array, &i, line);
+}
+
+
+// rt_offset1() of an index that the generated code has as an integer
+RT_STATIC size_t rt_ioffset1(rt_array* array, integer i, line_number line)
+{
+    if (array->data && i >= 0 && (size_t)i < array->sizes[0]) {
+        return (size_t)i;
+    }
+    floating index = (floating)i;
+    return rt_offset(array, &index, line);
+}
+
+
+// rt_offset2() of indices that the generated code has as integers
+RT_STATIC size_t rt_ioffset2(rt_array* array, integer i, integer j, line_number line)
+{
+    if (array->data && i >= 0 && j >= 0 && (size_t)i < array->sizes[0]
+            && (size_t)j < array->sizes[1]) {
+        return (size_t)i * array->sizes[1] + (size_t)j;
+    }
+    floating index[2] = { (floating)i, (floating)j };
+    return rt_offset(array, index, line);
 }
 
 
@@ -1279,8 +1314,8 @@ RT_STATIC size_t rt_offset1(rt_array* array, floating i, line_number line)
 // rt_offset1()
 RT_STATIC size_t rt_offset2(rt_array* array, floating i, floating j, line_number line)
 {
-    if (array->data && i >= 0 && j >= 0 && i < (floating)array->sizes[0]
-            && j < (floating)array->sizes[1]) {
+    if (array->data && i >= 0 && j >= 0 && i < (floating)(integer)array->sizes[0]
+            && j < (floating)(integer)array->sizes[1]) {
         return (size_t)i * array->sizes[1] + (size_t)j;
     }
     floating index[2] = { i, j };
@@ -1328,6 +1363,49 @@ RT_STATIC bstring* rt_selem1(rt_array* array, floating i, line_number line)
 RT_STATIC bstring* rt_selem2(rt_array* array, floating i, floating j, line_number line)
 {
     size_t offset = rt_offset2(array, i, j, line);
+    return (bstring*)array->data + offset;
+}
+
+
+// The same, with indices that the generated code has as integers
+RT_STATIC floating* rt_elemi1(rt_array* array, integer i, line_number line)
+{
+    size_t offset = rt_ioffset1(array, i, line);
+    return (floating*)array->data + offset;
+}
+
+
+RT_STATIC floating* rt_elemi2(rt_array* array, integer i, integer j, line_number line)
+{
+    size_t offset = rt_ioffset2(array, i, j, line);
+    return (floating*)array->data + offset;
+}
+
+
+RT_STATIC integer* rt_ielemi1(rt_array* array, integer i, line_number line)
+{
+    size_t offset = rt_ioffset1(array, i, line);
+    return (integer*)array->data + offset;
+}
+
+
+RT_STATIC integer* rt_ielemi2(rt_array* array, integer i, integer j, line_number line)
+{
+    size_t offset = rt_ioffset2(array, i, j, line);
+    return (integer*)array->data + offset;
+}
+
+
+RT_STATIC bstring* rt_selemi1(rt_array* array, integer i, line_number line)
+{
+    size_t offset = rt_ioffset1(array, i, line);
+    return (bstring*)array->data + offset;
+}
+
+
+RT_STATIC bstring* rt_selemi2(rt_array* array, integer i, integer j, line_number line)
+{
+    size_t offset = rt_ioffset2(array, i, j, line);
     return (bstring*)array->data + offset;
 }
 
