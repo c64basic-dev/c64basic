@@ -1319,8 +1319,71 @@ static void put_whole(generator* g, const ast_expr* expr)
 }
 
 
+// Whether 'expr' uses the variable of 'symbol'
+static bool uses_symbol(const ast_expr* expr, const ast_symbol* symbol)
+{
+    if (expr->tag == e_varref && expr->analysis.symbol == symbol) {
+        return true;
+    }
+    for (size_t i = 0; i < expr->arguments.count; ++i) {
+        if (uses_symbol(expr->arguments.items[i], symbol)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+// LET A$=A$+B$+..., where A$ is a string variable that the strings added do
+// not use: they are appended to it, in place where it has room and no one
+// else has it, which is how a string is usually built in a loop, and takes
+// linear time instead of quadratic. Returns whether 'target' and 'value'
+// are such
+static bool put_append(generator* g, const ast_expr* target, const ast_expr* value)
+{
+    if (target->result != r_string || target->tag != e_varref || target->arguments.count > 0) {
+        return false;
+    }
+    const ast_symbol* symbol = target->analysis.symbol;
+    const ast_expr* added[16];
+    size_t count = 0;
+    const ast_expr* left = value;
+    while (left->tag == e_concat && count < 16) {
+        added[count++] = left->arguments.items[1];
+        left = left->arguments.items[0];
+    }
+    if (count == 0 || left->tag != e_varref || left->arguments.count > 0
+            || left->analysis.symbol != symbol) {
+        return false;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        if (uses_symbol(added[i], symbol)) {
+            return false;
+        }
+    }
+    // In the order they are added: the last found is the first
+    const ast_expr* in_order[16];
+    for (size_t i = 0; i < count; ++i) {
+        in_order[i] = added[count - 1 - i];
+    }
+    bool temps = open_temps(g, in_order, count);
+    for (size_t i = 0; i < count; ++i) {
+        oprint(&g->out, "$Zbstr_append(&", g->ind);
+        put_sexpr(g, target);
+        oputz(&g->out, ", ");
+        put_sexpr(g, in_order[i]);
+        oputz(&g->out, ");\n");
+    }
+    close_temps(g, temps);
+    return true;
+}
+
+
 static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
 {
+    if (put_append(g, target, value)) {
+        return;
+    }
     if (target->tag == e_TI_dollar) {
         bool temps = open_temps(g, &value, 1);
         oprint(&g->out, "$Zrt_set_clock(", g->ind);

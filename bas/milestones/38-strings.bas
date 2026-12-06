@@ -1,0 +1,6 @@
+10 FOR I=1 TO 5:A$=A$+CHR$(64+I):NEXT:PRINT A$;LEN(A$)
+20 B$=A$:A$=A$+"!":PRINT A$;" ";B$
+30 C$="X":FOR I=1 TO 4:C$=C$+C$:NEXT:PRINT LEN(C$)
+40 D$=CHR$(163)+"AB":E$="":FOR I=LEN(D$) TO 1 STEP -1:E$=E$+MID$(D$,I,1):NEXT
+50 PRINT E$;LEN(E$);ASC(RIGHT$(E$,1))
+60 F$="":FOR I=1 TO 3:F$=F$+STR$(I)+",":NEXT:PRINT F$

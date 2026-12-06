@@ -280,7 +280,9 @@ The modules:
   `rt_offset()`, is `RT_NOINLINE`, so the fast way stays small enough for
   the C compiler to copy into the program. bas/bench/ has benchmarks that
   print their results, so C compilers cannot leave out their work, and
-  `bas/bench/run.sh` times them.
+  `bas/bench/run.sh` times them. `A$=A$+B$+...`, where what is added does
+  not use A$, becomes `bstr_append()` of each (`put_append()`), which adds
+  in place where A$ has room and no one else has it.
   `analyse_integers()` (`analysis/integers.c`)
   is the first step of optimizing: an interval analysis that finds which
   numeric variables, arrays and expressions only hold whole numbers, and

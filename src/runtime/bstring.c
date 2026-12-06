@@ -192,6 +192,12 @@ static bstring sub(bstring rep, size_t start, size_t count)
     if (start == 0 && count == rep->points) {
         return bstr_retain(rep);
     }
+    if (rep->units == rep->points) {
+        // ASCII, where a code point is a byte: one character is a constant,
+        // as for MID$(A$,I,1) in a loop
+        const char* data = data_of(rep) + start;
+        return count == 1 ? single((unsigned char)*data) : make(data, count, count);
+    }
     size_t begin = offset_of(rep, start);
     size_t end   = offset_of(rep, start + count);
     return make(data_of(rep) + begin, end - begin, count);
@@ -479,7 +485,12 @@ RT_STATIC void bstr_append(bstring* var, bstring add)
         out_of_memory();
     }
     if (str->refs == 1 && units <= room_of(str)) {
-        memcpy(data_of(str) + str->units, data_of(add), add->units);
+        // One character, as usual in a loop, without a call of memcpy()
+        if (add->units == 1) {
+            data_of(str)[str->units] = data_of(add)[0];
+        } else {
+            memcpy(data_of(str) + str->units, data_of(add), add->units);
+        }
         str->units  = units;
         str->points += add->points;
         data_of(str)[units] = '\0';

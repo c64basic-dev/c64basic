@@ -1195,6 +1195,45 @@ static void test_errors(void)
 
 
 // Tests of codegen.c
+// A$=A$+... appends to A$, in place where it can, unless what is added
+// uses A$
+static void test_append(void)
+{
+    TEST(generates(
+        "10 A$=A$+B$+MID$(B$,2):C$=C$+C$\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static bstring b_s_A;\n"
+        "static bstring b_s_B;\n"
+        "static bstring b_s_C;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 A$=A$+B$+MID$(B$,2):C$=C$+C$\n"
+        "    {\n"
+        "        bstring b_t1 = rt_mid(b_s_B, 2.0, 0.0, 1, 10);\n"
+        "        bstr_append(&b_s_A, b_s_B);\n"
+        "        bstr_append(&b_s_A, b_t1);\n"
+        "        bstr_release(b_t1);\n"
+        "    }\n"
+        "    {\n"
+        "        bstring b_t1 = bstr_concat(b_s_C, b_s_C);\n"
+        "        bstr_set(&b_s_C, b_t1);\n"
+        "    }\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 void test_codegen(void)
 {
     cbuf_init(&written, 0);
@@ -1211,6 +1250,7 @@ void test_codegen(void)
     test_print_spacing();
     test_arrays();
     test_strings();
+    test_append();
     test_integers();
     test_functions();
     test_data_clock();

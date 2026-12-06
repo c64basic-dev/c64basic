@@ -1247,3 +1247,26 @@ Expected output, also in the .out file:
  2  2 
 -7 -8  9 
 LAST
+
+
+38-strings.bas
+--------------
+
+Purpose: A$=A$+... appends to A$ in place, where no one else has it, and
+         MID$ of one ASCII character makes no new string, without changing
+         a result
+Set:     2026-12-06
+Reached: 2026-12-06
+
+A string built a character at a time, then copied to B$ before more is
+added, so B$ keeps its value; a string added to itself, which is not
+appended in place; a string reversed by MID$ with a character that is not
+ASCII; and STR$ and a comma added in one statement.
+
+Expected output, also in the .out file:
+
+ABCDE 5 
+ABCDE! ABCDE
+ 16 
+BA£ 3  163 
+ 1, 2, 3,
