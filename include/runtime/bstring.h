@@ -18,6 +18,20 @@
 // may contain NUL. A 'bstring' is a handle; NULL is the empty string, and
 // every function accepts it.
 //
+// A string has at most BSTR_MAX_POINTS code points, 2^48, about 281 million
+// million; more is out of memory. As each takes at least a byte, that is
+// more than the address space a program gets on 64-bit Linux, Windows and
+// macOS, mostly 2^47 bytes, unless it asks for the larger ones of newer
+// processors, and beyond any memory and swap today.
+//
+// The bound is for optimizing: LEN is then at most 2^48, below 2^53, where
+// every whole number is exact as a double, so analyse_integers() can give
+// a variable that LEN is put into bounds, and the compiler can keep it as a
+// C integer. The address space of the computer is no such bound, as it can
+// be up to 2^56 bytes, so the run-time support makes this one hold
+#define BSTR_MAX_POINTS 281474976710656.0
+
+
 // Ownership: arguments are borrowed, results are owned. A function returning
 // a bstring gives the caller a new reference, which it must hand on or give
 // back with bstr_release(). Exceptions say so, eg. bstr_set() and bstr_swap().

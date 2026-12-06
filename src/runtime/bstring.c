@@ -84,6 +84,9 @@ static inline char* data_of(bstring rep)
 static bstring new_rep(size_t units, size_t points, size_t room)
 {
     assert(room >= units);
+    if ((double)points > BSTR_MAX_POINTS) {
+        out_of_memory();
+    }
     size_t size = sizeof(bstring_rep) + room + 1;
     if (size < room) {
         out_of_memory();
@@ -485,6 +488,9 @@ RT_STATIC void bstr_append(bstring* var, bstring add)
         out_of_memory();
     }
     if (str->refs == 1 && units <= room_of(str)) {
+        if ((double)(str->points + add->points) > BSTR_MAX_POINTS) {
+            out_of_memory();
+        }
         // One character, as usual in a loop, without a call of memcpy()
         if (add->units == 1) {
             data_of(str)[str->units] = data_of(add)[0];

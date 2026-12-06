@@ -131,7 +131,7 @@ static void test_expressions(void)
     analyse("10 A=ABS(-5):B=SGN(X):C=LEN(\"AB\"):D=ASC(\"A\"):E=255 AND 7:F=4 OR 3\n");
     TEST(holds("A", 0, 5));
     TEST(holds("B", -1, 1));
-    TEST(holds("C", 0, INTEGER_MAX));
+    TEST(holds("C", 0, (integer)BSTR_MAX_POINTS));    // At most 2^48 characters
     TEST(holds("D", 0, 0x10FFFF));
     TEST(holds("E", 0, 7));
     TEST(holds("F", 0, 7));

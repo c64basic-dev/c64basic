@@ -577,6 +577,8 @@ static range eval(analysis* a, const program* p, state* s, const ast_expr* expr)
         case e_SGN:
             return whole(-1, 1);
         case e_LEN:
+            // A string has at most BSTR_MAX_POINTS characters
+            return whole(0, BSTR_MAX_POINTS);
         case e_POS:
         case e_TI:
             return whole(0, HUGE_VAL);

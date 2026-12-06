@@ -340,6 +340,9 @@ static bool is_msc(const char* cc)
 // computers: GCC and Clang may otherwise make a*b+c one fused instruction,
 // as they do by default on ARM, and that rounds once (-ffp-contract=off);
 // Microsoft's compiler does not by default (-fp:precise)
+// PERF: the run-time support keeps its assert() checks in the program, as
+// NDEBUG is not defined; -DNDEBUG would make strings a little faster. With
+// it, options such as -O1, -O2 and -O3 for the C compiler might come
 void compile_c(const char* c_path, const char* exe_path, const compile_options* options)
 {
     const char* cc = options->cc ? options->cc : DEFAULT_CC;
