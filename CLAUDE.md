@@ -67,7 +67,11 @@ the reference.
   (speed benchmarks with Commodore 64 times), `bench/` (benchmarks that print
   their results) and `tests/` (whole programs that test the compiler, with
   expected output, named after what they test, the area first, as
-  `flow-for.bas` or `opt-stack.bas`; they began as milestones).
+  `flow-for.bas` or `opt-stack.bas`; they began as milestones). Each test
+  starts with REM lines numbered from 1 that say what it tests, the last
+  `VICE: SAME`, `VICE: NOT CHECKED` or `VICE: DIFFERS`: whether its output
+  is that of a C64; see `bas/tests/about.txt`. A new test gets them too,
+  with NOT CHECKED until Martin has run it in VICE.
 - `claude/` - Claude's own work: drafts, alternative implementations and
   experiments. Not part of the build, though parts of it may come under version
   control.
