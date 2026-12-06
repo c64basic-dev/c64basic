@@ -376,7 +376,8 @@ $(COMPILER.PRELUDE.H): $(COMPILER.PRELUDE.C) ;
 $(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 	$(COMPILE)
 
-# Every program in bas/milestones/ with an expected output (.out) is compiled
+# Every test in bas/tests/, a program with an expected output (.out), is
+# compiled
 # by c64basicc and then by the C compiler with warnings as errors, run, and
 # its output compared. A program that is to stop with an error also has a
 # file of what it writes to stderr (.err): it must then fail, and that is
@@ -386,31 +387,31 @@ $(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 # which is its disk 8, so files it writes stay there; a directory of files
 # beside it (.disk) is copied there first. The generated program is C only,
 # so C++ compilers leave this out
-MILESTONE.DIR   := $(OUT)/test/milestones
-MILESTONE.NAMES := $(notdir $(basename $(wildcard bas/milestones/*.out)))
-MILESTONE.OK    := $(if $(IF_C),$(MILESTONE.NAMES:%=$(MILESTONE.DIR)/%.ok))
+BASTEST.DIR     := $(OUT)/test/bas
+BASTEST.NAMES   := $(notdir $(basename $(wildcard bas/tests/*.out)))
+BASTEST.OK      := $(if $(IF_C),$(BASTEST.NAMES:%=$(BASTEST.DIR)/%.ok))
 LIBM            := $(if $(filter gnu,$(FAMILY)),-lm)
 
-$(MILESTONE.DIR)/%.c: bas/milestones/%.bas $(OUT)/bin/c64basicc$X
+$(BASTEST.DIR)/%.c: bas/tests/%.bas $(OUT)/bin/c64basicc$X
 	$(MKDIR)
 	$(OUT)/bin/c64basicc$X -S -o $@ $<
 
-$(MILESTONE.DIR)/%$X: private CC.FLAGS += $(CC.STRICT)
-$(MILESTONE.DIR)/%$X: $(MILESTONE.DIR)/%.c
+$(BASTEST.DIR)/%$X: private CC.FLAGS += $(CC.STRICT)
+$(BASTEST.DIR)/%$X: $(BASTEST.DIR)/%.c
 	$(LINK) $(LIBM)
 
-MILESTONE.ERR  = $(wildcard bas/milestones/$*.err)
-MILESTONE.IN   = $(or $(wildcard bas/milestones/$*.in),/dev/null)
-MILESTONE.DISK = $(wildcard bas/milestones/$*.disk)
-MILESTONE.RUN  = (cd $(MILESTONE.DIR)/$*.run && ../$*$X) < $(MILESTONE.IN)
+BASTEST.ERR    = $(wildcard bas/tests/$*.err)
+BASTEST.IN     = $(or $(wildcard bas/tests/$*.in),/dev/null)
+BASTEST.DISK   = $(wildcard bas/tests/$*.disk)
+BASTEST.RUN    = (cd $(BASTEST.DIR)/$*.run && ../$*$X) < $(BASTEST.IN)
 
-$(MILESTONE.DIR)/%.ok: $(MILESTONE.DIR)/%$X bas/milestones/%.out $$(MILESTONE.ERR) $$(wildcard bas/milestones/$$*.in)
-	rm -rf $(MILESTONE.DIR)/$*.run
-	mkdir $(MILESTONE.DIR)/$*.run
-	$(if $(MILESTONE.DISK),cp -R $(MILESTONE.DISK)/. $(MILESTONE.DIR)/$*.run/)
-	$(if $(MILESTONE.ERR),! $(MILESTONE.RUN) > $(MILESTONE.DIR)/$*.got 2> $(MILESTONE.DIR)/$*.errgot,$(MILESTONE.RUN) > $(MILESTONE.DIR)/$*.got)
-	cmp $(MILESTONE.DIR)/$*.got bas/milestones/$*.out
-	$(if $(MILESTONE.ERR),cmp $(MILESTONE.DIR)/$*.errgot $(MILESTONE.ERR))
+$(BASTEST.DIR)/%.ok: $(BASTEST.DIR)/%$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in)
+	rm -rf $(BASTEST.DIR)/$*.run
+	mkdir $(BASTEST.DIR)/$*.run
+	$(if $(BASTEST.DISK),cp -R $(BASTEST.DISK)/. $(BASTEST.DIR)/$*.run/)
+	$(if $(BASTEST.ERR),! $(BASTEST.RUN) > $(BASTEST.DIR)/$*.got 2> $(BASTEST.DIR)/$*.errgot,$(BASTEST.RUN) > $(BASTEST.DIR)/$*.got)
+	cmp $(BASTEST.DIR)/$*.got bas/tests/$*.out
+	$(if $(BASTEST.ERR),cmp $(BASTEST.DIR)/$*.errgot $(BASTEST.ERR))
 	touch $@
 
 # A program with a file of what the terminal is to show (.screen) runs in a
@@ -419,41 +420,41 @@ $(MILESTONE.DIR)/%.ok: $(MILESTONE.DIR)/%$X bas/milestones/%.out $$(MILESTONE.ER
 # colours if the .screen file has them; that is compared. There are no
 # pseudo-terminals on Windows, so these are left out there, as they are for
 # C++ compilers
-SCREEN.NAMES := $(notdir $(basename $(wildcard bas/milestones/*.screen)))
-SCREEN.OK    := $(if $(IF_C),$(if $(IF_WINDOWS),,$(SCREEN.NAMES:%=$(MILESTONE.DIR)/%.screen-ok)))
-SCREEN.KEYS   = $(wildcard bas/milestones/$*.keys)
-SCREEN.RUN    = cd $(MILESTONE.DIR)/$*.run && $(CURDIR)/$(OUT)/bin/ptyrun$X \
-                $$(grep -q '^=== .*colours$$' $(CURDIR)/bas/milestones/$*.screen && echo -c) \
+SCREEN.NAMES := $(notdir $(basename $(wildcard bas/tests/*.screen)))
+SCREEN.OK    := $(if $(IF_C),$(if $(IF_WINDOWS),,$(SCREEN.NAMES:%=$(BASTEST.DIR)/%.screen-ok)))
+SCREEN.KEYS   = $(wildcard bas/tests/$*.keys)
+SCREEN.RUN    = cd $(BASTEST.DIR)/$*.run && $(CURDIR)/$(OUT)/bin/ptyrun$X \
+                $$(grep -q '^=== .*colours$$' $(CURDIR)/bas/tests/$*.screen && echo -c) \
                 $(if $(SCREEN.KEYS),-k $(CURDIR)/$(SCREEN.KEYS)) ../$*$X
 
-$(MILESTONE.DIR)/%.screen-ok: $(MILESTONE.DIR)/%$X bas/milestones/%.screen $$(SCREEN.KEYS) $(OUT)/bin/ptyrun$X
-	rm -rf $(MILESTONE.DIR)/$*.run
-	mkdir $(MILESTONE.DIR)/$*.run
-	($(SCREEN.RUN)) > $(MILESTONE.DIR)/$*.screen-got
-	cmp $(MILESTONE.DIR)/$*.screen-got bas/milestones/$*.screen
+$(BASTEST.DIR)/%.screen-ok: $(BASTEST.DIR)/%$X bas/tests/%.screen $$(SCREEN.KEYS) $(OUT)/bin/ptyrun$X
+	rm -rf $(BASTEST.DIR)/$*.run
+	mkdir $(BASTEST.DIR)/$*.run
+	($(SCREEN.RUN)) > $(BASTEST.DIR)/$*.screen-got
+	cmp $(BASTEST.DIR)/$*.screen-got bas/tests/$*.screen
 	touch $@
 
 # Every program is also compiled with -O0, which leaves out all that the
 # analysis would let the compiler leave out, and must give exactly the same
 # output and errors: so the tests check the optimizing too. The program
 # with -O0 is NAME.O0, and runs in NAME.O0.run
-MILESTONE.O0  := $(MILESTONE.OK:%.ok=%.O0.ok)
-MILESTONE.RUN.O0 = (cd $(MILESTONE.DIR)/$*.O0.run && ../$*.O0$X) < $(MILESTONE.IN)
+BASTEST.O0      := $(BASTEST.OK:%.ok=%.O0.ok)
+BASTEST.RUN.O0   = (cd $(BASTEST.DIR)/$*.O0.run && ../$*.O0$X) < $(BASTEST.IN)
 
-$(MILESTONE.DIR)/%.O0.c: bas/milestones/%.bas $(OUT)/bin/c64basicc$X
+$(BASTEST.DIR)/%.O0.c: bas/tests/%.bas $(OUT)/bin/c64basicc$X
 	$(MKDIR)
 	$(OUT)/bin/c64basicc$X -O0 -S -o $@ $<
 
-$(MILESTONE.DIR)/%.O0.ok: $(MILESTONE.DIR)/%.O0$X bas/milestones/%.out $$(MILESTONE.ERR) $$(wildcard bas/milestones/$$*.in)
-	rm -rf $(MILESTONE.DIR)/$*.O0.run
-	mkdir $(MILESTONE.DIR)/$*.O0.run
-	$(if $(MILESTONE.DISK),cp -R $(MILESTONE.DISK)/. $(MILESTONE.DIR)/$*.O0.run/)
-	$(if $(MILESTONE.ERR),! $(MILESTONE.RUN.O0) > $(MILESTONE.DIR)/$*.O0.got 2> $(MILESTONE.DIR)/$*.O0.errgot,$(MILESTONE.RUN.O0) > $(MILESTONE.DIR)/$*.O0.got)
-	cmp $(MILESTONE.DIR)/$*.O0.got bas/milestones/$*.out
-	$(if $(MILESTONE.ERR),cmp $(MILESTONE.DIR)/$*.O0.errgot $(MILESTONE.ERR))
+$(BASTEST.DIR)/%.O0.ok: $(BASTEST.DIR)/%.O0$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in)
+	rm -rf $(BASTEST.DIR)/$*.O0.run
+	mkdir $(BASTEST.DIR)/$*.O0.run
+	$(if $(BASTEST.DISK),cp -R $(BASTEST.DISK)/. $(BASTEST.DIR)/$*.O0.run/)
+	$(if $(BASTEST.ERR),! $(BASTEST.RUN.O0) > $(BASTEST.DIR)/$*.O0.got 2> $(BASTEST.DIR)/$*.O0.errgot,$(BASTEST.RUN.O0) > $(BASTEST.DIR)/$*.O0.got)
+	cmp $(BASTEST.DIR)/$*.O0.got bas/tests/$*.out
+	$(if $(BASTEST.ERR),cmp $(BASTEST.DIR)/$*.O0.errgot $(BASTEST.ERR))
 	touch $@
 
-milestones: $(MILESTONE.OK) $(MILESTONE.O0) $(SCREEN.OK)
+bastests: $(BASTEST.OK) $(BASTEST.O0) $(SCREEN.OK)
 
 
 # -----------------------------------------------------------------------------
@@ -501,7 +502,7 @@ $(MANUAL.DIR)/index.html: $(MANUAL.FILES) $(TXT2HTML)
 #	Primary targets
 # -----------------------------------------------------------------------------
 
-.PHONY: all again clean C++ test milestones matrix manual zip umount nothing $(TESTS)
+.PHONY: all again clean C++ test bastests matrix manual zip umount nothing $(TESTS)
 
 all: $(MODULES)
 
@@ -513,7 +514,7 @@ clean: $(wildcard $(CLEAN))
 C++:
 	$(if $(filter $(COMPILER),clang gcc msc),$(MAKE) COMPILER=$(COMPILER)++,)
 
-test: $(TESTS) milestones
+test: $(TESTS) bastests
 
 # TODO (perhaps): Replace shell code with make rules like "test_matrix/%:" and
 #                 "build_matrix/%:" using $(notdir $@) in recipe. As it is now,

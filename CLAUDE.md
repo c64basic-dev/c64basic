@@ -64,8 +64,10 @@ the reference.
 - `bas/` - BASIC programs for testing and measuring, one subdirectory per
   source or purpose, each with an `about.txt` saying what the programs are and
   where they come from: `ahl/` (BASIC Computer Games), `rugg-feldman/`
-  (speed benchmarks with Commodore 64 times) and `milestones/` (small programs
-  marking goals for the compiler, with expected output).
+  (speed benchmarks with Commodore 64 times), `bench/` (benchmarks that print
+  their results) and `tests/` (whole programs that test the compiler, with
+  expected output, named after what they test, the area first, as
+  `flow-for.bas` or `opt-stack.bas`; they began as milestones).
 - `claude/` - Claude's own work: drafts, alternative implementations and
   experiments. Not part of the build, though parts of it may come under version
   control.
@@ -298,7 +300,7 @@ The modules:
   `bas/bench/run.sh` times them. `c64basicc -O0` (`compile_load()` with
   `optimize` false) leaves out `analyse_integers()` and forgets what
   `analyse_stack()` found, so the code keeps every check and frame; the
-  milestones are run both ways (`.O0.ok`). A statement with more than one
+  tests in `bas/tests/` are run both ways (`.O0.ok`). A statement with more than one
   call of RND, or of FN that calls RND, computes them first into `b_n1`
   on, in the order of BASIC (`put_calls()`), as C computes operands and
   arguments in any order. `A$=A$+B$+...`, where what is added does
@@ -520,8 +522,8 @@ The modules:
   compiled yet is an error: "... is not supported by the compiler yet". The
   buffers of `generate_c()` are kept in `compiler_globals`, so an error that
   goes on at `common.on_error` leaks nothing.
-- `make milestones`, part of `make test` for C compilers, compiles every
-  program in `bas/milestones/` that has a file of its expected output
+- `make bastests`, part of `make test` for C compilers, compiles every
+  program in `bas/tests/` that has a file of its expected output
   (`.out`) with `c64basicc` and then with the C compiler, with warnings as
   errors, runs it and compares its output. A program that is to stop with an
   error also has a file of what it writes to standard error (`.err`); it must
@@ -573,7 +575,7 @@ The modules:
 - Order of work: code generation comes first, so there is something to run
   as early as possible, before arrays and perhaps strings. The first goal is
   floating point, `PRINT` and the basic flow control, with integers later
-  (`bas/milestones/`).
+  (now `bas/tests/`).
   A numeric variable becomes an integer when every value it is ever given
   is one. Integer arithmetic is checked for overflow (in standard C) as one
   of the run-time checks; without them, overflow gives whatever C gives.

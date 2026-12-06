@@ -1,21 +1,24 @@
-Milestones
-==========
+Tests
+=====
 
-Small programs that mark goals for the compiler, kept as a record of how the
-project develops. Files are numbered in the order the goals were set; each
-section below gives the purpose of the goal in short, the date it was set
-and, once it is, the date it was reached. A program with a file of its
-expected output (.out) is compiled, run and checked by 'make milestones',
-part of 'make test'. A program that is to stop with an error also has a file
-of what it writes to standard error (.err); it must then fail, and that is
-checked too. A program with a file of what the terminal is to show
-(.screen) runs in a pseudo-terminal of 25 by 40 under ptyrun instead, which
-types the keys of its .keys file, if any; this is left out on Windows. A
-goal may have more than one program, with the same number.
+Whole programs that test the compiler, named after what they test; the
+first word is the area, such as flow, number, disk or opt (optimizing).
+A program with a file of its expected output (.out) is compiled, run and
+checked by 'make bastests', part of 'make test', both as usual and with
+-O0, which must give the same. A program that is to stop with an error
+also has a file of what it writes to standard error (.err); it must then
+fail, and that is checked too. A program with a file of what the terminal
+is to show (.screen) runs in a pseudo-terminal of 25 by 40 under ptyrun
+instead, which types the keys of its .keys file, if any; this is left out
+on Windows. A test may have more than one program, such as load-chain.bas
+and load-chain-2.bas.
+
+The sections below began as milestones, goals set for the compiler, and
+still say when each was set and reached.
 
 
-01-primes.bas
--------------
+flow-primes.bas
+---------------
 
 Purpose: Basic flow control and floating point
 Set:     2026-12-03
@@ -29,14 +32,14 @@ inner FOR loop straight to NEXT I, which must discard the frame of J. For
 I=3 the inner loop runs once although 2 > 1.5, as FOR always runs its body
 at least once.
 
-Expected output, also in 01-primes.out, which 'make milestones' compares
+Expected output, also in flow-primes.out, which 'make bastests' compares
 with (note the trailing space before the newline):
 
  3  5  7  11  13  17  19  23  29  31  37  41  43  47 
 
 
-02-factors.bas
---------------
+flow-gosub-levels.bas
+---------------------
 
 Purpose: GOSUB in two levels mixed with FOR
 Set:     2026-12-03
@@ -56,7 +59,7 @@ would search past it and hide the error. Line 220 keeps NEXT D to have the
 form with a variable too. At most five frames are on the stack at once
 (M, GOSUB, P, GOSUB, D).
 
-Expected output, also in 02-factors.out, which 'make milestones' compares
+Expected output, also in flow-gosub-levels.out, which 'make bastests' compares
 with (note the trailing space at the end of each line):
 
  2  2
@@ -72,8 +75,8 @@ with (note the trailing space at the end of each line):
  12  2  2  3
 
 
-03-for.bas
-----------
+flow-for.bas
+------------
 
 Purpose: The rules of FOR on the C64
 Set:     2026-12-04
@@ -104,7 +107,7 @@ Each part prints one line and shows one rule of FOR, as the C64 has them:
 The program ends as long as the rules hold, except that a STEP 0 loop that
 never ends would make the run hang.
 
-Expected output, also in 03-for.out, which 'make milestones' compares with
+Expected output, also in flow-for.out, which 'make bastests' compares with
 (note the trailing space at the end of each line):
 
  3  4  5  6
@@ -113,8 +116,8 @@ Expected output, also in 03-for.out, which 'make milestones' compares with
  10  11  20  21
 
 
-04-on.bas
----------
+flow-on.bas
+-----------
 
 Purpose: ON ... GOTO, ON ... GOSUB and STOP
 Set:     2026-12-04
@@ -134,7 +137,7 @@ stops at a number above 255, as it reads the number into a byte, but that
 is a detail no program that works on the C64 depends on, so here any
 number past the last line number goes on after ON, as line 95 shows.
 
-Expected output, also in 04-on.out (note the trailing space at the end of
+Expected output, also in flow-on.out (note the trailing space at the end of
 each line but the last):
 
  0  0
@@ -145,8 +148,8 @@ each line but the last):
 Break in line 100
 
 
-05-next-error.bas and 05-return-error.bas
------------------------------------------
+flow-next-error.bas and flow-return-error.bas
+---------------------------------------------
 
 Purpose: NEXT without FOR and RETURN without GOSUB
 Set:     2026-12-04
@@ -155,21 +158,21 @@ Reached: 2026-12-04
 Two programs, as each stops at its error. What they print before it is in
 the .out files and the error in the .err files.
 
-05-next-error.bas: NEXT I in a subroutine does not see the FOR I loop that
+flow-next-error.bas: NEXT I in a subroutine does not see the FOR I loop that
 called it, as NEXT does not look past the innermost GOSUB, so line 110
 stops the program after printing 1:
 
 Error in line 110: NEXT without FOR
 
-05-return-error.bas: the subroutine at line 100 returns once, and the
+flow-return-error.bas: the subroutine at line 100 returns once, and the
 program goes on into a FOR loop with RETURN in its body. That RETURN leaves
 the loop, finds no GOSUB and stops the program after printing 0 and 1:
 
 Error in line 40: RETURN without GOSUB
 
 
-06-run.bas and 06-clr.bas
--------------------------
+flow-run.bas and flow-clr.bas
+-----------------------------
 
 Purpose: RUN and CLR
 Set:     2026-12-04
@@ -182,19 +185,19 @@ takes away all a program could use to stop running again, RUN in a program
 runs for ever unless something stops it, so both programs stop with an
 error that shows the stack is empty.
 
-06-run.bas: in the second round of the loop, RUN 60 goes on at line 60 with
+flow-run.bas: in the second round of the loop, RUN 60 goes on at line 60 with
 A and I at 0, and the NEXT there has no FOR:
 
  1  5  2  5  0  0
 Error in line 70: NEXT without FOR
 
-06-clr.bas: CLR in a subroutine sets A to 0 and takes away the GOSUB, so
+flow-clr.bas: CLR in a subroutine sets A to 0 and takes away the GOSUB, so
 RETURN fails:
 
  1  0
 Error in line 130: RETURN without GOSUB
 
-The condition of RUN in 06-run.bas is I*A=10 rather than I=2, and 06-clr.bas
+The condition of RUN in flow-run.bas is I*A=10 rather than I=2, and flow-clr.bas
 has no loop around GOSUB, so that both programs still end, with the wrong
 output, if CLR does not do its job.
 
@@ -203,8 +206,8 @@ ends; the compiler warns of it. It cannot be a milestone, as it does not
 end.
 
 
-07-logic.bas and 07-logic-error.bas
------------------------------------
+number-logic.bas and number-logic-error.bas
+-------------------------------------------
 
 Purpose: AND, OR and NOT
 Set:     2026-12-04
@@ -218,7 +221,7 @@ same results. Lines 40-80 show bits and truths (-1 and 0), mixed in line 80,
 where NOT binds less tightly than < but more tightly than OR, as on the C64.
 Lines 90-110 use AND, OR and NOT in IF.
 
-Expected output, also in 07-logic.out (note the trailing space at the end of
+Expected output, also in number-logic.out (note the trailing space at the end of
 each line):
 
 -2
@@ -231,14 +234,14 @@ each line):
  100
  65537  65536 -32769
 
-07-logic-error.bas: a number too large for 64 bits is an error:
+number-logic-error.bas: a number too large for 64 bits is an error:
 
  1
 Error in line 20: Illegal quantity: 1E+19 is too large for AND, OR and NOT
 
 
-08-math.bas and the 08-*-error.bas programs
--------------------------------------------
+number-math.bas and the 08-*-error.bas programs
+-----------------------------------------------
 
 Purpose: The mathematical functions and ^
 Set:     2026-12-04
@@ -247,7 +250,7 @@ Reached: 2026-12-04
 ABS, SGN, INT, SQR, EXP, LOG, SIN, COS, TAN, ATN and ^. The values are
 printed as on the C64, though they are computed in more precision.
 
-Expected output, also in 08-math.out (note the trailing space at the end of
+Expected output, also in number-math.out (note the trailing space at the end of
 each line):
 
  2.5  3 -1  0  1 -3  2
@@ -258,10 +261,10 @@ each line):
 As on the C64, some arguments stop the program with an error, one program
 for each, each printing 1 first:
 
-08-sqr-error.bas: Illegal quantity: SQR of -1, but the number must not be negative
-08-log-error.bas: Illegal quantity: LOG of 0, but the number must be greater than 0
-08-exp-error.bas: Overflow: EXP of 1000 is too large
-08-power-error.bas: Illegal quantity: -8 ^ .333333333, a negative number to a
+number-sqr-error.bas: Illegal quantity: SQR of -1, but the number must not be negative
+number-log-error.bas: Illegal quantity: LOG of 0, but the number must be greater than 0
+number-exp-error.bas: Overflow: EXP of 1000 is too large
+number-power-error.bas: Illegal quantity: -8 ^ .333333333, a negative number to a
 power that is not whole
 
 0 ^ a negative number is a division by zero, and ^ too large an overflow.
@@ -269,8 +272,8 @@ An overflow comes much later than on the C64, as the floating point numbers
 are larger.
 
 
-09-division-error.bas and 09-overflow-error.bas
------------------------------------------------
+number-division-error.bas and number-overflow-error.bas
+-------------------------------------------------------
 
 Purpose: Division by zero and overflow in arithmetic
 Set:     2026-12-04
@@ -282,19 +285,19 @@ limit is much higher than on the C64. So does NEXT when adding the step
 overflows, and a number in the program too large to be read is an error
 before the program runs. Infinity and NaN never reach the program.
 
-09-division-error.bas:
+number-division-error.bas:
 
  1
 Error in line 30: Division by zero: 1 / 0
 
-09-overflow-error.bas:
+number-overflow-error.bas:
 
  1E+200
 Error in line 30: Overflow: 1E+200 * 1E+200 is too large
 
 
-10-rnd.bas
-----------
+number-rnd.bas
+--------------
 
 Purpose: RND
 Set:     2026-12-04
@@ -308,7 +311,7 @@ the same numbers (line 40); a positive argument gives the next number, at
 least 0 and less than 1 (lines 60-110); and RND(0) starts again at a seed
 from the clock, which is new every time (line 120).
 
-Expected output, also in 10-rnd.out (note the trailing space at the end of
+Expected output, also in number-rnd.out (note the trailing space at the end of
 each line):
 
  497  950  69
@@ -320,8 +323,8 @@ Line 10 depends on the generator and the seed it starts with, and changes
 if either does.
 
 
-11-print.bas and 11-tab-error.bas
----------------------------------
+print-items.bas and print-tab-error.bas
+---------------------------------------
 
 Purpose: The comma, TAB( and SPC( of PRINT, POS and FRE
 Set:     2026-12-04
@@ -338,7 +341,7 @@ gives a fixed amount, 2^29, large but with no more than 9 digits. As for
 ON, the number of TAB( and SPC( may be above 255, unlike on the C64, as
 line 90 shows; only a negative number is an error.
 
-Expected output, also in 11-print.out (note the trailing space at the end of
+Expected output, also in print-items.out (note the trailing space at the end of
 each line but the first):
 
 A    B  C
@@ -348,14 +351,14 @@ AB    5              20
  536870912  536870913
  (256 spaces) 256
 
-11-tab-error.bas:
+print-tab-error.bas:
 
  1
 Error in line 20: Illegal quantity: the number of TAB is -1, but must not be negative
 
 
-12-arrays.bas, 12-subscript-error.bas and 12-redim-error.bas
-------------------------------------------------------------
+array-dim.bas, array-subscript-error.bas and array-redim-error.bas
+------------------------------------------------------------------
 
 Purpose: Arrays of floating point numbers
 Set:     2026-12-04
@@ -370,7 +373,7 @@ lifted (R(300) would work on the C64 too, but larger ones would not); only
 a negative bound or index is an error. Line 180 uses an element of A as an
 index of A.
 
-Expected output, also in 12-arrays.out (note the trailing space at the end
+Expected output, also in array-dim.out (note the trailing space at the end
 of each line):
 
  0  25  4  23  12  0
@@ -382,15 +385,15 @@ of each line):
 An index past its bound, and DIM of an array that already exists, by DIM or
 by its use, stop the program, as on the C64:
 
-12-subscript-error.bas: Bad subscript: index 1 of A() is 6, but its bound is 5
-12-redim-error.bas: Redim'd array: A() is dimensioned already, by DIM or by its use
+array-subscript-error.bas: Bad subscript: index 1 of A() is 6, but its bound is 5
+array-redim-error.bas: Redim'd array: A() is dimensioned already, by DIM or by its use
 
 An array used with different numbers of indices, which is right on the C64
 with CLR in between, is not supported by the compiler yet.
 
 
-13-strings.bas and 13-mid-error.bas
------------------------------------
+string-functions.bas and string-mid-error.bas
+---------------------------------------------
 
 Purpose: Strings
 Set:     2026-12-04
@@ -408,7 +411,7 @@ count past the end of a string means its end. A negative count, MID$ from
 position 0, ASC of an empty string and CHR$ of a number that is not a code
 point of Unicode are errors, as is VAL of a number too large.
 
-Expected output, also in 13-strings.out (note the trailing spaces):
+Expected output, also in string-functions.out (note the trailing spaces):
 
 HELLO, WORLD 12
 HELLO|WORLD|WORLD|WOR
@@ -421,14 +424,14 @@ OLLEH/ 10 // 0
 X.
 // 0
 
-13-mid-error.bas:
+string-mid-error.bas:
 
 AB
 Error in line 30: Illegal quantity: the start of MID$ is 0, but must be at least 1
 
 
-14-integers.bas and 14-integer-error.bas
-----------------------------------------
+number-integers.bas and number-integer-error.bas
+------------------------------------------------
 
 Purpose: Integer variables and arrays
 Set:     2026-12-04
@@ -442,7 +445,7 @@ the C64, they have 64 bits, not 16, and FOR and NEXT allow them (lines
 STEP 1.5 works as STEP 1, which the compiler warns of, and STEP 0.5 would
 never move. Neither changes anything for a program that works on the C64.
 
-Expected output, also in 14-integers.out (note the trailing spaces):
+Expected output, also in number-integers.out (note the trailing spaces):
 
 -2         2        -1
  7  14  0 -1
@@ -452,14 +455,14 @@ Expected output, also in 14-integers.out (note the trailing spaces):
  1E+18
  0  0
 
-14-integer-error.bas: a value too large for 64 bits is an error:
+number-integer-error.bas: a value too large for 64 bits is an error:
 
  1
 Error in line 30: Illegal quantity: 1E+19 is too large for an integer variable
 
 
-15-functions.bas and 15-fn-error.bas
-------------------------------------
+fn-def.bas and fn-error.bas
+---------------------------
 
 Purpose: DEF FN and '<=>'
 Set:     2026-12-04
@@ -473,38 +476,38 @@ from then on (line 60). '<=>', which the parser warns of, is always true,
 but both sides are computed (line 90). CLR forgets the functions, as on the
 C64, so FN after it stops the program, as before any DEF FN has been run.
 
-Expected output, also in 15-functions.out (note the trailing spaces):
+Expected output, also in fn-def.out (note the trailing spaces):
 
  7  100  13
  3 -2 -1 -1 -1
 
-15-fn-error.bas:
+fn-error.bas:
 
  1
 Error in line 40: Undef'd function: FN A is called, but no DEF FN A has been run
 
 
-16-data.bas, 16-clock.bas and 16-data-error.bas
------------------------------------------------
+data-read.bas, clock-ti.bas and data-read-error.bas
+---------------------------------------------------
 
 Purpose: DATA, READ and RESTORE, and the reserved variables TI, TI$ and ST
 Set:     2026-12-04
 Reached: 2026-12-04
 
-16-data.bas: READ takes the items of DATA in order, through all DATA of the
+data-read.bas: READ takes the items of DATA in order, through all DATA of the
 program; an unquoted item keeps its spaces inside and after it ("X Y "),
 an empty one is 0 or "", an integer variable gets the number rounded down
 (-8), and control codes in braces are their characters (147). RESTORE
 starts again at the first item, and so does CLR (line 80).
 
-16-clock.bas: TI counts jiffies, 60 a second, and TI$ is the same clock as
+clock-ti.bas: TI counts jiffies, 60 a second, and TI$ is the same clock as
 HHMMSS. The C64 starts it at 0 at power on; here it starts at the local
 time of day, so TI$ shows the time and RND(-TI) differs from run to run.
 Setting TI$ moves this clock only, never the system's. TIME is TI, as only
 two characters of a name count. ST, the status of I/O, is 0 until there is
 I/O. The program only prints what does not depend on when it runs.
 
-Expected output, also in 16-data.out and 16-clock.out (note the trailing
+Expected output, also in data-read.out and clock-ti.out (note the trailing
 spaces):
 
  1 A,B|X Y | 2000 ||
@@ -517,28 +520,28 @@ spaces):
 1234-1
 -1
 
-16-data-error.bas: READ past the last item of DATA:
+data-read-error.bas: READ past the last item of DATA:
 
 Error in line 20: Out of data: READ finds no more items of DATA (the program has 1)
 
 
-17-list.bas and 17-new.bas
---------------------------
+program-list.bas and program-new.bas
+------------------------------------
 
 Purpose: LIST and NEW in a program
 Set:     2026-12-04
 Reached: 2026-12-04
 
-17-list.bas: LIST 20-40 writes lines 20 to 40 and ends the program, so line
+program-list.bas: LIST 20-40 writes lines 20 to 40 and ends the program, so line
 60 is never run. Each line LIST writes begins on a new line, so after the
 PRINT of line 40 there is an empty line. LIST shows keywords in full ('?'
 is PRINT), the line number without its leading 0 (line 30), and no spaces
 after the line number, but keeps the other spaces as written. The control
 code {RVS ON} is listed in braces, where the C64 shows a reverse R.
 
-17-new.bas: NEW ends the program, as END does.
+program-new.bas: NEW ends the program, as END does.
 
-Expected output, also in 17-list.out and 17-new.out. PRINT carries out
+Expected output, also in program-list.out and program-new.out. PRINT carries out
 {RVS ON} on a terminal, and leaves it out to a file (etc/screen.txt):
 
 LINES 20-40:AB 6.28318531 
@@ -550,8 +553,8 @@ LINES 20-40:AB 6.28318531
 NEW
 
 
-18-input.bas, 18-empty.bas, 18-input-end.bas and 18-filter.bas
----------------------------------------------------------------
+input-items.bas, input-empty.bas, input-end.bas and input-filter.bas
+--------------------------------------------------------------------
 
 Purpose: INPUT from the keyboard, which is standard input
 Set:     2026-12-04
@@ -561,7 +564,7 @@ The lines typed are in the .in files. As standard input is
 not a terminal, the program writes each line it reads after the prompt, so
 the output looks as on the screen.
 
-18-input.bas: INPUT writes its prompt and "? ". Values are separated by
+input-items.bas: INPUT writes its prompt and "? ". Values are separated by
 ',', and when a line has too few, INPUT asks for more with "?? " (line
 30). A value in quotes may hold ',' and spaces; otherwise spaces before a
 value are skipped, as are spaces at the end of the line. More values than
@@ -578,16 +581,16 @@ The C64 writes only "?REDO FROM START" and "?EXTRA IGNORED", in capitals
 as it has no lower case when it starts; here they are in lower case, and
 also say why, and what.
 
-18-empty.bas: An empty line ends INPUT at once, and the variables keep
+input-empty.bas: An empty line ends INPUT at once, and the variables keep
 their values (5, X, 0 and 0), as in VICE. After "?? " an empty line is an
 empty field instead, so F and G get 0, and INPUT asks again for G, also as
 in VICE.
 
-18-input-end.bas: Standard input may end, which the keyboard of the C64
+input-end.bas: Standard input may end, which the keyboard of the C64
 never does. INPUT then gets an empty line, so the variables keep their
 values, and ST gets 64, as at the end of a file; the program goes on.
 
-18-filter.bas: A program can read standard input to its end, as a filter:
+input-filter.bas: A program can read standard input to its end, as a filter:
 GET takes the keys, and when it gives "" with ST 64, the input has ended.
 From a pipe GET gives "" also when nothing has come yet, so the program
 only stops at ST 64.
@@ -647,8 +650,8 @@ WORLD
  2 LINES
 
 
-19-get.bas, 19-get-end.bas and 19-get-key-error.bas
----------------------------------------------------
+get-keys.bas, get-end.bas and get-key-error.bas
+-----------------------------------------------
 
 Purpose: GET from the keyboard, which is standard input
 Set:     2026-12-04
@@ -658,16 +661,16 @@ The keys typed are in the .in files. From a file, GET takes the next
 character; from a terminal or a pipe it never waits, and gives "" when no
 key has come, which cannot be shown with a file.
 
-19-get.bas: GET takes one key into each variable, without showing it.
+get-keys.bas: GET takes one key into each variable, without showing it.
 RETURN is CHR$(13) (line 40), and the key that deletes backwards, 127 or 8,
 is CHR$(20), the DEL of the C64 (line 50). Into a number, a digit is its
 value, and "+" and "," are 0, as on the C64 (line 60). Line 70 waits for Q,
 passing the keys before it.
 
-19-get-end.bas: At the end of standard input GET gives no key, a number
+get-end.bas: At the end of standard input GET gives no key, a number
 0, and ST is 64, as at the end of a file.
 
-19-get-key-error.bas: A key that is not a digit, or a character that may
+get-key-error.bas: A key that is not a digit, or a character that may
 begin a number or end a field, is an error when GET reads a number.
 
 Expected output, also in the .out and .err files:
@@ -687,27 +690,27 @@ FOUND Q
 Error in line 10: Syntax error: GET reads the key "A", which is not a number
 
 
-20-files.bas and its errors
----------------------------
+file-open.bas and its errors
+----------------------------
 
 Purpose: Logical files on the keyboard, the screen and the printer: OPEN,
          CLOSE, PRINT#, CMD, INPUT# and GET#
 Set:     2026-12-04
 Reached: 2026-12-04
 
-20-files.bas: PRINT# writes to the screen (file 1) and the printer (file
+file-open.bas: PRINT# writes to the screen (file 1) and the printer (file
 4), which are both standard output, as PRINT writes. CMD makes PRINT write
 to the printer until PRINT# (line 30). CLOSE of a file that is not open
 does nothing (line 40). INPUT# reads from the keyboard (file 2), the lines
-in 20-files.in, without a prompt and without writing the lines; it reads
+in file-open.in, without a prompt and without writing the lines; it reads
 the rest of its values from the next line without "??" (line 50), ignores
 extra values without a word (line 60), and gets "" with ST 64 at the end
 of the input (line 80). GET# takes a key (line 70).
 
-20-open-error.bas: OPEN of a file that is already open.
-20-not-open-error.bas: PRINT# to a file that is not open.
-20-disk-error.bas: A device without a disk, as 9 when --disk gives none.
-20-file-data-error.bas: INPUT# reads a value that is not a number, which
+file-open-error.bas: OPEN of a file that is already open.
+file-not-open-error.bas: PRINT# to a file that is not open.
+file-disk-error.bas: A device without a disk, as 9 when --disk gives none.
+file-data-error.bas: INPUT# reads a value that is not a number, which
 is an error, not "?Redo from start".
 
 Expected output, also in the .out and .err files:
@@ -730,8 +733,8 @@ Error in line 10: Device not present: device 9 has no disk (see --disk)
 Error in line 20: File data: INPUT# reads "X", which is not a number
 
 
-21-disk.bas and 21-byte-error.bas
----------------------------------
+disk-files.bas and disk-byte-error.bas
+--------------------------------------
 
 Purpose: A disk on device 8, which is a native directory, as the first step
          of a 1541 (etc/disk.txt)
@@ -739,9 +742,9 @@ Set:     2026-12-05
 Reached: 2026-12-05
 
 The program runs in an empty directory of its own, which is its disk 8, as
-every milestone does; the files in 21-disk.disk are copied there first.
+every milestone does; the files in disk-files.disk are copied there first.
 
-21-disk.bas: The error channel says "73,CBM DOS V2.6 1541" at the start,
+disk-files.bas: The error channel says "73,CBM DOS V2.6 1541" at the start,
 and " OK" after a command or OPEN that went well (lines 10 and 30). A file
 of a CBM name is written, read back with ST 64 with its last character,
 which is not written again without "@" (63), replaced with "@", and added
@@ -754,7 +757,7 @@ read with GET# until ST is 64 (lines 200 to 230). A native path is a text
 file in UTF-8 (line 240), and a text file from Windows, with CR LF, reads
 as lines (line 260).
 
-21-byte-error.bas: A character above 255 cannot be written to a file of
+disk-byte-error.bas: A character above 255 cannot be written to a file of
 bytes.
 
 Expected output, also in the .out and .err files:
@@ -780,8 +783,8 @@ ONE+TWO 64
 Error in line 20: Illegal quantity: CHR$(960) cannot be written to a file of bytes, which only holds CHR$(0) to CHR$(255)
 
 
-22-tail.bas
------------
+pipe-tail.bas
+-------------
 
 Purpose: A program that is of use as a tool in a pipe, as tail without
          arguments: it writes the last 10 lines of its standard input
@@ -796,7 +799,7 @@ are kept in a ring of 10 strings. When GET# gives "" with ST 64, the input
 has ended, and a last line without a newline is kept too. Then the lines
 are written, the oldest first.
 
-22-tail.in has 14 lines: with ',', ':', spaces at both ends, quotes, an
+pipe-tail.in has 14 lines: with ',', ':', spaces at both ends, quotes, an
 empty line and letters outside ASCII, and the last one without a newline.
 No input at all writes nothing, which is why line 90 ends the program
 before the FOR loop, which runs at least once on the C64.
@@ -815,8 +818,8 @@ line 13
 line 14 without a newline
 
 
-23-screen.bas
--------------
+screen-codes.bas
+----------------
 
 Purpose: The control codes of the C64 on the screen, which is standard
          output: carried out with ANSI escape sequences on a terminal,
@@ -851,8 +854,8 @@ ABC 1
 æπ€ 3 
 
 
-24-poke.bas and its errors
---------------------------
+memory-poke.bas and its errors
+------------------------------
 
 Purpose: POKE and PEEK, with the screen memory, the colour memory, the
          border and background, the character set and ST in the memory
@@ -863,7 +866,7 @@ Reached: 2026-12-05
 The milestones do not run on a terminal, so the screen stays in line mode,
 but the screen memory keeps what POKE puts there.
 
-24-poke.bas: Screen codes are read back, 129 being A in reverse, and the
+memory-poke.bas: Screen codes are read back, 129 being A in reverse, and the
 screen memory is spaces, 32, where nothing was put, as the C64 clears the
 screen when it starts (lines 10 and 20). The
 colour memory keeps four bits (lines 30 and 40). PEEK of the border and
@@ -873,7 +876,7 @@ background colours has the high four bits set (lines 50 and 60). 53272 is
 addresses are RAM, which is 0 until written (line 90). Numbers are made
 whole as on the C64 (line 100). ST is address 144 (line 110).
 
-24-poke-address-error.bas, 24-poke-value-error.bas and 24-peek-error.bas:
+memory-poke-address-error.bas, memory-poke-value-error.bas and memory-peek-error.bas:
 An address must be 0 to 65535, and a value 0 to 255.
 
 Expected output, also in the .out and .err files:
@@ -894,8 +897,8 @@ Error in line 10: Illegal quantity: 256 is not 0 to 255, as the value of POKE mu
 Error in line 10: Illegal quantity: -1 is not 0 to 65535, as the address of PEEK must be
 
 
-25-memory.bas
--------------
+memory-map.bas
+--------------
 
 Purpose: The address space of the C64: RAM, the ROMs of BASIC, the KERNAL
          and the character set, and I/O, as the processor port at address
@@ -916,8 +919,8 @@ Expected output, also in the .out file:
  148  42  148 
 
 
-26-kernal.bas
--------------
+memory-kernal.bas
+-----------------
 
 Purpose: The addresses where the KERNAL of the C64 keeps the keyboard
          buffer, the colour of text and reverse, which the runtime keeps
@@ -946,9 +949,9 @@ H 2
  0 
 
 
-27-screen-mode.bas, 27-screen-input.bas, 27-screen-poke.bas,
-27-screen-error.bas and 27-line-mode.bas
--------------------------------------------------------------
+screen-mode.bas, screen-input.bas, screen-poke.bas,
+screen-error.bas and screen-line-mode.bas
+-----------------------------------------
 
 Purpose: The screen on a terminal, tested without a person: line mode with
          the colours of the terminal, and screen mode with the screen of
@@ -963,19 +966,19 @@ after it, the colours where they matter, as digits 0 to F for the colours
 of the C64 and letters for those of ANSI, and how the program ended. Every
 one must leave the terminal as it found it.
 
-27-screen-mode.bas: {CLR} turns screen mode on, in the colour set before
+screen-mode.bas: {CLR} turns screen mode on, in the colour set before
 it (line 10). A PRINT of 40 characters leaves an empty row (line 20). TAB(
 moves the cursor, and POS is the column (lines 30 and 40). {LEFT}, {RGHT}
 and {INST} edit the line (line 50). The screen scrolls at the bottom, and
 the last screen stays in the terminal (lines 60 and 70).
 
-27-screen-input.bas: INPUT types its line on the screen, in capitals: two
+screen-input.bas: INPUT types its line on the screen, in capitals: two
 DEL and LEFT, then "!" written over "N" (line 20). Keys written over the
 start of the line count, so "12,ab" with LEFT five times and "3" is
 "32,AB" (line 30). GET gets the cursor and function keys as the codes of
 the C64, ESC as 27, and nothing for keys the C64 does not have (line 40).
 
-27-screen-poke.bas: POKE to the border and background turns screen mode
+screen-poke.bas: POKE to the border and background turns screen mode
 on (line 10). A row of reverse spaces in red is drawn by POKE (line 20),
 and a ball in the bottom right corner, without the screen scrolling (line
 30). POKE 214, 211 and 646 place the cursor and set the colour (line 40),
@@ -983,16 +986,16 @@ and PEEK sees the ball (line 50). {SWLC} shows the whole screen in lower
 and upper case, the ball becoming a Q as on the C64, while the screen codes
 stay (lines 60 and 70).
 
-27-screen-error.bas: An error in screen mode leaves the alternate screen,
+screen-error.bas: An error in screen mode leaves the alternate screen,
 which stays as lines, and the error follows it.
 
-27-line-mode.bas: Without {CLR}, the colours become those of the terminal,
+screen-line-mode.bas: Without {CLR}, the colours become those of the terminal,
 reverse ends with the line, {HOME} and {DOWN} move the cursor of the
 terminal, and POKE 646 sets the colour.
 
 
-28-wait.bas and 28-wait-error.bas
----------------------------------
+memory-wait.bas and memory-wait-error.bas
+-----------------------------------------
 
 Purpose: WAIT, which waits until a byte of the memory has a bit set, as
          etc/memory.txt describes
@@ -1006,7 +1009,7 @@ the keyboard buffer as on the C64; three keys, X, Y and RETURN, are there
 (line 30), and GET takes the first (line 40). After POKE 198,0 the input
 has ended, so no key can come: WAIT 198,1 ends, and ST is 64 (line 50).
 
-28-wait-error.bas: The mask must be 0 to 255.
+memory-wait-error.bas: The mask must be 0 to 255.
 
 Expected output, also in the .out file:
 
@@ -1017,15 +1020,15 @@ X 2
  0  64 
 
 
-29-get-zero.bas
----------------
+disk-get-zero.bas
+-----------------
 
 Purpose: GET# gives "" for byte 0, as on the C64, so a program reads bytes
          with ASC(A$+CHR$(0)); etc/disk.txt
 Set:     2026-12-05
 Reached: 2026-12-05
 
-The file zero.bin, in 29-get-zero.disk, holds the bytes 65, 0 and 66, and
+The file zero.bin, in disk-get-zero.disk, holds the bytes 65, 0 and 66, and
 is read as bytes with ",U". Byte 0 is "", of length 0, and ASC(A$+CHR$(0))
 is 0 for it.
 
@@ -1034,8 +1037,8 @@ Expected output, also in the .out file:
  1  65  0  0  1  66 
 
 
-30-save.bas and 30-verify-error.bas
------------------------------------
+disk-save.bas and disk-verify-error.bas
+---------------------------------------
 
 Purpose: SAVE and VERIFY of the program itself, as the C64 saves it for a
          CBM name, and as text for a native path; etc/disk.txt
@@ -1048,7 +1051,7 @@ in the error channel, and "@0:SELF" replaces it (lines 30 and 40). The two
 files are then read with GET# to count their bytes: SELF.PRG holds 267, and
 self.bas, the lines as LIST shows them, 341.
 
-30-verify-error.bas: A file that is not the program gives a verify error.
+disk-verify-error.bas: A file that is not the program gives a verify error.
 
 Expected output, also in the .out file:
 
@@ -1059,7 +1062,7 @@ SELF,P 267
 self.bas 341 
 
 
-31-load.bas and 31-load-error.bas
+load-chain.bas and load-error.bas
 ---------------------------------
 
 Purpose: LOAD in a program: the programs it loads are built in, and the
@@ -1067,14 +1070,14 @@ Purpose: LOAD in a program: the programs it loads are built in, and the
 Set:     2026-12-05
 Reached: 2026-12-05
 
-31-load.bas sets variables, a function and an array, reads its DATA, and
-in a subroutine in a FOR loop loads 31-load-2.bas. That program sees the
+load-chain.bas sets variables, a function and an array, reads its DATA, and
+in a subroutine in a FOR loop loads load-chain-2.bas. That program sees the
 variables, but reads its own DATA, has its own DEF FN, loads itself once,
 which starts it again, and LIST shows its own line. The loop and the
 subroutine of the first program are gone, as LOAD empties the stack.
 
-31-load-error.bas: A function of DEF FN belongs to its program, so after
-LOAD, FN in 31-load-error-2.bas is not defined.
+load-error.bas: A function of DEF FN belongs to its program, so after
+LOAD, FN in load-error-2.bas is not defined.
 
 Expected output, also in the .out file:
 
@@ -1090,8 +1093,8 @@ SECOND 1 HEJ 7  2
 10 PRINT "SECOND";A;B$;C(2);I
 
 
-32-integers.bas
----------------
+opt-integers.bas
+----------------
 
 Purpose: Variables that only hold whole numbers within bounds are kept as
          integers, and checks that can never fail are left out, without
@@ -1118,8 +1121,8 @@ YES
  4000  1333.33333 
 
 
-33-flow.bas
------------
+opt-flow.bas
+------------
 
 Purpose: The analysis follows the flow of the program: conditions give
          bounds to the loops of GOTO, so their variables are integers
@@ -1142,8 +1145,8 @@ Expected output, also in the .out file:
 -2  4 
 
 
-34-division.bas and 34-division-error.bas
------------------------------------------
+opt-division.bas and opt-division-error.bas
+-------------------------------------------
 
 Purpose: INT(A/B) and A/B=INT(A/B) of whole numbers are computed in
          integers, rounded down also for negative numbers, and a check
@@ -1157,7 +1160,7 @@ by I/J=INT(I/J), the sum of the digits of 1234 by INT(N/10), and a
 division by a number from DATA, after which the next division by it needs
 no check.
 
-34-division-error.bas: C is always 0, so 1/C always stops the program, and
+opt-division-error.bas: C is always 0, so 1/C always stops the program, and
 the line after it is never reached.
 
 Expected output, also in the .out file:
@@ -1168,8 +1171,8 @@ Expected output, also in the .out file:
  3  6  2 
 
 
-35-stack.bas and 35-recursion.bas
----------------------------------
+opt-stack.bas and opt-recursion.bas
+-----------------------------------
 
 Purpose: The analysis of the stack of FOR and GOSUB finds the FOR that
          each NEXT matches, so NEXT goes straight back into its loop, and
@@ -1178,13 +1181,13 @@ Purpose: The analysis of the stack of FOR and GOSUB finds the FOR that
 Set:     2026-12-06
 Reached: 2026-12-06
 
-35-stack.bas: a jump from an inner loop to the NEXT of the outer one,
+opt-stack.bas: a jump from an inner loop to the NEXT of the outer one,
 which removes the inner FOR; a jump out of a loop to a FOR of the same
 variable; a subroutine that returns from inside its own loop; steps of
 0.5, -1 for an integer variable, and 0; and a NEXT without a variable
 that may belong to either of two FOR, which keep their frames.
 
-35-recursion.bas: a subroutine that calls itself, so the stack is not
+opt-recursion.bas: a subroutine that calls itself, so the stack is not
 known, and every FOR keeps its frame.
 
 Expected output, also in the .out files:
@@ -1200,8 +1203,8 @@ Expected output, also in the .out files:
  1  2  3 
 
 
-36-bounds.bas and 36-bounds-error.bas
--------------------------------------
+opt-bounds.bas and opt-bounds-error.bas
+---------------------------------------
 
 Purpose: Numbers that are not whole get bounds, so checks of overflow and
          of division by zero that cannot fail are left out, and those that
@@ -1209,11 +1212,11 @@ Purpose: Numbers that are not whole get bounds, so checks of overflow and
 Set:     2026-12-06
 Reached: 2026-12-06
 
-36-bounds.bas: a loop of X=X+0.5 up to 10, where X*X/3 needs no check but
+opt-bounds.bas: a loop of X=X+0.5 up to 10, where X*X/3 needs no check but
 the sum does; a division by RND(1)*10 where IF has made it greater than
 1; and a product near the largest number, which keeps its check.
 
-36-bounds-error.bas: the product goes past the largest number, which is
+opt-bounds-error.bas: the product goes past the largest number, which is
 still an overflow.
 
 Expected output, also in the .out file:
@@ -1225,8 +1228,8 @@ Expected output, also in the .out file:
  1E+302 
 
 
-37-gosub.bas
-------------
+opt-gosub.bas
+-------------
 
 Purpose: A GOSUB whose RETURN can only go back to it keeps no frame on
          the stack at run time, unless something would then see past it;
@@ -1249,8 +1252,8 @@ Expected output, also in the .out file:
 LAST
 
 
-38-strings.bas
---------------
+opt-strings.bas
+---------------
 
 Purpose: A$=A$+... appends to A$ in place, where no one else has it, and
          MID$ of one ASCII character makes no new string, without changing
@@ -1272,8 +1275,8 @@ BA£ 3  163
  1, 2, 3,
 
 
-39-order.bas
-------------
+number-rnd-order.bas
+--------------------
 
 Purpose: Calls of RND, and of FN that calls RND, are computed from left to
          right, as on the C64, also within one expression, where C would

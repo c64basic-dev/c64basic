@@ -14,7 +14,7 @@ The open points are listed at the end.
 An example
 ----------
 
-bas/milestones/22-tail.bas writes the last 10 lines of its standard
+bas/tests/pipe-tail.bas writes the last 10 lines of its standard
 input, as tail does without arguments:
 
     10 REM WRITE THE LAST 10 LINES OF STANDARD INPUT, AS TAIL DOES
