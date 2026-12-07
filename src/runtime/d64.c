@@ -17,7 +17,8 @@
 // directory, a chain of sectors of 8 entries of 32 bytes, from sector 1. A
 // file is a chain of sectors, each with the track and sector of the next in
 // its first two bytes, and 254 bytes of data; the last has track 0, and the
-// position of its last byte instead of the sector
+// position of its last byte instead of the sector, which a 1541 reads whole
+// if that position is 0 or 1, as a disk that was full when written can have
 
 
 #define D64_SECTORS_35  683     // Sectors of an image of 35 tracks
@@ -88,7 +89,9 @@ static bool d64_file_data(const d64_disk* disk, unsigned track, unsigned sector,
             *data = NULL;
             return false;
         }
-        size_t len = block[0] == 0 ? (block[1] >= 2 ? (size_t)block[1] - 1 : 0) : 254;
+        // The last block ends at the position in its second byte, but a
+        // 1541 reads it whole if that is before its data, as VICE does
+        size_t len = block[0] == 0 && block[1] >= 2 ? (size_t)block[1] - 1 : 254;
         if (*size + len > cap) {
             cap = cap < 1024 ? 1024 : cap * 2;
             *data = (unsigned char*)xrealloc(*data, cap);

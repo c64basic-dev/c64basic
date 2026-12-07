@@ -449,6 +449,12 @@ static void test_d64(void)
     image_drive_free(disk);
     d64_image_free(&image);
 
+    // A last block that ends before its data is read whole, as by a 1541
+    bytes[257] = 1;
+    TEST(d64_read(bytes, sizeof(bytes), &image, &problem));
+    TEST(image.count == 1 && image.files[0].size == 2 * 254);
+    d64_image_free(&image);
+
     TEST(!d64_read(bytes, 1000, &image, &problem) && problem != NULL);
     dir[3] = 40;                                // A track that is not there
     TEST(!d64_read(bytes, sizeof(bytes), &image, &problem));

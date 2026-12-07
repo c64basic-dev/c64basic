@@ -13,8 +13,11 @@ a file of the lines typed (.in), and one that uses a disk may have a
 directory of files (.disk), which is copied to its disk first. A program
 with a file of what the terminal is to show (.screen) runs in a
 pseudo-terminal of 25 by 40 under ptyrun instead, which types the keys of
-its .keys file, if any; this is left out on Windows. A test may have more
-than one program, such as load-chain.bas and load-chain-2.bas.
+its .keys file, if any; this is left out on Windows. A file of options for
+c64basicc (.opts) gives them, such as --disk, with paths from the top of
+the project; a directory (.embed) or a .d64 image to embed is beside the
+test, named after it. A test may have more than one program, such as
+load-chain.bas and load-chain-2.bas.
 
 Each program begins with REM lines, numbered from 1, that say what it
 tests, and a last one that says whether its output is checked against a
@@ -28,6 +31,14 @@ C64, in VICE:
 
 What a program writes to standard error is never checked against a C64,
 as the messages of errors are not those of the C64.
+
+vice.py checks the tests in VICE without a person at the keyboard: it runs
+each in x64sc, in warp mode, catches what it prints on the screen of the
+C64, and compares it with its .out; with --mark, it changes NOT CHECKED to
+SAME where they are the same. Tests that cannot be run on a C64, such as
+those with input or a screen to compare, are left out, and tests that use
+a disk need the ROM of a 1541 in VICE, or --fs. It is a tool for Linux,
+with python3 and VICE (petcat, c1541, x64sc); see the beginning of it.
 
 The tests began as milestones, goals set for the compiler; how each was
 set and reached is in the history of Git, in bas/milestones/about.txt.

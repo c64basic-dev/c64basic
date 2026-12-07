@@ -153,7 +153,9 @@ them (etc/unsupported.txt). It works as a 1541 with that disk does:
 - An image is 174848 bytes, 35 tracks, or 196608, 40 tracks, each perhaps
   with the errors of its sectors after it; anything else, and an image
   with a directory or a file that is broken, is an error when compiling.
-  A splat file that is broken is taken as empty.
+  A splat file that is broken is taken as empty. The last block of a file
+  that says it ends before its data, as one cut off when the disk was full
+  can, is read whole, as a 1541 and VICE do.
 - Names are compared as they are, at most 16 characters, without
   extensions; the type is beside the name, as on a 1541. So "DEL/2" is a
   name like any other, and "scores" is not "SCORES". The PETSCII of the

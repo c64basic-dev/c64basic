@@ -71,7 +71,10 @@ the reference.
   starts with REM lines numbered from 1 that say what it tests, the last
   `VICE: SAME`, `VICE: NOT CHECKED` or `VICE: DIFFERS`: whether its output
   is that of a C64; see `bas/tests/about.txt`. A new test gets them too,
-  with NOT CHECKED until Martin has run it in VICE.
+  with NOT CHECKED until Martin has run it in VICE. `bas/tests/vice.py`
+  checks tests in VICE automatically (x64sc, petcat, c1541; Linux only);
+  here, where VICE has no ROMs of its own, run it with `--roms
+  src/runtime/rom --fs`, and `--mark` to set SAME.
 - `claude/` - Claude's own work: drafts, alternative implementations and
   experiments. Not part of the build, though parts of it may come under version
   control.
@@ -165,6 +168,12 @@ compiler extensions. In particular:
 
 Run `make matrix` before considering a change done.
 
+The build must work on Windows without Cygwin or other Unix tools: the
+Makefile's rules for building use only GNU Make's own functions and the
+compilers, never `cat`, `seq`, `sed` or a POSIX shell. Automatic tests that
+need Unix tools may be left out on Windows, as the tests of the screen
+are; ad-hoc tests and helper files may be Linux-only.
+
 What goes beyond standard C is kept to a few places and listed here; add to
 the list when adding more:
 
@@ -176,6 +185,11 @@ the list when adding more:
   `src/runtime/features.h`: `clock_gettime()` in `stats.c` (if
   `CLOCK_MONOTONIC` and `CLOCK_PROCESS_CPUTIME_ID` are missing, it falls
   back on standard `clock()`), and `nanosleep()` in `test_runtime.c`.
+- The native file system under disks, `src/runtime/nativefs.c`: with
+  POSIX, `stat()`, `lstat()`, `access()`, `opendir()`, `readdir()`,
+  `statvfs()` and `getcwd()`; on Windows, `_stat()`, `_access()`,
+  `_getcwd()`, `FindFirstFileA()` and `GetDiskFreeSpaceExA()` from
+  `<windows.h>`. Every other file of disks is standard C.
 - `NORETURN` in `runtime/util.h` is C11 `_Noreturn` or C++11
   `[[noreturn]]` where available, and nothing in C99.
 - `// IWYU pragma: keep`, `begin_exports` and `end_exports` are comments
