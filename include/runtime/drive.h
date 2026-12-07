@@ -27,6 +27,7 @@
 #define DOS_READ_ERROR      21
 #define DOS_WRITE_ERROR     25
 #define DOS_WRITE_PROTECT   26
+#define DOS_SYNTAX_PATTERN  30
 #define DOS_SYNTAX_COMMAND  31
 #define DOS_SYNTAX_NAME     33
 #define DOS_WRITE_FILE_OPEN 60
@@ -160,7 +161,8 @@ RT_EXTERN void dir_drive_free(drive* disk);
 // A file of an embedded disk image, as its directory has it
 typedef struct {
     const char*             name;   // In UTF-8, as the PETSCII of its name
-    char                    type;   // 'P', 'S', 'U', 'L' or 'D'
+    char                    type;   // 'P', 'S', 'U', 'L' or 'D', or '\0' for an
+                                    // entry with no file, which a new one takes
     bool                    locked; // "<"
     bool                    closed; // Not a splat file
     uint16_t                blocks; // As its directory says
@@ -200,6 +202,24 @@ RT_EXTERN bool d64_read(const unsigned char* bytes, size_t size, drive_image* im
 
 // Free what d64_read() allocated
 RT_EXTERN void d64_image_free(drive_image* image);
+
+
+// The name 'name', in UTF-8, in PETSCII as a 1541 keeps it: at most 16
+// characters, in '*out' and '*len'. False if a character has no PETSCII
+RT_EXTERN bool d64_petscii_name(char_range name, unsigned char out[16], size_t* len);
+
+
+// A disk that is the .d64 image 'path', read when the disk is made and
+// written again whenever it is changed, so it holds what a program wrote;
+// read-only if 'read_only'. It works as a 1541 with that disk does, as an
+// embedded image does; a file is written in free blocks, not always where a
+// 1541 would put it, and the rest of the image is kept as it is. If the
+// image cannot be read, the disk is "74,DRIVE NOT READY"
+RT_EXTERN drive* d64_drive_new(const char* path, bool read_only);
+
+
+// Free a disk made by d64_drive_new(); its files must be closed
+RT_EXTERN void d64_drive_free(drive* disk);
 
 
 // Call 'each' for every file in the native directory 'dir' that an

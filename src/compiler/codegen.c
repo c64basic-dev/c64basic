@@ -2575,8 +2575,11 @@ static void put_disks(generator* g, const disk_option* disks)
             continue;
         }
         any = true;
-        if (disk->image) {
+        if (disk->image && disk->embed) {
             oprint(&g->out, "    rt_disk_image($N, &b_disk$N", i + 8, i + 8);
+        } else if (disk->image) {
+            oprint(&g->out, "    rt_disk_d64($N, ", i + 8);
+            put_string_literal(g, range_z(disk->path));
         } else if (disk->embed) {
             char* name = dir_disk_name_of(disk->path);
             oprint(&g->out, "    rt_disk_embedded($N, ", i + 8);
@@ -2738,7 +2741,12 @@ static void put_embedded_image(generator* g, size_t device, const char* path)
             const drive_image_file* file = &image.files[k];
             oputz(&g->out, "    { ");
             put_string_literal(g, range_z(file->name));
-            oprint(&g->out, ", '$C', $Z, $Z, $N, ", file->type, file->locked ? "true" : "false",
+            if (file->type) {
+                oprint(&g->out, ", '$C', ", file->type);
+            } else {
+                oputz(&g->out, ", 0, ");
+            }
+            oprint(&g->out, "$Z, $Z, $N, ", file->locked ? "true" : "false",
                    file->closed ? "true" : "false", (size_t)file->blocks);
             if (file->size > 0) {
                 oprint(&g->out, "b_disk$N_$N, $N },\n", device, k + 1, file->size);

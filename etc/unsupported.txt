@@ -3,7 +3,8 @@ What is not supported
 
 What this BASIC does not do, and whether that is a choice or only not done
 yet. etc/limits.txt is about the limits of the Commodore 64 and how they
-are handled; this file is about our own limits.
+are handled; etc/environment.txt about how much of the C64 around a
+program there is; this file is about our own limits.
 
 A program that uses something not supported by the compiler is an error
 when it is compiled, at its place:
@@ -17,35 +18,9 @@ By choice
 These are left out on purpose. Each may be taken up again, but nothing is
 planned.
 
-Speed: a program runs as fast as it can, which is meant to be about a
-million times as fast as on the C64, and is never slowed down to the speed
-of the C64. So a delay made with an empty loop, such as
-FOR I=1 TO 1000:NEXT, takes almost no time, and a game that keeps its pace
-with such loops runs far too fast. For the real experience of such
-programs, use an emulator of the C64, such as VICE. TI and TI$ follow the
-real time, 60 jiffies a second, so a program can wait with them:
-
-    10 T=TI+60
-    20 IF TI<T THEN 20
-
-Disk drives: only the first step of the 1541 (see etc/disk.txt):
-- No wildcards, "*" and "?", in names of files to open or scratch; only
-  in the directory, "$" (etc/disk.txt).
-- No relative files (REL, ",L") and no P (position) command.
-- No buffers ("#"), block commands (B-R, B-W, B-P, B-A, B-F, U1, U2) or
-  commands on the drive's memory (M-R, M-W, M-E).
-- No N (format).
-- No blocks of the directory as they are on the disk, "$" with a
-  secondary address other than 0; the directory as a BASIC program, with
-  the secondary address 0, is there.
-- No drive 1 of dual drives, commands of the 1571 and 1581, or fast
-  loaders.
-
-Devices (see etc/devices.txt):
-- Disk drives 16 to 30; only 8 to 15 can be disks.
-- The tape (device 1) and RS-232 (device 2) are not supported. They are a
-  possible way to go later: a tape as an image file, RS-232 as a serial
-  port or a network connection.
+The parts of the C64 around a program that are left out on purpose, such
+as the printer as anything but standard output, relative files, the tape,
+RS-232 and the speed of the C64, are in etc/environment.txt.
 
 Compiling (see etc/filenames.txt):
 - LOAD of a program needs a constant name, as the compiler builds the
@@ -63,10 +38,7 @@ These are to come.
 - More of the memory of the C64: SYS and USR, and addresses that do
   something on the C64 beyond the screen and ST, such as the position of
   the cursor, the keyboard buffer and the sound chip (etc/memory.txt).
-- Disks as .d64 images at run time (--disk=8:disk.d64), and a disk in the
-  memory that starts empty; a native directory is a disk now, also
-  read-only or embedded in the program, and so is an embedded .d64 image
-  (etc/disk.txt).
+- A disk in the memory that starts empty (etc/disk.txt).
 - LOAD with a disk while the program runs; the compiler builds in the
   programs that are loaded (etc/filenames.txt).
 - LOAD of machine code or data into the memory, as LOAD "SPRITES",8,1
@@ -77,6 +49,5 @@ These are to come.
   the DOS wedge does; a program can read it as a file, "$" (etc/disk.txt).
 - Reading from the screen (device 3) with INPUT# and GET# (see
   etc/screen.txt).
-- The printer anywhere but standard output.
 - On Windows: keys outside ASCII for GET, and GET from a pipe without
   waiting.

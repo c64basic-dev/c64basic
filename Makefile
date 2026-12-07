@@ -387,7 +387,8 @@ $(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 # which is its disk 8, so files it writes stay there; a directory of files
 # beside it (.disk) is copied there first. A file of options for c64basicc
 # (.opts) gives them, such as --disk, with paths from the top of the
-# project; a directory to embed with --disk (.embed) is checked for changes.
+# project; a directory (.embed) or an image (.d64) to embed with --disk is
+# checked for changes.
 # The generated program is C only, so C++ compilers leave this out
 BASTEST.DIR     := $(OUT)/test/bas
 BASTEST.NAMES   := $(notdir $(basename $(wildcard bas/tests/*.out)))
@@ -405,8 +406,8 @@ $(BASTEST.DIR)/%$X: $(BASTEST.DIR)/%.c
 BASTEST.ERR    = $(wildcard bas/tests/$*.err)
 BASTEST.IN     = $(or $(wildcard bas/tests/$*.in),/dev/null)
 BASTEST.DISK   = $(wildcard bas/tests/$*.disk)
-BASTEST.OPTS   = $(if $(wildcard bas/tests/$*.opts),$(shell cat bas/tests/$*.opts))
-BASTEST.DEPS   = $(wildcard bas/tests/$*.opts bas/tests/$*.embed/*)
+BASTEST.OPTS   = $(if $(wildcard bas/tests/$*.opts),$(strip $(file <bas/tests/$*.opts)))
+BASTEST.DEPS   = $(wildcard bas/tests/$*.opts bas/tests/$*.embed/* bas/tests/$*.d64)
 BASTEST.RUN    = (cd $(BASTEST.DIR)/$*.run && ../$*$X) < $(BASTEST.IN)
 
 $(BASTEST.DIR)/%.ok: $(BASTEST.DIR)/%$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in)
@@ -489,9 +490,10 @@ MATRIX.BUILD := $(if $(IF_WINDOWS),,msc msc++)
 # HTML pages made by txt2html from the text files in etc/, which are the
 # chapters in this order, with a page of contents, out/manual/index.html.
 # Made by HOST, as it does not depend on the compiler
-MANUAL.FILES := $(addprefix etc/,limits.txt unsupported.txt optimizing.txt \
-                  arguments.txt pipes.txt screen.txt keyboard.txt devices.txt \
-                  disk.txt filenames.txt petscii.txt memory.txt copyright.txt)
+MANUAL.FILES := $(addprefix etc/,limits.txt environment.txt unsupported.txt \
+                  optimizing.txt arguments.txt pipes.txt screen.txt keyboard.txt \
+                  devices.txt disk.txt filenames.txt petscii.txt memory.txt \
+                  copyright.txt)
 MANUAL.DIR   := out/manual
 TXT2HTML     := out/$(HOST)/bin/txt2html$(HOST.X)
 

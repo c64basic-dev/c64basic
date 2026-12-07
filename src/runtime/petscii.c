@@ -84,3 +84,19 @@ RT_STATIC codepoint petscii_unicode(petscii_charset set, unsigned char code)
 {
     return set == petscii_lower_upper ? lower_upper[code] : upper_graphics[code];
 }
+
+
+RT_STATIC int petscii_of(codepoint ch)
+{
+    for (int code = 0; code < 256; ++code) {
+        if (upper_graphics[code] == ch) {
+            return code;
+        }
+    }
+    for (int code = 0; code < 256; ++code) {
+        if (lower_upper[code] == ch) {
+            return code;
+        }
+    }
+    return -1;
+}

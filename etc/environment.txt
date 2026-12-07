@@ -1,0 +1,73 @@
+The environment of the Commodore 64
+===================================
+
+How much of the C64 around a BASIC program there is here: the screen, the
+keyboard, the memory and the devices. The goal of this BASIC is to compile
+original BASIC programs to native code; of the C64 itself there is what a
+practical program needs, such as the screen in text mode and the disks to
+read and write data on, and it need not behave exactly as an emulator such
+as VICE does. What the BASIC language does differently from the C64 is in
+etc/limits.txt, and what the compiler cannot do yet in
+etc/unsupported.txt.
+
+
+At a glance
+-----------
+
+    Part of the C64         Here
+    ---------------         ----
+    Screen, text mode       Yes: lines or the full screen (etc/screen.txt)
+    Control codes           Yes, as far as a terminal can (etc/petscii.txt)
+    Keyboard                Yes: INPUT and GET (etc/keyboard.txt)
+    Memory, PEEK and POKE   Partly: RAM, ROMs, the screen, ST and some of
+                            the KERNAL (etc/memory.txt)
+    Clock, TI and TI$       Yes, in real time
+    Disk drives 8-15        Yes: directories and .d64 images (etc/disk.txt)
+    Printer, device 4       Only as standard output
+    Tape, device 1          No, by choice
+    RS-232, device 2        No, by choice
+    Graphics, sprites       No
+    Sound                   No
+    Machine code, SYS, USR  No (etc/unsupported.txt)
+    Speed of the C64        No, by choice: programs run as fast as they can
+
+
+By choice
+---------
+
+These are left out on purpose: a program that needs them is no longer only
+a BASIC program, but one of the machine. Each may be taken up again, but
+nothing is planned.
+
+The printer: device 4 writes to standard output, as the screen does. There
+is no printer as a file of its own, and no control codes of printers.
+
+The tape: device 1 is an error when opened.
+
+RS-232: device 2 is an error when opened. It could be a serial port or a
+network connection.
+
+Disk drives: what a 1541 does with data files, not its insides:
+- No relative files (REL, ",L") and no P (position) command.
+- No buffers ("#"), block commands (B-R, B-W, B-P, B-A, B-F, U1, U2) or
+  commands on the drive's memory (M-R, M-W, M-E).
+- No N (format).
+- No blocks of the directory as they are on the disk, "$" with a
+  secondary address other than 0; the directory as a BASIC program, with
+  the secondary address 0, is there.
+- No drive 1 of dual drives, commands of the 1571 and 1581, or fast
+  loaders.
+- Disk drives 16 to 30; only 8 to 15 can be disks.
+- Files on a .d64 image are where this BASIC puts them, not always where a
+  1541 would; the disk is still one that a 1541 and VICE read.
+
+Speed: a program runs as fast as it can, which is meant to be about a
+million times as fast as on the C64, and is never slowed down to the speed
+of the C64. So a delay made with an empty loop, such as
+FOR I=1 TO 1000:NEXT, takes almost no time, and a game that keeps its pace
+with such loops runs far too fast. For the real experience of such
+programs, use an emulator of the C64, such as VICE. TI and TI$ follow the
+real time, 60 jiffies a second, so a program can wait with them:
+
+    10 T=TI+60
+    20 IF TI<T THEN 20

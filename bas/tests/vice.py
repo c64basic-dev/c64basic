@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Check the tests of bas/tests in VICE, the emulator of the Commodore 64.
 
-    bas/tests/vice.py [--roms DIR] [--fs] [--mark] [NAME...]
+    bas/tests/vice.py [--roms DIR] [--dos1541 FILE] [--cycles N] [--fs] [--mark]
+                      [NAME...]
 
 Each test, by default each marked "VICE: NOT CHECKED", is run in x64sc of
 VICE, in warp mode and without a window (xvfb-run, if there is no display),
@@ -22,6 +23,12 @@ ASCII, with native files (.disk, an embedded directory), or with input
 
 --roms DIR  give VICE the ROMs of the C64 in DIR, such as src/runtime/rom,
             if VICE has none of its own (as in Debian)
+--dos1541 FILE
+            give VICE the ROM of the 1541 in FILE, if it has none of its
+            own; without one, a .d64 image is "DEVICE NOT PRESENT"
+--cycles N  stop VICE after N cycles of the C64 (about N microseconds), as a
+            test that has not finished then never will; by default 400
+            million, and 3000 million with a disk, as a 1541 is slow
 --fs        give device 8 as a directory of VICE, not as a .d64 image; then
             no drive ROM is needed, but an image of a test (.opts) cannot
             be used
@@ -112,7 +119,8 @@ def build_prg(bas_text, path):
     open(path, 'wb').write(prg + code)
 
 
-def run(bas, rom, work, keys=None, d64=None, fsdir=None, cycles=400000000):
+def run(bas, rom, work, keys=None, images=None, fsdir=None, cycles=None, dos1541=None,
+        read_only=()):
     """What the program 'bas' prints on the screen in VICE, as bytes of
     PETSCII, or None and the log of VICE"""
     prg = os.path.join(work, 't.prg')
@@ -124,23 +132,34 @@ def run(bas, rom, work, keys=None, d64=None, fsdir=None, cycles=400000000):
     if rom:
         args += ['-kernal', rom + '/kernal.rom', '-basic', rom + '/basic.rom',
                  '-chargen', rom + '/chargen.rom']
+    # A real 1541 is slow: some 400 bytes a second
+    if cycles is None:
+        cycles = 3000000000 if images else 400000000
     args += ['+sound', '-warp', '-debugcart',
             '-limitcycles', str(cycles), '-device4', '1', '-iecdevice4', '-pr4drv', 'raw',
             '-pr4output', 'text', '-pr4txtdev', '0', '-prtxtdev1', printed,
             '-autostartprgmode', '1']
     if os.environ.get('DISPLAY') is None:
         args = ['xvfb-run', '-a'] + args
-    if d64:
-        args += ['+drive8truedrive', '-virtualdev8', '-8', d64]
+    if images:
+        # A real 1541, with its ROM, as close to a C64 with a disk as there is
+        if dos1541:
+            args += ['-dos1541', dos1541]
+        for device, image in sorted(images.items()):
+            args += ['-drive%dtype' % device, '1541', '-drive%dtruedrive' % device]
+            if device in read_only:
+                args += ['-attach%dro' % device]
+            args += ['-%d' % device, image]
     if fsdir:
         args += ['-device8', '1', '-iecdevice8', '-fs8', fsdir]
     if keys:
         args += ['-keybuf', keys]
     args += ['-autostart', prg]
     log = subprocess.run(args, capture_output=True, cwd=work, timeout=600, stdin=subprocess.DEVNULL)
+    text_log = (log.stdout + log.stderr).decode(errors='replace')
     if not os.path.exists(printed):
-        return None, (log.stdout + log.stderr).decode(errors='replace')
-    return open(printed, 'rb').read(), None
+        return None, text_log
+    return open(printed, 'rb').read(), text_log
 
 
 
@@ -176,10 +195,12 @@ def text(petscii):
 def why_not(name):
     """Why the test 'name' cannot be run on a C64, or None"""
     base = os.path.join(TESTS, name)
-    for ext, why in (('.screen', 'a screen'), ('.keys', 'keys'), ('.in', 'input'),
-                     ('.disk', 'native files')):
+    for ext, why in (('.screen', 'a screen'), ('.keys', 'keys'), ('.in', 'input')):
         if os.path.exists(base + ext):
             return why
+    if os.path.isdir(base + '.disk') and any(not f.lower().endswith('.d64')
+                                             for f in os.listdir(base + '.disk')):
+        return 'native files'
     if not os.path.exists(base + '.out'):
         return 'no .out'
     if re.search(rb'[^\x00-\x7f]|[\\|~_`^]', open(base + '.bas', 'rb').read()):
@@ -191,28 +212,45 @@ def why_not(name):
     return None
 
 
-def image_of(name):
-    """The .d64 image of device 8 of the test 'name', or None"""
+def images_of(name):
+    """The .d64 images of the devices of the test 'name', by device, as
+    --disk in its .opts gives them, from the top of the project, or in its
+    .disk, where it runs; and the devices that are read-only, as embedded
+    images are unless ",rw" is given"""
+    images, read_only = {}, set()
     path = os.path.join(TESTS, name + '.opts')
     if os.path.exists(path):
-        m = re.search(r'--disk=8:([^ ,]*\.d64)', open(path).read())
-        if m:
-            return os.path.join(TOP, m.group(1))
-    return None
+        for device, image, modes in re.findall(r'--disk=(\d+):([^\s,]*\.d64)([^\s]*)',
+                                               open(path).read()):
+            for where in (os.path.join(TOP, image), os.path.join(TESTS, name + '.disk', image)):
+                if os.path.exists(where):
+                    images[int(device)] = where
+                    break
+            modes = modes.split(',')
+            if 'ro' in modes or ('embed' in modes and 'rw' not in modes):
+                read_only.add(int(device))
+    return images, read_only
 
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 TOP = os.path.dirname(os.path.dirname(TESTS))
+WORK = os.path.join(TOP, 'out', 'vice')
 
 
 def main(argv):
-    rom, fs, mark, names = None, False, False, []
+    rom, dos1541, fs, mark, names, cycles = None, None, False, False, [], None
     i = 0
     while i < len(argv):
         a = argv[i]
         if a == '--roms':
             i += 1
             rom = os.path.abspath(argv[i])
+        elif a == '--dos1541':
+            i += 1
+            dos1541 = os.path.abspath(argv[i])
+        elif a == '--cycles':
+            i += 1
+            cycles = int(argv[i])
         elif a == '--fs':
             fs = True
         elif a == '--mark':
@@ -228,30 +266,51 @@ def main(argv):
     same, differ, left = [], [], []
     for name in names:
         why = why_not(name)
-        image = image_of(name)
-        if not why and image and fs:
+        images, read_only = images_of(name)
+        if not why and images and fs:
             why = 'an image, with --fs'
         if why:
             left.append((name, why))
             continue
-        work = tempfile.mkdtemp(prefix='vice-')
-        d64 = fsdir = None
+        # In the project, not in /tmp, which a snap of VICE has its own of
+        os.makedirs(WORK, exist_ok=True)
+        work = tempfile.mkdtemp(prefix=name + '-', dir=WORK)
+        disks = {}
+        fsdir = None
         if fs:
             fsdir = os.path.join(work, 'fs')
             os.makedirs(fsdir)
         else:
-            d64 = os.path.join(work, 'disk.d64')
-            if image:
-                shutil.copy(image, d64)
-            else:
-                subprocess.run(['c1541', '-format', 'test,00', 'd64', d64], capture_output=True)
-        got, log = run(os.path.join(TESTS, name + '.bas'), rom, work, d64=d64, fsdir=fsdir)
+            # Copies, as a test may write to its disks
+            for device in images or {8: None}:
+                disks[device] = os.path.join(work, 'disk%d.d64' % device)
+                if images:
+                    shutil.copy(images[device], disks[device])
+                else:
+                    subprocess.run(['c1541', '-format', 'test,00', 'd64', disks[device]],
+                                   capture_output=True)
+        got, log = run(os.path.join(TESTS, name + '.bas'), rom, work, images=disks, fsdir=fsdir,
+                       dos1541=dos1541, read_only=read_only, cycles=cycles)
         if got is None:
             differ.append(name)
             print('%s: DID NOT FINISH in VICE (in %s)' % (name, work))
             open(os.path.join(work, 'vice.log'), 'w').write(log)
+            for line in log.splitlines():
+                if re.search(r'cycle limit|AUTOSTART: Error|Permission denied|No such file'
+                             r'|initialization failed', line, re.I) \
+                        or (not rom and 'load kernal' in line):
+                    print('    ' + line.strip())
+            if 'load kernal' in log and not rom:
+                print('    VICE has no ROMs of its own: give --roms src/runtime/rom')
             continue
+        open(os.path.join(work, 'vice.log'), 'w').write(log)
         got = text(got)
+        if disks and 'DEVICE NOT PRESENT' in got:
+            print('%s: the drive is not there%s; what VICE says of it:'
+                  % (name, '' if dos1541 else ': VICE may need --dos1541'))
+            for line in log.splitlines():
+                if re.search(r'drive|1541|dos', line, re.I):
+                    print('    ' + line.strip())
         error = ''
         if os.path.exists(os.path.join(TESTS, name + '.err')):
             # A C64 begins an error on a new line, after the output
@@ -260,6 +319,11 @@ def main(argv):
                 error = m.group(1)
                 got = got[:m.start()]
         want = open(os.path.join(TESTS, name + '.out'), encoding='utf-8').read()
+        # STOP gives "BREAK IN 100" on a C64, "Break in line 100" here
+        m = re.search(r'\nBREAK IN (\d+)$', got)
+        if m:
+            got = got[:m.start()]
+            got += ('' if got.endswith('\n') or not got else '\n') + 'Break in line %s\n' % m.group(1)
         if error:
             # Whether the output before an error ends a line is not known
             got, want = got.rstrip('\n'), want.rstrip('\n')

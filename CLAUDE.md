@@ -119,6 +119,12 @@ Some of it may later move into a README.
 - `etc/unsupported.txt` - what this BASIC does not do, by choice or not yet:
   our own limits, where `etc/limits.txt` is about those of the C64. Update
   it whenever something is left out, or comes in.
+- `etc/environment.txt` - how much of the C64 around a program there is
+  (screen, keyboard, memory, devices), and what is left out of it by
+  choice, such as the printer as a file, REL files, the tape and RS-232;
+  the goal is to compile original BASIC, and the C64 itself is there as
+  far as practical programs need, not exactly as in VICE. Update it when
+  a part of the C64 comes in or is left out.
 - `etc/limits.txt` - the limits of the C64, how each is handled (most are
   lifted, as no working program depends on them) and what that means for a
   program. Update it whenever a limit is handled or changed.
@@ -484,7 +490,10 @@ The modules:
   1541, not the native file system: the compiler reads the image with
   `d64_read()` (`d64.c`, in the runtime, as a .d64 at run time is to use
   it too) and writes its files as a `drive_image` (`put_embedded_image()`),
-  in the order of its directory, with its name, ID and blocks free. The directory,
+  in the order of its directory, with its name, ID and blocks free. A
+  .d64 image at run time is a third backend (`d64drive.c`), which works
+  on the sectors of the image, changes only what it must, and writes the
+  image again whenever it changes. The directory,
   "$", is in two parts: a backend gives its files as `drive_directory`
   (`drive_ops.directory`, freed and sorted by `drive.c`), each by the name
   a program opens it by, and the C64 layer makes the listing of a 1541

@@ -315,11 +315,42 @@ static int disk_get(void* user, istream_how how)
 //  Commands
 //-----------------------------------------------------------------------------
 
-// Parse 'name' from a command; false and "33,SYNTAX ERROR" if it cannot be
-static bool disk_name(disk_device* dev, char_range name, file_spec* spec)
+static bool disk_matches(char_range pattern, const char* name);
+
+
+// Whether 'spec' is a CBM name with a wildcard, "?" or "*", which only
+// reading and scratching take. In a native path they are characters
+static bool disk_wild(const file_spec* spec)
+{
+    return spec->kind == fspec_cbm && (memchr(spec->name.str, '*', spec->name.len)
+                                       || memchr(spec->name.str, '?', spec->name.len));
+}
+
+
+// 'entry' of the directory as the name of a file in '*spec', of the type
+// 'type', for a file that a pattern matched; false if it cannot be one
+static bool disk_entry_spec(const drive_entry* entry, char type, file_spec* spec)
+{
+    if (fspec_parse_disk(spec, range_z(entry->name)) != fspec_ok || spec->replace
+        || spec->type || spec->mode) {
+        return false;
+    }
+    spec->type = type;
+    return true;
+}
+
+
+// Parse 'name' from a command; false and "33,SYNTAX ERROR" if it cannot be,
+// or "30,SYNTAX ERROR" if it has a wildcard where 'wild' is false, as a 1541
+// gives
+static bool disk_name(disk_device* dev, char_range name, file_spec* spec, bool wild)
 {
     if (fspec_parse_disk(spec, name) != fspec_ok || spec->replace) {
         disk_message(dev, DOS_SYNTAX_NAME, 0, 0);
+        return false;
+    }
+    if (!wild && disk_wild(spec)) {
+        disk_message(dev, DOS_SYNTAX_PATTERN, 0, 0);
         return false;
     }
     return true;
@@ -351,22 +382,44 @@ static char_range disk_split(char_range* text, char sep)
 }
 
 
-// S0:NAME[,NAME...]: "01, FILES SCRATCHED,nn,00" with the number scratched
+// Scratch the files a pattern in 'spec' matches, adding their number to
+// '*total'. Gives a code of the 1541
+static int disk_scratch_matches(disk_device* dev, const file_spec* spec, size_t* total)
+{
+    drive_directory dir;
+    int code = dev->disk->ops->directory(dev->disk, &dir);
+    for (size_t i = 0; code == DOS_OK && i < dir.count; ++i) {
+        file_spec one;
+        if (disk_matches(spec->name, dir.entries[i].name)
+            && disk_entry_spec(&dir.entries[i], spec->type, &one)) {
+            size_t count = 0;
+            code = dev->disk->ops->scratch(dev->disk, &one, &count);
+            *total += count;
+        }
+    }
+    drive_directory_free(&dir);
+    return code;
+}
+
+
+// S0:NAME[,NAME...]: "01, FILES SCRATCHED,nn,00" with the number scratched.
+// A name may be a pattern, which scratches every file it matches
 static void disk_scratch(disk_device* dev, char_range names)
 {
     size_t total = 0;
     while (names.len > 0) {
         file_spec spec;
-        if (!disk_name(dev, disk_split(&names, ','), &spec)) {
+        if (!disk_name(dev, disk_split(&names, ','), &spec, true)) {
             return;
         }
         size_t count = 0;
-        int code = dev->disk->ops->scratch(dev->disk, &spec, &count);
+        int code = disk_wild(&spec) ? disk_scratch_matches(dev, &spec, &count)
+                                    : dev->disk->ops->scratch(dev->disk, &spec, &count);
+        total += count;
         if (code != DOS_OK) {
             disk_message(dev, code, 0, 0);
             return;
         }
-        total += count;
     }
     disk_message(dev, DOS_SCRATCHED, (int)total, 0);
 }
@@ -378,7 +431,7 @@ static void disk_rename(disk_device* dev, char_range names)
     file_spec new_name;
     file_spec old;
     char_range first = disk_split(&names, '=');
-    if (!disk_name(dev, first, &new_name) || !disk_name(dev, names, &old)) {
+    if (!disk_name(dev, first, &new_name, false) || !disk_name(dev, names, &old, false)) {
         return;
     }
     disk_message(dev, dev->disk->ops->rename(dev->disk, &new_name, &old), 0, 0);
@@ -391,14 +444,14 @@ static void disk_copy(disk_device* dev, char_range names)
 {
     drive* disk = dev->disk;
     file_spec new_name;
-    if (!disk_name(dev, disk_split(&names, '='), &new_name)) {
+    if (!disk_name(dev, disk_split(&names, '='), &new_name, false)) {
         return;
     }
     drive_file* to = NULL;
     int code = DOS_OK;
     while (names.len > 0 && code == DOS_OK) {
         file_spec old;
-        if (!disk_name(dev, disk_split(&names, ','), &old)) {
+        if (!disk_name(dev, disk_split(&names, ','), &old, false)) {
             code = -1;
             break;
         }
@@ -759,6 +812,32 @@ RT_STATIC bool disk_open_program(int device, bool save, char_range name)
 }
 
 
+// Open in 'mode' the first file in the directory that the pattern in 'spec'
+// matches, as a 1541 does, in '*file': to read it, to append to it, or to
+// replace it with "@". Gives a code of the 1541: if none matches, "62,FILE
+// NOT FOUND", or "64,FILE TYPE MISMATCH" for "@", as a 1541 says
+static int disk_open_match(disk_device* dev, const file_spec* spec, char type, char mode,
+                           drive_file** file)
+{
+    drive_directory dir;
+    int code = dev->disk->ops->directory(dev->disk, &dir);
+    if (code != DOS_OK) {
+        return code;
+    }
+    code = mode == 'W' ? DOS_TYPE_MISMATCH : DOS_NOT_FOUND;
+    for (size_t i = 0; i < dir.count; ++i) {
+        file_spec one;
+        if (disk_matches(spec->name, dir.entries[i].name)
+            && disk_entry_spec(&dir.entries[i], spec->type, &one)) {
+            code = dev->disk->ops->open(dev->disk, &one, type, mode, spec->replace, file);
+            break;
+        }
+    }
+    drive_directory_free(&dir);
+    return code;
+}
+
+
 static void disk_open_file(disk_device* dev, int sa, char_range name, char type, char mode)
 {
     disk_channel* ch = &dev->channels[sa];
@@ -788,7 +867,14 @@ static void disk_open_file(disk_device* dev, int sa, char_range name, char type,
         type = 'S';
     }
     drive_file* file;
-    int code = dev->disk->ops->open(dev->disk, &spec, type, mode, spec.replace, &file);
+    int code;
+    if (!disk_wild(&spec)) {
+        code = dev->disk->ops->open(dev->disk, &spec, type, mode, spec.replace, &file);
+    } else if (mode == 'W' && !spec.replace) {
+        code = DOS_SYNTAX_NAME;                         // A new file's name is no pattern
+    } else {
+        code = disk_open_match(dev, &spec, type, mode, &file);
+    }
     disk_message(dev, code, 0, 0);
     if (code == DOS_OK) {
         ch->file = file;

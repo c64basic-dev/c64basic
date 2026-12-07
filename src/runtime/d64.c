@@ -158,6 +158,7 @@ RT_STATIC bool d64_read(const unsigned char* bytes, size_t size, drive_image* im
     size_t cap = 0;
     unsigned track = bam[0];
     unsigned sector = bam[1];
+    size_t used = 0;
     for (unsigned count = 0; track != 0; ++count) {
         const unsigned char* block = d64_sector(&disk, track, sector);
         if (!block || count >= d64_sectors(D64_DIR_TRACK)) {
@@ -169,14 +170,27 @@ RT_STATIC bool d64_read(const unsigned char* bytes, size_t size, drive_image* im
         for (unsigned slot = 0; slot < 8; ++slot) {
             const unsigned char* entry = block + slot * 32u;
             unsigned kind = entry[2];
-            if (kind == 0 || image->count == D64_ENTRIES_MAX) {
-                continue;       // A file scratched, or an empty entry
+            if (kind != 0 && used == D64_ENTRIES_MAX) {
+                continue;
             }
             if (image->count == cap) {
                 cap = cap < 16 ? 16 : cap * 2;
                 files = (drive_image_file*)xrealloc(files, alloc_mul(cap, sizeof(drive_image_file)));
             }
             drive_image_file* file = &files[image->count++];
+            if (kind == 0) {
+                // A file scratched, or an entry never used: a place a new
+                // file takes, as on a 1541
+                file->name = d64_text(entry, 0);
+                file->type = '\0';
+                file->locked = false;
+                file->closed = true;
+                file->blocks = 0;
+                file->data = NULL;
+                file->size = 0;
+                continue;
+            }
+            ++used;
             file->name = d64_text(entry + 5, 16);
             static const char types[] = "DSPUL";
             file->type = (kind & 7u) < 5 ? types[kind & 7u] : 'D';
@@ -200,6 +214,28 @@ RT_STATIC bool d64_read(const unsigned char* bytes, size_t size, drive_image* im
         track = block[0];
         sector = block[1];
     }
+    // The places after the last file are not kept: a new file comes last
+    while (image->count > 0 && files[image->count - 1].type == '\0') {
+        xfree((char*)files[--image->count].name);
+    }
     image->files = files;
+    return true;
+}
+
+
+RT_STATIC bool d64_petscii_name(char_range name, unsigned char out[16], size_t* len)
+{
+    *len = 0;
+    while (name.len > 0 && *len < 16) {
+        codepoint ch;
+        size_t used = utf8_decode_lenient(&ch, name.str, name.len);
+        int code = petscii_of(ch);
+        if (code < 0) {
+            return false;
+        }
+        out[(*len)++] = (unsigned char)code;
+        name.str += used;
+        name.len -= used;
+    }
     return true;
 }

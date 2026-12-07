@@ -430,7 +430,11 @@ static void test_d64(void)
     TEST(open_file(disk, "ONE", 'R', &file) == DOS_OK);
     TEST(disk->ops->read(file) == back[0]);
     TEST(disk->ops->close(file) == DOS_OK);
-    TEST(open_file(disk, "one", 'R', &file) == DOS_NOT_FOUND);
+    // Names are compared as PETSCII, so lower case is upper case
+    TEST(open_file(disk, "one", 'R', &file) == DOS_OK);
+    TEST(disk->ops->close(file) == DOS_OK);
+    TEST(open_file(disk, "\xE2\x82\xAC", 'R', &file) == DOS_NOT_FOUND);
+    TEST(open_file(disk, "\xE2\x82\xAC,S,W", 'W', &file) == DOS_SYNTAX_NAME);
     TEST(open_file(disk, "BIG,S,W", 'W', &file) == DOS_OK);
     int code = DOS_OK;
     for (int i = 0; i < 6 * 254 && code == DOS_OK; ++i) {
@@ -458,6 +462,186 @@ static void test_d64(void)
     TEST(!d64_read(bytes, 1000, &image, &problem) && problem != NULL);
     dir[3] = 40;                                // A track that is not there
     TEST(!d64_read(bytes, sizeof(bytes), &image, &problem));
+}
+
+
+// The sectors of 'track' of a 1541
+static unsigned sectors_of(unsigned track)
+{
+    return track <= 17 ? 21 : track <= 24 ? 19 : track <= 30 ? 18 : 17;
+}
+
+
+// Write an empty .d64 image, as a 1541 formats it, to the file 'name'
+static void make_image(const char* name)
+{
+    static unsigned char bytes[683 * 256];
+    memset(bytes, 0, sizeof(bytes));
+    unsigned char* bam = bytes + 357 * 256;
+    bam[0] = 18;
+    bam[1] = 1;
+    bam[2] = 0x41;
+    for (unsigned t = 1; t <= 35; ++t) {
+        unsigned n = sectors_of(t);
+        uint32_t bits = (1u << n) - 1;
+        if (t == 18) {
+            bits &= ~3u;            // The BAM and the first block of the directory
+            n -= 2;
+        }
+        bam[4 * t] = (unsigned char)n;
+        bam[4 * t + 1] = (unsigned char)(bits & 255u);
+        bam[4 * t + 2] = (unsigned char)(bits >> 8 & 255u);
+        bam[4 * t + 3] = (unsigned char)(bits >> 16);
+    }
+    memset(bam + 0x90, 0xA0, 27);
+    memcpy(bam + 0x90, "EMPTY", 5);
+    memcpy(bam + 0xA2, "XY", 2);
+    memcpy(bam + 0xA5, "2A", 2);
+    bytes[358 * 256 + 1] = 0xFF;
+    make_file(name, (const char*)bytes, sizeof(bytes));
+}
+
+
+// Write 'count' bytes of 'ch' to a new file 'name' ("NAME,S,W") of 'disk'
+static int write_bytes(drive* disk, const char* name, uint32_t ch, size_t count)
+{
+    drive_file* file;
+    int code = open_file(disk, name, 'W', &file);
+    for (size_t i = 0; i < count && code == DOS_OK; ++i) {
+        code = disk->ops->write(file, ch);
+    }
+    if (file) {
+        int closed = disk->ops->close(file);
+        code = code == DOS_OK ? closed : code;
+    }
+    return code;
+}
+
+
+// The bytes of the file 'name' of 'disk', how many and their sum
+static bool holds(drive* disk, const char* name, size_t count, uint32_t sum)
+{
+    drive_file* file;
+    if (open_file(disk, name, 'R', &file) != DOS_OK) {
+        return false;
+    }
+    size_t n = 0;
+    uint32_t total = 0;
+    for (int32_t ch = disk->ops->read(file); ch >= 0; ch = disk->ops->read(file)) {
+        ++n;
+        total += (uint32_t)ch;
+    }
+    disk->ops->close(file);
+    return n == count && total == sum;
+}
+
+
+// The blocks free on 'disk', and that its image reads as one
+static uint64_t blocks_free(drive* disk)
+{
+    drive_directory dir;
+    uint64_t free = disk->ops->directory(disk, &dir) == DOS_OK ? dir.free : 99999;
+    drive_directory_free(&dir);
+    return free;
+}
+
+
+// A .d64 image while the program runs: what is written is in the image
+// file, as a 1541 would keep it, so another disk made from it reads it; the
+// blocks are counted, the directory grows, and "@", append, scratch and
+// rename work on it
+static void test_d64_drive(void)
+{
+    make_image("DRVIMG.D64");
+    drive* disk = d64_drive_new(in_dir("DRVIMG.D64"), false);
+    TEST(blocks_free(disk) == 664);
+    TEST(write_bytes(disk, "HELLO,S,W", 'h', 300) == DOS_OK);
+    TEST(holds(disk, "HELLO", 300, 300 * 'h'));
+    TEST(blocks_free(disk) == 662);
+    d64_drive_free(disk);
+
+    // Read again from the file, by another disk
+    disk = d64_drive_new(in_dir("DRVIMG.D64"), false);
+    TEST(holds(disk, "hello", 300, 300 * 'h'));
+    drive_file* file;
+    TEST(open_file(disk, "HELLO,S,A", 'A', &file) == DOS_OK);
+    for (int i = 0; i < 10; ++i) {
+        TEST(disk->ops->write(file, 'a') == DOS_OK);
+    }
+    TEST(disk->ops->close(file) == DOS_OK);
+    TEST(holds(disk, "HELLO", 310, 300 * 'h' + 10 * 'a'));
+    TEST(blocks_free(disk) == 662);
+    TEST(write_bytes(disk, "HELLO,P,W", 'x', 1) == DOS_EXISTS);
+    TEST(write_bytes(disk, "@0:HELLO,P,W", 'x', 1) == DOS_OK);
+    TEST(holds(disk, "HELLO,P", 1, 'x'));
+    TEST(blocks_free(disk) == 663);
+    TEST(write_bytes(disk, "OTHER,S,W", 'o', 0) == DOS_OK);
+    TEST(blocks_free(disk) == 662);
+
+    // The directory grows past its first block of 8 files
+    char name[32];
+    for (int i = 0; i < 18; ++i) {
+        snprintf(name, sizeof(name), "F%d,S,W", i);
+        TEST(write_bytes(disk, name, 'f', 1) == DOS_OK);
+    }
+    drive_directory dir;
+    TEST(disk->ops->directory(disk, &dir) == DOS_OK);
+    TEST(dir.count == 20 && dir.free == 644);
+    if (dir.count == 20) {
+        TEST(strcmp(dir.entries[0].name, "HELLO") == 0 && dir.entries[0].type == 'P');
+        TEST(strcmp(dir.entries[19].name, "F17") == 0);
+    }
+    TEST(strcmp(dir.name, "EMPTY") == 0 && strcmp(dir.id, "XY 2A") == 0);
+    drive_directory_free(&dir);
+    d64_drive_free(disk);
+
+    disk = d64_drive_new(in_dir("DRVIMG.D64"), false);
+    TEST(holds(disk, "F17", 1, 'f'));
+    file_spec spec;
+    size_t count = 0;
+    TEST(fspec_parse_disk(&spec, range_z("F3")) == fspec_ok);
+    TEST(disk->ops->scratch(disk, &spec, &count) == DOS_OK && count == 1);
+    TEST(blocks_free(disk) == 645);
+    file_spec to;
+    TEST(fspec_parse_disk(&to, range_z("NEW")) == fspec_ok);
+    TEST(fspec_parse_disk(&spec, range_z("F4")) == fspec_ok);
+    TEST(disk->ops->rename(disk, &to, &spec) == DOS_OK);
+    TEST(holds(disk, "NEW", 1, 'f'));
+    // The entry that F3 had is taken by a new file
+    TEST(write_bytes(disk, "AGAIN,S,W", 'g', 1) == DOS_OK);
+    TEST(disk->ops->directory(disk, &dir) == DOS_OK);
+    TEST(dir.count == 20 && dir.count > 5 && strcmp(dir.entries[5].name, "AGAIN") == 0);
+    drive_directory_free(&dir);
+
+    // A full disk is "72,DISK FULL"; what was written before is kept, as
+    // c1541 of VICE does
+    TEST(write_bytes(disk, "BIG,S,W", 'b', 700 * 254) == DOS_DISK_FULL);
+    TEST(holds(disk, "BIG", 644 * 254, 644 * 254 * 'b'));
+    TEST(blocks_free(disk) == 0);
+    d64_drive_free(disk);
+
+    // The image reads as one, its chains whole
+    FILE* fp = fopen(in_dir("DRVIMG.D64"), "rb");
+    static unsigned char bytes[683 * 256];
+    size_t size = fp ? fread(bytes, 1, sizeof(bytes), fp) : 0;
+    if (fp) {
+        fclose(fp);
+    }
+    drive_image image;
+    const char* problem;
+    TEST(size == sizeof(bytes) && d64_read(bytes, size, &image, &problem));
+    TEST(image.count == 21 && image.free == 0);
+    d64_image_free(&image);
+
+    // Read-only, and an image that is not there
+    disk = d64_drive_new(in_dir("DRVIMG.D64"), true);
+    TEST(holds(disk, "NEW", 1, 'f'));
+    TEST(write_bytes(disk, "X,S,W", 'x', 1) == DOS_WRITE_PROTECT);
+    d64_drive_free(disk);
+    disk = d64_drive_new(in_dir("DRVNONE.D64"), false);
+    TEST(open_file(disk, "X", 'R', &file) == DOS_NOT_READY);
+    d64_drive_free(disk);
+    remove(in_dir("DRVIMG.D64"));
 }
 
 
@@ -490,5 +674,6 @@ void test_dirdrive(void)
     test_embedded();
     test_read_only();
     test_d64();
+    test_d64_drive();
     test_not_ready();
 }

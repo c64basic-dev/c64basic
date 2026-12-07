@@ -760,6 +760,15 @@ RT_STATIC void rt_disk_image(int device, const drive_image* image, bool read_onl
 }
 
 
+// A .d64 image 'path' as device 'device', read when the program starts and
+// written whenever it is changed, as --disk with a .d64 image says;
+// read-only with ",ro"
+RT_STATIC void rt_disk_d64(int device, const char* path, bool read_only)
+{
+    disk_attach(device, d64_drive_new(path, read_only));
+}
+
+
 // OPEN in 'line'. The keyboard (0), the screen (3), the printer (4) and the
 // disk drives that --disk gives (8 to 15) can be opened; the printer writes
 // to standard output, as the screen does. The name is borrowed; only a disk
@@ -1512,15 +1521,15 @@ static uint64_t rt_count(floating num, line_number line, const char* what)
 
 
 // The number of ON in 'line': which of its line numbers to go to, counted
-// from 1, truncated; 0 and a number past the last line number, however
-// large, go on after ON. Only a negative number is an error, see rt_count()
+// from 1, truncated; 0 and a number past the last line number go on after
+// ON. As on the C64, it must be from 0 to 255 (also not -0.5)
 RT_STATIC int rt_on(floating num, line_number line)
 {
-    if (num < 0) {
-        rt_fail(line, "Illegal quantity: the number of ON is $F, but must not be negative",
+    if (!(num >= 0 && num < 256)) {
+        rt_fail(line, "Illegal quantity: the number of ON is $F, but must be from 0 to 255",
                 num);
     }
-    return num < (floating)INT_MAX ? (int)num : 0;
+    return (int)num;
 }
 
 

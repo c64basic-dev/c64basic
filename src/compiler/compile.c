@@ -311,10 +311,7 @@ void compile_disk_option(compile_options* options, const char* arg)
     path_parts parts;
     path_split(&parts, path);
     bool image = iequals_rz(path_extension(&parts), ".d64");
-    if (image && !embed) {
-        msg_error("--disk $Z: .d64 images can only be embedded yet, with ,embed", arg);
-    }
-    if (image) {
+    if (image && embed) {
         drive_image read;
         const char* problem = codegen_read_image(path, &read);
         if (problem) {

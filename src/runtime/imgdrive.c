@@ -1,4 +1,5 @@
 #include <runtime/alloc.h>
+#include <runtime/chars.h>
 #include <runtime/drive.h>
 #include <runtime/filespec.h>
 #include <runtime/types.h>
@@ -12,7 +13,8 @@
 
 // A disk that is an embedded image of a 1541 disk, in the memory, as
 // described in etc/disk.txt. It works as a 1541 with that disk does: a name
-// is the name as written, compared exactly, at most 16 characters; a file
+// is compared as its PETSCII, at most 16 characters, so a lower-case letter
+// is the upper-case one, as on a C64 in either character set; a file
 // has its type beside its name, not as an extension; every file is bytes;
 // the files are in the order of the directory, new ones last; and the
 // blocks free are counted, so a disk can be full. A file is read where its
@@ -29,6 +31,8 @@ typedef struct img_file img_file;
 // A file
 struct img_file {
     char*                   name;       // In UTF-8, at most 16 characters
+    unsigned char           pet[16];    // The name in PETSCII
+    size_t                  pet_len;
     char                    type;       // 'P', 'S', 'U', 'L' or 'D'
     bool                    locked;
     bool                    closed;     // Not a splat file
@@ -99,11 +103,17 @@ static uint64_t img_blocks(size_t size)
 }
 
 
-// The file 'name' on 'disk', or NULL
+// The file named 'name' on 'disk', compared as PETSCII, or NULL
 static img_file* img_find(const img_drive* disk, const char* name)
 {
+    unsigned char pet[16];
+    size_t len;
+    if (!d64_petscii_name(range_z(name), pet, &len)) {
+        return NULL;
+    }
     for (img_file* file = disk->files; file; file = file->next) {
-        if (!file->replaces && strcmp(file->name, name) == 0) {
+        if (file->type && !file->replaces && file->pet_len == len
+            && memcmp(file->pet, pet, len) == 0) {
             return file;
         }
     }
@@ -116,7 +126,7 @@ static size_t img_count(const img_drive* disk)
 {
     size_t count = 0;
     for (const img_file* file = disk->files; file; file = file->next) {
-        ++count;
+        count += file->type != '\0';
     }
     return count;
 }
@@ -131,12 +141,18 @@ static void img_free_file(img_file* file)
 
 
 // Take 'file' out of the directory of 'disk', with its blocks; it is freed
-// when nothing is open on it
+// when nothing is open on it. Its place is kept, as an entry with no file
+// that a new file takes, as on a 1541
 static void img_unlink(img_drive* disk, img_file* file)
 {
     for (img_file** link = &disk->files; *link; link = &(*link)->next) {
         if (*link == file) {
-            *link = file->next;
+            img_file* hole = (img_file*)xmalloc(sizeof(img_file));
+            memset(hole, 0, sizeof(img_file));
+            hole->name = img_copy("", 0);
+            hole->closed = true;
+            hole->next = file->next;
+            *link = hole;
             break;
         }
     }
@@ -155,6 +171,9 @@ static img_file* img_add(img_drive* disk, char* name, char type, const unsigned 
 {
     img_file* file = (img_file*)xmalloc(sizeof(img_file));
     file->name = name;
+    if (!d64_petscii_name(range_z(name), file->pet, &file->pet_len)) {
+        file->pet_len = 0;      // Never found, as no name in PETSCII is empty
+    }
     file->type = type;
     file->locked = false;
     file->closed = true;
@@ -205,6 +224,12 @@ static int img_open_file(drive* base, const file_spec* spec, char type, char mod
     char* name = img_name(spec);
     img_file* file = img_find(disk, name);
     if (mode == 'W') {
+        unsigned char pet[16];
+        size_t pet_len;
+        if (!d64_petscii_name(range_z(name), pet, &pet_len)) {
+            xfree(name);
+            return DOS_SYNTAX_NAME;     // A name a 1541 cannot hold
+        }
         if (file && !replace) {
             xfree(name);
             return DOS_EXISTS;
@@ -217,7 +242,24 @@ static int img_open_file(drive* base, const file_spec* spec, char type, char mod
             xfree(name);
             return DOS_DISK_FULL;
         }
-        img_file* added = img_add(disk, name, type ? type : 'S', NULL, 0, 0);
+        img_file* added = NULL;
+        if (!file) {
+            // A new file takes the first entry with no file, as on a 1541
+            for (img_file* hole = disk->files; hole && !added; hole = hole->next) {
+                if (hole->type == '\0') {
+                    added = hole;
+                }
+            }
+        }
+        if (added) {
+            xfree(added->name);
+            added->name = name;
+            memcpy(added->pet, pet, pet_len);
+            added->pet_len = pet_len;
+            added->type = type ? type : 'S';
+        } else {
+            added = img_add(disk, name, type ? type : 'S', NULL, 0, 0);
+        }
         added->replaces = file;
         *out = img_new_open(disk, added, true, 0);
         return DOS_OK;
@@ -356,6 +398,12 @@ static int img_rename(drive* base, const file_spec* new_name, const file_spec* o
         return DOS_NOT_FOUND;
     }
     char* to = img_name(new_name);
+    unsigned char pet[16];
+    size_t pet_len;
+    if (!d64_petscii_name(range_z(to), pet, &pet_len)) {
+        xfree(to);
+        return DOS_SYNTAX_NAME;
+    }
     if (img_find(disk, to)) {
         xfree(to);
         return DOS_EXISTS;
@@ -366,6 +414,8 @@ static int img_rename(drive* base, const file_spec* new_name, const file_spec* o
     }
     xfree(file->name);
     file->name = to;
+    memcpy(file->pet, pet, pet_len);
+    file->pet_len = pet_len;
     return DOS_OK;
 }
 
@@ -379,6 +429,9 @@ static int img_directory(drive* base, drive_directory* dir)
     dir->entries = (drive_entry*)xmalloc(alloc_mul(count ? count : 1, sizeof(drive_entry)));
     dir->count = 0;
     for (const img_file* file = disk->files; file; file = file->next) {
+        if (file->type == '\0') {
+            continue;
+        }
         drive_entry* entry = &dir->entries[dir->count++];
         entry->name = img_copy(file->name, strlen(file->name));
         entry->type = file->type;

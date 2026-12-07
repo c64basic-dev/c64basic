@@ -26,4 +26,11 @@ typedef enum {
 RT_EXTERN codepoint petscii_unicode(petscii_charset set, unsigned char code);
 
 
+// The PETSCII code of the Unicode character 'ch': as in the character set
+// of upper case and graphics if it is there, otherwise as in that of lower
+// and upper case, so a lower-case letter is the same code as the upper-case
+// one, as what is typed is in either set on the C64; -1 if neither has it
+RT_EXTERN int petscii_of(codepoint ch);
+
+
 #endif // RUNTIME_PETSCII_H

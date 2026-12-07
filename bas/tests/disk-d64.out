@@ -1,0 +1,23 @@
+ 1 FILES SCRATCHED 1 
+ 0 OK
+ 0 OK
+ 604  46706 
+REPLACED
+DATA 5 
+ 62 FILE NOT FOUND
+ 0 "WORK            " W1 2A
+ 3    "SCORES"           SEQ  
+ 2    "PROG"             PRG  
+ 1    "FILE1"            SEQ  
+ 1    "FILE2"            SEQ  
+ 1    "LATE"             USR  
+ 1    "FILE4"            SEQ  
+ 1    "RENAMED"          SEQ  
+ 1    "FILE6"            SEQ  
+ 1    "FILE7"            SEQ  
+ 1    "FILE8"            SEQ  
+ 1    "FILE9"            SEQ  
+ 1    "FILE10"           SEQ  
+ 1    "FILE11"           SEQ  
+ 1    "FILE12"           SEQ  
+ 647 BLOCKS FREE.             

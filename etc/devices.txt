@@ -15,15 +15,15 @@ On the C64 every device has a number. These can be opened:
 
     0       the keyboard    standard input, as for INPUT and GET
     3       the screen      standard output, as for PRINT
-    4       the printer     standard output too, for now
+    4       the printer     standard output too (etc/environment.txt)
     8-15    disk drives     directories, given with --disk, or embedded in
                             the program (etc/disk.txt);
                             by default 8 is the working directory
 
 The others are an error when opened, saying why:
 
-    1       the tape            not supported
-    2       RS-232              not supported
+    1       the tape            not supported, by choice
+    2       RS-232              not supported, by choice
     8-15    disk drives         there is no disk, if --disk gives none
     16-30   disk drives         not supported
     others                      there is no such device
@@ -81,8 +81,8 @@ makes PRINT write to the file from now on, first writing the list, if
 there is one. PRINT# to any file, or CLOSE of the file, makes PRINT write
 to the screen again.
 
-As the printer and the screen are both standard output for now, CMD to
-either shows no difference in the output.
+As the printer and the screen are both standard output, CMD to either
+shows no difference in the output.
 
 
 INPUT# and GET#
@@ -128,11 +128,9 @@ See etc/keyboard.txt for how values are read and what is a key.
 Open points
 -----------
 
-- Where the printer writes: an option to send it to a file, or to a
-  real printer.
-- The tape (device 1) and RS-232 (device 2) are not planned, but are a
-  possible way to go later: a tape as an image file, RS-232 as a serial
-  port or a network connection.
+The printer as anything but standard output, the tape and RS-232 are left
+out by choice (etc/environment.txt).
+
 - Reading from the screen, which on the C64 reads what is on the screen
   where the cursor is.
 - On the C64 a file number of 128 or more makes PRINT# end lines with CR

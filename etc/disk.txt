@@ -73,8 +73,8 @@ out, so the design must leave room for all of them:
    program as far as it is used. It is lost when the program ends.
 5. A directory in the native file system at run time. It is persistent.
 
-Settled: 5 is the most useful, and comes first. 4 and 2 are made too,
-read-only or read-write; 1 and 3 are to come.
+Settled: 5 is the most useful, and comes first. 2, 3 and 4 are made too,
+read-only or read-write; 1 is to come.
 
 They differ along two lines: what the disk is made of (a structure of its
 own, a .d64 image, or a native directory), and where its contents live
@@ -93,8 +93,8 @@ rebuild; they are described in CLAUDE.md.
 The devices are controlled at compile-time using --disk=<device>:<.d64-file>
 or --disk=<device>:<directory>. Device is 8-15, and usually 8 is used.
 <directory> can be '.'. If not --disk option is used, '--disk=8:.' is default.
-The generated program then sets up its disks when it starts. A .d64 image
-can only be embedded yet. Devices 16 to 30 are not supported.
+The generated program then sets up its disks when it starts. Devices 16 to
+30 are not supported.
 
 Settled: modes after the path say what kind of disk it is:
 
@@ -127,7 +127,6 @@ Settled: modes after the path say what kind of disk it is:
       --disk=8:games.d64,embed       2, read-only
       --disk=8:games.d64,embed,rw    2, read-write in the memory
 
-  A .d64 image at run time, 3, is not supported yet.
 
 Settled: an embedded directory is the directory as it was when the
 program was compiled, and works as it would:
@@ -156,18 +155,47 @@ them (etc/unsupported.txt). It works as a 1541 with that disk does:
   A splat file that is broken is taken as empty. The last block of a file
   that says it ends before its data, as one cut off when the disk was full
   can, is read whole, as a 1541 and VICE do.
-- Names are compared as they are, at most 16 characters, without
+- Names are compared as PETSCII, at most 16 characters, without
   extensions; the type is beside the name, as on a 1541. So "DEL/2" is a
-  name like any other, and "scores" is not "SCORES". The PETSCII of the
+  name like any other. A lower-case letter is the PETSCII of the upper-case
+  one, as typed on a C64 in its other character set, so "scores" finds
+  "SCORES"; a name with a character PETSCII does not have, such as "€",
+  is never found, and "33,SYNTAX ERROR" when written. The PETSCII of the
   names is shown as in the character set of upper case and graphics.
 - Every file is bytes.
 - The directory keeps the order of the image, and the name, ID and blocks
-  free of its BAM. A new file comes last; one replaced with "@" keeps its
-  place.
+  free of its BAM. A new file takes the first entry with no file, such as
+  one of a file scratched, as on a 1541, otherwise it comes last; one
+  replaced with "@" keeps its place.
 - The blocks free are counted as files are written and scratched, and a
   disk that is full is "72,DISK FULL", as is one with 144 files.
 - A splat file cannot be read: "60,WRITE FILE OPEN". A locked file ("<")
   is not scratched. DEL files are shown, as a 1541 shows them.
+
+Settled: a .d64 image at run time (--disk=8:work.d64) works as an embedded
+one does, and what a program writes is on the image, for c1541, VICE and
+a 1541 to read:
+
+- The image is read when the program starts. If it is not there, or not an
+  image that can be read, the disk is "74,DRIVE NOT READY".
+- It is written again, whole, whenever a file written is closed, a file is
+  scratched or renamed: to a new file first, which then replaces it, so a
+  failure leaves the old image whole ("25,WRITE ERROR").
+- Only what changes is changed, as a 1541 changes it: the blocks of a file,
+  its entry in the directory, a new block of the directory on track 18
+  when it is full, and the BAM. Everything else on the disk, such as REL
+  files and the errors of an image with them, is kept as it is.
+- A file is written in free blocks, from the tracks next to the directory
+  outwards, not always where a 1541 would put it, but as a 1541 reads it.
+  c1541 -validate finds nothing to change.
+- A file being written is in the memory until it is closed; until then it
+  is a splat file in the directory, and its blocks are counted. A file
+  that is replaced with "@", or appended to, keeps its place in the
+  directory.
+- A file that fills the disk is "72,DISK FULL", and keeps what was
+  written before, as c1541 does.
+- Another program changing the image while the program runs is not seen,
+  and is lost when the image is written again.
 
 
 Names
@@ -295,8 +323,8 @@ Settled: rules for that care, on a disk in a native directory:
 
 Settled: only the first step of the 1541 is done, which is what most
 programs use. The rest is left out by choice, and listed in
-etc/unsupported.txt: wildcards, REL files, the buffers and block commands,
-the commands on the drive's memory, and N.
+etc/environment.txt: REL files, the buffers and block commands, the
+commands on the drive's memory, and N.
 
 The first step, on a native directory first, and on a .d64 image later:
 
@@ -334,6 +362,15 @@ The first step, on a native directory first, and on a .d64 image later:
   the type of the first), I0 and V0
   (which do nothing), and UJ and UI (reset, which gives the 73 again). Any
   other command is "31,SYNTAX ERROR".
+- Wildcards in CBM names, as on a 1541: "?" is any character and "*" the
+  rest of the name, so "*" is only of use at the end. Reading, appending
+  (A) and replacing ("@") take the first file in the directory that
+  matches, and a type given must then be its type, or it is "64,FILE TYPE
+  MISMATCH"; no match is "62,FILE NOT FOUND", and for "@" "64,FILE TYPE
+  MISMATCH", as a 1541 says. S scratches every file that
+  matches, and counts them. The name of a new file may not have them,
+  "33,SYNTAX ERROR", nor may the names of R and C, "30,SYNTAX ERROR". In a native path "*" and "?" are characters like any
+  other. The directory, "$", has patterns of its own (The directory below).
 - The codes of the error channel: 00 OK, 01 FILES SCRATCHED, 26 WRITE
   PROTECT ON (a disk that cannot be written), 30 to 34 SYNTAX ERROR, 60
   WRITE FILE OPEN, 61 FILE NOT OPEN, 62 FILE NOT FOUND, 63 FILE EXISTS, 64

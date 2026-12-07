@@ -135,14 +135,14 @@ Here: Any count or position. A count or position past the end of the
 Means: A negative count and MID$ from position 0 are still errors.
 
 
-ON, TAB( and SPC(
------------------
+TAB( and SPC(
+-------------
 
 C64:  The number must be from 0 to 255.
 Here: Any number from 0 up.
-Means: ON with a number past its last line number goes on after ON,
-       however large the number. TAB( and SPC( may go past column 255. A
-       negative number is still an error, as on the C64 (also -0.5).
+Means: TAB( and SPC( may go past column 255. A negative number is still
+       an error, as on the C64 (also -0.5). The number of ON must be from
+       0 to 255, as on the C64.
 
 
 Arrays
