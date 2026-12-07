@@ -330,7 +330,8 @@ The modules:
   `rt_offset()`, is `RT_NOINLINE`, so the fast way stays small enough for
   the C compiler to copy into the program. bas/bench/ has benchmarks that
   print their results, so C compilers cannot leave out their work, and
-  `bas/bench/run.sh` times them. `c64basicc -O0` (`compile_load()` with
+  `bas/bench/run.sh` times them, beside the same programs written by hand
+  in C (`NAME.c`) or, for strings, C++ (`NAME.cc`). `c64basicc -O0` (`compile_load()` with
   `optimize` false) leaves out `analyse_integers()` and forgets what
   `analyse_stack()` found, so the code keeps every check and frame; the
   tests in `bas/tests/` are run both ways (`.O0.ok`). A statement with more than one
