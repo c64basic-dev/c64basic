@@ -411,6 +411,10 @@ static void test_typed_stmts(void)
     parse_check("LOAD \"X\",8,1", "LOAD(\"X\", 8, 1)");
     parse_check("SAVE \"X\",8", "SAVE(\"X\", 8)");
     parse_check("VERIFY N$", "VERIFY(N$)");
+    parse_check("SYSTEM \"ls\"", "SYSTEM(\"ls\")");
+    parse_check("SYSTEM C$+\"X\":PRINT ST", "SYSTEM(concat(C$, \"X\")): PRINT(ST)");
+    parse_error_check("SYSTEM 1", "       ^\nerror: Type mismatch: string expected\n");
+    parse_error_check("SYSTEM", "      ^\nerror: Syntax error\n");
 
     parse_error_check("POKE 1", "      ^\nerror: Syntax error\n");
     parse_error_check("POKE 1,2,3", "        ^\nerror: ':' or end of line expected\n");
@@ -764,6 +768,7 @@ static void test_functions(void)
     parse_check("A=SIN(X)", "LET(A, SIN(X))");
     parse_check("A=SQR(X)", "LET(A, SQR(X))");
     parse_check("A$=STR$(1)", "LET(A$, STR$(1))");
+    parse_check("A$=ENV$(\"HOME\")", "LET(A$, ENV$(\"HOME\"))");
     parse_check("A=TAN(X)", "LET(A, TAN(X))");
     parse_check("A=USR(1)", "LET(A, USR(1))");
     parse_check("A=VAL(\"1\")", "LET(A, VAL(\"1\"))");
@@ -835,6 +840,7 @@ static void test_types(void)
     TEST(result_of("SIN(1)") == r_number);
     TEST(result_of("SQR(1)") == r_number);
     TEST(result_of("STR$(1)") == r_string);
+    TEST(result_of("ENV$(\"X\")") == r_string);
     TEST(result_of("TAN(1)") == r_number);
     TEST(result_of("USR(1)") == r_number);
     TEST(result_of("VAL(\"1\")") == r_number);

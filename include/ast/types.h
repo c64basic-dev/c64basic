@@ -108,6 +108,7 @@ typedef enum {
     e_ATN,
     e_CHR_dollar,
     e_COS,
+    e_ENV_dollar,       // Ours: a variable of the environment
     e_EXP,
     e_FRE,
     e_INT,
@@ -175,6 +176,7 @@ typedef enum {
     s_SAVE,
     s_STOP,
     s_SYS,
+    s_SYSTEM,           // Ours: a command for the system's shell
     s_VERIFY,
     s_WAIT,
     s_end_of_values,

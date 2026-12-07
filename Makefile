@@ -491,9 +491,9 @@ MATRIX.BUILD := $(if $(IF_WINDOWS),,msc msc++)
 # chapters in this order, with a page of contents, out/manual/index.html.
 # Made by HOST, as it does not depend on the compiler
 MANUAL.FILES := $(addprefix etc/,limits.txt environment.txt unsupported.txt \
-                  optimizing.txt arguments.txt pipes.txt screen.txt keyboard.txt \
-                  devices.txt disk.txt filenames.txt petscii.txt memory.txt \
-                  copyright.txt)
+                  optimizing.txt arguments.txt system.txt pipes.txt screen.txt \
+                  keyboard.txt devices.txt disk.txt filenames.txt petscii.txt \
+                  memory.txt copyright.txt)
 MANUAL.DIR   := out/manual
 TXT2HTML     := out/$(HOST)/bin/txt2html$(HOST.X)
 

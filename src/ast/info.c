@@ -45,6 +45,7 @@ static const ast_stmt_info stmt_info[] = {
     { s_SAVE,       "SAVE",     "|SNN" },
     { s_STOP,       "STOP",     "" },
     { s_SYS,        "SYS",      "N" },
+    { s_SYSTEM,     "SYSTEM",   "S" },
     { s_VERIFY,     "VERIFY",   "|SNN" },
     { s_WAIT,       "WAIT",     "NN|N" },
 };
@@ -85,6 +86,7 @@ static const ast_expr_info expr_info[] = {
     { e_ATN,            "ATN",          'N', "N" },
     { e_CHR_dollar,     "CHR$",         'S', "N" },
     { e_COS,            "COS",          'N', "N" },
+    { e_ENV_dollar,     "ENV$",         'S', "S" },
     { e_EXP,            "EXP",          'N', "N" },
     { e_FRE,            "FRE",          'N', "?" },
     { e_INT,            "INT",          'N', "N" },

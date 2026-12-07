@@ -1149,6 +1149,43 @@ RT_STATIC void screen_finish(ostream* out)
 }
 
 
+RT_STATIC void screen_suspend(ostream* out)
+{
+    screen_state* scr = &runtime.screen;
+    if (scr->full) {
+        screen_show(out, false);
+        screen_send(out, SCREEN_LEAVE);
+    } else if (scr->styled) {
+        screen_send(out, SCREEN_PLAIN);
+    }
+    scr->styled = false;
+    fflush(stdout);
+}
+
+
+RT_STATIC void screen_resume(ostream* out)
+{
+    screen_state* scr = &runtime.screen;
+    if (scr->full) {
+        screen_send(out, SCREEN_ENTER);
+        scr->styled = true;
+        scr->shown_valid = false;
+        scr->cursor_on = false;
+        screen_show(out, false);
+        return;
+    }
+    if (screen_is_terminal()) {
+        if (scr->colour >= 0) {
+            screen_rendition(out, screen_ansi_colour[scr->colour]);
+        }
+        if (screen_reversed()) {
+            screen_rendition(out, 7);
+        }
+    }
+    fflush(stdout);
+}
+
+
 RT_STATIC void screen_restore(bool in_signal)
 {
     screen_state* scr = &runtime.screen;

@@ -1131,6 +1131,29 @@ RT_STATIC floating rt_st(void)
 }
 
 
+// SYSTEM 'command': run it in the shell of the system, with the terminal as
+// it was found, and set ST to its exit status (etc/system.txt)
+RT_STATIC void rt_system(bstring command, line_number line)
+{
+    (void)line;
+    screen_suspend(&std_output);
+    keyboard_restore();
+    fflush(stderr);
+    int status = system_run(bstr_getz(command));
+    screen_resume(&std_output);
+    runtime.memory.ram[MEMORY_ST] = (unsigned char)status;
+}
+
+
+// ENV$('name'): the variable of the environment, "" if it has none. What is
+// not UTF-8 is read as U+FFFD, as the arguments are
+RT_STATIC bstring rt_env(bstring name)
+{
+    const char* value = system_env(bstr_getz(name));
+    return value ? bstr_from_utf8_lenient(range_z(value)) : NULL;
+}
+
+
 // 'num' as an address of the memory for 'what' in 'line': 0 to 65535
 static unsigned rt_address(floating num, line_number line, const char* what)
 {

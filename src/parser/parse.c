@@ -128,6 +128,7 @@ static const builtin_function builtin_functions[] = {
     { t_ATN,           e_ATN },
     { t_CHR_dollar,    e_CHR_dollar },
     { t_COS,           e_COS },
+    { t_ENV_dollar,    e_ENV_dollar },
     { t_EXP,           e_EXP },
     { t_FRE,           e_FRE },
     { t_INT,           e_INT },
@@ -1488,6 +1489,9 @@ static void parse_all_stmts(ast_stmt_list* list, bool after_then)
                 break;
             case t_SYS:
                 stmt = parse_SYS();
+                break;
+            case t_SYSTEM:
+                stmt = parse_typed_stmt(s_SYSTEM);
                 break;
             case t_VERIFY:
                 stmt = parse_typed_stmt(s_VERIFY);

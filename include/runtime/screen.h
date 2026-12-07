@@ -120,6 +120,17 @@ RT_EXTERN void screen_show(ostream* out, bool cursor);
 RT_EXTERN void screen_finish(ostream* out);
 
 
+// Step aside for a command that writes to the terminal itself, SYSTEM: what
+// has been written to 'out' is shown, and the terminal is set as it was
+// found, out of screen mode and without colour. screen_resume() sets it back
+RT_EXTERN void screen_suspend(ostream* out);
+
+
+// After screen_suspend(): screen mode, which shows the whole screen again,
+// or the colour and reverse in line mode
+RT_EXTERN void screen_resume(ostream* out);
+
+
 // Set the terminal back at the end of the program, without 'out'. In a
 // signal handler, 'in_signal' writes directly, as stdio cannot be used there
 RT_EXTERN void screen_restore(bool in_signal);

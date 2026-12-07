@@ -116,6 +116,8 @@ Some of it may later move into a README.
   how to read lines, and output to a file or pipe.
 - `etc/arguments.txt` - how a program gets the
   arguments of its command line in AR% and AR$().
+- `etc/system.txt` - our own SYSTEM and ENV$: a command for the shell of
+  the system, its exit status in ST, and the variables of the environment.
 - `etc/unsupported.txt` - what this BASIC does not do, by choice or not yet:
   our own limits, where `etc/limits.txt` is about those of the C64. Update
   it whenever something is left out, or comes in.
@@ -196,6 +198,9 @@ the list when adding more:
   `statvfs()` and `getcwd()`; on Windows, `_stat()`, `_access()`,
   `_getcwd()`, `FindFirstFileA()` and `GetDiskFreeSpaceExA()` from
   `<windows.h>`. Every other file of disks is standard C.
+- SYSTEM and ENV$, `src/runtime/system.c`: standard `system()` and
+  `getenv()`, and on POSIX `WIFEXITED()` and `WEXITSTATUS()` from
+  `<sys/wait.h>` for the exit status.
 - `NORETURN` in `runtime/util.h` is C11 `_Noreturn` or C++11
   `[[noreturn]]` where available, and nothing in C99.
 - `// IWYU pragma: keep`, `begin_exports` and `end_exports` are comments

@@ -479,6 +479,11 @@ static void put_owned(generator* g, const ast_expr* expr)
         case e_TI_dollar:
             oputz(&g->out, "clock_hms()");
             break;
+        case e_ENV_dollar:
+            oputz(&g->out, "rt_env(");
+            put_sexpr(g, arg[0]);
+            oputc(&g->out, ')');
+            break;
         case e_STR_dollar:
             oputz(&g->out, "bstr_str(");
             put_expr(g, arg[0]);
@@ -1774,6 +1779,9 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             break;
         case s_VERIFY:
             put_program_stmt(g, stmt, "rt_verify");
+            break;
+        case s_SYSTEM:
+            put_call(g, "rt_system", stmt, 1);
             break;
         case s_PRINT_hash:
             put_PRINT_hash(g, stmt);

@@ -33,6 +33,7 @@
 #include "runtime/rnd.h"
 #include "runtime/screen.h"
 #include "runtime/stats.h"
+#include "runtime/system.h"
 #include "runtime/terminal.h"
 #include "runtime/types.h"
 #include "runtime/unicode.h"

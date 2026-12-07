@@ -234,12 +234,12 @@ static void test_keywords(void)
 {
     static const char* const keywords[] = {
         "ABS", "AND", "ASC", "ATN", "CHR$", "CLOSE", "CLR", "CMD", "CONT",
-        "COS", "DEF", "DIM", "END", "EXP", "FN", "FOR", "FRE", "GET", "GO",
+        "COS", "DEF", "DIM", "END", "ENV$", "EXP", "FN", "FOR", "FRE", "GET", "GO",
         "GOSUB", "GOTO", "IF", "INPUT#", "INPUT", "INT", "LEFT$", "LEN", "LET",
         "LIST", "LOAD", "LOG", "MID$", "NEW", "NEXT", "NOT", "ON", "OPEN", "OR",
         "PEEK", "POKE", "POS", "PRINT#", "PRINT", "READ", "REM", "RESTORE",
         "RETURN", "RIGHT$", "RND", "RUN", "SAVE", "SGN", "SIN", "SPC(", "SQR",
-        "STEP", "STOP", "STR$", "SYS", "TAB(", "TAN", "THEN", "TO", "USR",
+        "STEP", "STOP", "STR$", "SYS", "SYSTEM", "TAB(", "TAN", "THEN", "TO", "USR",
         "VAL", "VERIFY", "WAIT",
     };
     for (size_t i = 0; i < elements(keywords); ++i) {
@@ -258,6 +258,9 @@ static void test_keywords(void)
 
     // A longer keyword wins over a shorter one with the same beginning
     lex_check("INPUT#1", "INPUT#'INPUT#' literal_int'1'");
+    lex_check("SYSTEM\"X\"", "SYSTEM'SYSTEM' literal_str'\"X\"'");
+    lex_check("SYSTE", "SYS'SYS' identifier'TE'");
+    lex_check("ENV(", "identifier'ENV' paren_open'('");
     lex_check("INPUT #1", "INPUT'INPUT' hash'#' literal_int'1'");
     lex_check("PRINT#1", "PRINT#'PRINT#' literal_int'1'");
     lex_check("PRINT #1", "PRINT'PRINT' hash'#' literal_int'1'");

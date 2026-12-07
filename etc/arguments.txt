@@ -3,7 +3,8 @@ Arguments
 
 How a compiled program gets the arguments from its command line, so it can
 be used as a tool that takes, say, a number of lines or the name of a file.
-The C64 has no command line, so this is our own.
+The C64 has no command line, so this is our own. A tool may also run
+commands and read the environment, with SYSTEM and ENV$ (etc/system.txt).
 
 
 The variables

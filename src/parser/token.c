@@ -50,6 +50,7 @@ const char* token_name(token_tag tag)
         case t_DEF           : return "DEF";
         case t_DIM           : return "DIM";
         case t_END           : return "END";
+        case t_ENV_dollar    : return "ENV$";
         case t_EXP           : return "EXP";
         case t_FN            : return "FN";
         case t_FOR           : return "FOR";
@@ -96,6 +97,7 @@ const char* token_name(token_tag tag)
         case t_STOP          : return "STOP";
         case t_STR_dollar    : return "STR$";
         case t_SYS           : return "SYS";
+        case t_SYSTEM        : return "SYSTEM";
         case t_TAB_paren_open: return "TAB(";
         case t_TAN           : return "TAN";
         case t_THEN          : return "THEN";
@@ -128,7 +130,9 @@ const char* token_name(token_tag tag)
 // All keywords, in the order of the Commodore 64 BASIC ROM. kw_match() takes
 // the first match, so the order decides, as it does when the C64 crunches a
 // line: "INPUT#" must come before "INPUT", and "GO" after "GOTO" and "GOSUB".
-// "GET#" is not a keyword on the C64, but "GET" followed by '#'
+// "GET#" is not a keyword on the C64, but "GET" followed by '#'. Our own
+// keywords, SYSTEM and ENV$, are not in the ROM: SYSTEM comes before "SYS",
+// which would take its beginning
 static const keyword kw_table[] = {
     kw_entry(t_END,           "END"),
     kw_entry(t_FOR,           "FOR"),
@@ -161,6 +165,7 @@ static const keyword kw_table[] = {
     kw_entry_linget(t_LIST,   "LIST"),
     kw_entry(t_CLR,           "CLR"),
     kw_entry(t_CMD,           "CMD"),
+    kw_entry(t_SYSTEM,        "SYSTEM"),   // Ours
     kw_entry(t_SYS,           "SYS"),
     kw_entry(t_OPEN,          "OPEN"),
     kw_entry(t_CLOSE,         "CLOSE"),
@@ -200,6 +205,7 @@ static const keyword kw_table[] = {
     kw_entry(t_LEFT_dollar,   "LEFT$"),
     kw_entry(t_RIGHT_dollar,  "RIGHT$"),
     kw_entry(t_MID_dollar,    "MID$"),
+    kw_entry(t_ENV_dollar,    "ENV$"),     // Ours
 };
 
 

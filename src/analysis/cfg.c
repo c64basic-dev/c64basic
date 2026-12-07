@@ -195,6 +195,7 @@ static void find_edges(builder* b, size_t index)
         case s_RESTORE:
         case s_SAVE:
         case s_SYS:
+        case s_SYSTEM:
         case s_VERIFY:
         case s_WAIT:
             add_next(b, edge_fall, next);

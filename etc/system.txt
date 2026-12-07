@@ -1,0 +1,73 @@
+The system
+==========
+
+How a compiled program runs a command of the system it runs on, and reads
+the variables of its environment, as system() and getenv() do in C. The
+C64 has neither, so these are our own: a command, SYSTEM, and a function,
+ENV$. With the arguments (etc/arguments.txt), they make a program a tool
+among the others of the system.
+
+
+SYSTEM
+------
+
+    SYSTEM command
+
+runs the string 'command' in the shell of the system, sh on Linux and
+macOS and cmd.exe on Windows, waits for it to end, and sets ST to its exit
+status:
+
+    10 SYSTEM "sort -o scores.txt scores.txt"
+    20 IF ST THEN PRINT "SORT FAILED:";ST:END
+
+- ST is 0 to 255, as an exit status is, and 0 means that all went well.
+  It is 255 if the command could not be run at all, or did not end by
+  itself, such as when a signal stopped it. A command the shell cannot
+  find is its own status, 127 in sh and 9009 in cmd.exe, which is 255
+  here, as it is above 255.
+- ST stays as SYSTEM set it until the next I/O sets it, so it is best read
+  right after SYSTEM.
+- The command is written for the shell, with its quoting, pipes and
+  redirection, and is not the same on Windows as on Linux. The string is
+  passed as UTF-8, and a CHR$(0) in it ends it.
+- A program in capitals, as on the C64, writes SYSTEM "LS", which no shell
+  of Linux knows. The case of a string in the program is kept as it is
+  written, so write the command in the case the system wants.
+- The command shares the terminal, the standard input and the standard
+  output with the program. What the program has written comes first, and
+  while the command runs, the terminal is as it was found: out of screen
+  mode, without colour, and taking lines with echo. After it, screen mode
+  comes back with the whole screen, or the colour and reverse of line mode.
+- The output of the command goes to the standard output, not through the
+  program, so CMD and PRINT# do not take it, and the column of PRINT, for
+  TAB( and the comma, does not count it. Use the shell to send it to a
+  file, which the program can then read.
+- Keys typed ahead that the program has already read stay with the
+  program, and the command does not get them.
+
+SYSTEM is a keyword. It comes before SYS, so SYSTEM is not SYS TEM, as it
+would be on the C64; no program of a C64 is likely to have that.
+
+
+ENV$
+----
+
+    ENV$(name)
+
+is the value of the variable 'name' of the environment, as a string, and
+"" if there is none; an empty variable and one that is not there are the
+same:
+
+    10 H$=ENV$("HOME"):IF H$="" THEN H$=ENV$("USERPROFILE")
+    20 PRINT "YOUR HOME IS ";H$
+
+- The value is read as UTF-8 and checked, as the arguments are: what is
+  not valid UTF-8 becomes U+FFFD, the replacement character.
+- The case of the name matters on Linux and macOS, so ENV$("home") is not
+  ENV$("HOME"); on Windows it does not.
+- The environment is that of the program when it started. A command of
+  SYSTEM gets the same, and cannot change it for the program.
+
+ENV$ is a keyword, with the "$" as part of it, as for STR$ and CHR$. A
+variable named ENV$ in a program of a C64 is then a syntax error; ENV and
+ENV% are still variables, the same as EN.
