@@ -115,12 +115,12 @@ static void memory_map(void)
     mem->poke_banks[BANK_LOW].data = NULL;
     mem->poke_banks[BANK_LOW].poke = memory_poke_low;
     if ((port & PORT_LORAM) && (port & PORT_HIRAM)) {
-        mem->peek_banks[BANK_BASIC].data = basic_rom_data;
-        mem->peek_banks[BANK_BASIC + 1].data = basic_rom_data + MEMORY_BANK_SIZE;
+        mem->peek_banks[BANK_BASIC].data = mem->basic;
+        mem->peek_banks[BANK_BASIC + 1].data = mem->basic + MEMORY_BANK_SIZE;
     }
     if (port & PORT_HIRAM) {
-        mem->peek_banks[BANK_KERNAL].data = kernal_rom_data;
-        mem->peek_banks[BANK_KERNAL + 1].data = kernal_rom_data + MEMORY_BANK_SIZE;
+        mem->peek_banks[BANK_KERNAL].data = mem->kernal;
+        mem->peek_banks[BANK_KERNAL + 1].data = mem->kernal + MEMORY_BANK_SIZE;
     }
     if (port & (PORT_LORAM | PORT_HIRAM)) {
         if (port & PORT_CHAREN) {
@@ -140,6 +140,8 @@ RT_STATIC void memory_init(void)
     memory_state* mem = &runtime.memory;
     memset(mem->ram, 0, sizeof(mem->ram));
     memset(mem->io, 0, sizeof(mem->io));
+    memset(mem->basic, MEMORY_BRK, sizeof(mem->basic));
+    memset(mem->kernal, MEMORY_BRK, sizeof(mem->kernal));
     mem->ram[MEMORY_PORT_DIRECTION] = PORT_DIRECTION_START;
     mem->ram[MEMORY_PORT] = PORT_START;
     memory_map();

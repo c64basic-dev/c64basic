@@ -26,9 +26,11 @@ At a glance
     Printer, device 4       Only as standard output
     Tape, device 1          No, by choice
     RS-232, device 2        No, by choice
-    Graphics, sprites       No
-    Sound                   No
-    Machine code, SYS, USR  No (etc/unsupported.txt)
+    Graphics, sprites       No, by choice
+    Sound                   No, by choice
+    Interrupts, timers      No, by choice
+    ROMs of BASIC, KERNAL   No original contents, by choice
+    Machine code, SYS, USR  Not yet (etc/unsupported.txt)
     Speed of the C64        No, by choice: programs run as fast as they can
 
 
@@ -60,6 +62,50 @@ Disk drives: what a 1541 does with data files, not its insides:
 - Disk drives 16 to 30; only 8 to 15 can be disks.
 - Files on a .d64 image are where this BASIC puts them, not always where a
   1541 would; the disk is still one that a 1541 and VICE read.
+
+The chips of the C64: there is no VIC-II beyond its colours of the
+border and background and its choice of character set, no SID and no CIA,
+so:
+- No graphics: no bitmap modes, sprites, raster or smooth scrolling. A
+  POKE to their registers is kept, and PEEK gives it back, but nothing is
+  shown.
+- No sound: a POKE to the SID is kept, and nothing is heard.
+- No interrupts and no timers: the 6510 is never interrupted, so there is
+  no IRQ 60 times a second and no NMI from RESTORE. When machine code
+  comes, SEI and CLI only set and clear the interrupt bit of the status
+  register, which has no effect, and machine code that waits for an
+  interrupt, or for a timer or the raster line to change, waits for ever.
+  The clock, TI and TI$, does not depend on interrupts here.
+- No joysticks and no paddles.
+
+The ROMs: the C64 has 20 KB of ROM, BASIC (8 KB), the KERNAL (8 KB) and
+the character set (4 KB). Who owns the rights to the original contents is
+not clear: others that use them, such as the Commander X16, say they have
+a licence from Cloanto. So this BASIC does not come with them:
+- BASIC and the KERNAL are all BRK. A compiled BASIC program never runs
+  them; it does not need them.
+- The character set is one of our own, a simple font of 8 by 8 dots. The
+  screen does not use it to show text, which is Unicode; it is only seen
+  by a program that reads the ROM with PEEK, as when it copies the
+  character set to make one of its own.
+- The address space and the processor port that chooses between RAM, ROM
+  and I/O are as on the C64 whatever the ROMs hold (etc/memory.txt).
+- When machine code comes, the most used calls to the KERNAL, through its
+  table of jumps at $FF81-$FFF3 and some well known routines inside it,
+  are caught and done by the runtime, whatever the ROMs hold. Machine code
+  that runs into a BRK stops the program, as STOP does in BASIC, with
+  "BRK at $nnnn".
+- The compiler's option --roms:<directory> takes the ROMs from basic.rom
+  (8 KB), kernal.rom (8 KB) and chargen.rom (4 KB) in <directory>
+  instead, such as images of the user's own C64. They are then part of
+  the compiled program, so whoever shares it shares them too. The calls
+  that are caught are still caught, and the rest of the KERNAL runs as it
+  is, which works only as far as it does not need the chips that are not
+  there.
+
+If you have reliable information about the rights to the original ROMs of
+the C64, we would like to know. If it can be confirmed that they may be
+used, they may come with this BASIC again.
 
 Speed: a program runs as fast as it can, which is meant to be about a
 million times as fast as on the C64, and is never slowed down to the speed

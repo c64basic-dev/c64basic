@@ -15,8 +15,9 @@ the reference.
   moving the cursor and clearing the screen, which programs do through `PRINT`
   of control characters and `POKE` to specific addresses. Less common things,
   such as machine code started with `SYS` and calls through the KERNAL jump
-  table (`$FFD2` and so on), may be supported for fun; that is why the ROM
-  images are in `src/runtime/rom/`.
+  table (`$FFD2` and so on), may be supported for fun. The original ROMs do
+  not come with the project (`etc/environment.txt`): BASIC and the KERNAL
+  are all BRK, and the character set is our own font.
 - Errors: a program stops where it would stop on a Commodore 64 (division by
   zero, overflow, illegal quantity and so on); infinity and NaN never reach the
   program. The messages need not resemble the C64's, which were limited by the
@@ -52,9 +53,12 @@ the reference.
   and works on the same kind of data; it is in `common` only to keep `runtime`
   small. Do not give a file the name of a file with another purpose in
   another module.
-- `src/runtime/rom/` - the Commodore 64 ROM images (BASIC, KERNAL and
-  character generator), input to the `runtime` build. A module keeps its own
-  input files under `src/<module>/`, binary or not.
+- `src/runtime/rom/` - the character set in readable form (`chargen.txt`,
+  our own font from unscii-8, which is in the public domain), input to the
+  `runtime` build. The original ROMs there (`basic.rom`, `kernal.rom`,
+  `chargen.rom`) are no longer used; BASIC and the KERNAL are all BRK, made
+  by `memory_init()`. A module keeps its own input files under
+  `src/<module>/`, binary or not.
 - `out/<compiler>/` - build output only: programs in `bin/`, libraries in
   `lib/`, objects in one directory per module, generated sources in
   `src/<module>/`, and files written by tests in `test/`. Never edit or
@@ -588,8 +592,8 @@ The modules:
   write a `.screen` file, run `ptyrun` by hand, look at what it writes,
   and keep it.
 - `standalone` holds small, independent programs, one per `.c` file, that
-  use no other module: tools that run during the build, such as `bin2c` and
-  `amalgamate`, `txt2html` for the manual, and tools meant to be run by hand
+  use no other module: tools that run during the build, such as `bin2c`,
+  `amalgamate` and `chargen`, `txt2html` for the manual, and tools meant to be run by hand
   while developing. As they
   need nothing else, they can be built and run before any library, also by
   `HOST`.
@@ -601,9 +605,11 @@ The modules:
 - `test_rtlink` is linked from the objects of the `runtime` library and nothing
   else, so the build fails if the runtime depends on another module
   (`SPECIAL`).
-- Building `runtime` needs `bin2c` to run first: it turns the ROM images in
-  `src/runtime/rom/` into `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are
-  compiled into the library. That is a build-time dependency only.
+- Building `runtime` needs `chargen` and `bin2c` to run first: `chargen`
+  builds `out/<compiler>/src/runtime/chargen.rom` from
+  `src/runtime/rom/chargen.txt`, and `bin2c` turns it into
+  `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are compiled into
+  the library. That is a build-time dependency only.
 - Modules to come follow the same pattern, possibly split into smaller
   modules: among them the compiler (`compiler`, program `c64basicc`), which
   holds the code generation and uses `analysis` and `parser`, an

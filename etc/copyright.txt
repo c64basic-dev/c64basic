@@ -1,5 +1,5 @@
 Copyright of the Commodore 64 ROM images
-=========================================
+========================================
 
 Notes on the copyright status of the ROM images in src/runtime/rom/
 (basic.rom, kernal.rom, chargen.rom), compiled in November 2026 from public
@@ -18,7 +18,7 @@ The claims made there, checked against primary sources:
 
 
 1. "The C64 ROMs were released to the public in the 1990s"
------------------------------------------------------------
+----------------------------------------------------------
 
 Not verifiable. In the thread itself it is only retold: Commodore is said
 to have posted on Usenet that distributing the ROMs with emulators (not in

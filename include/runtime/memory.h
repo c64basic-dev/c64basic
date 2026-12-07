@@ -84,17 +84,27 @@ typedef struct {
 } memory_poke_bank;
 
 
+// The size of the ROMs of BASIC and the KERNAL, and BRK, the opcode they
+// are filled with (etc/environment.txt)
+#define MEMORY_ROM_SIZE     8192
+#define MEMORY_BRK          0x00
+
+
 // The state of the memory, in runtime_globals. The I/O is kept as bytes,
-// of which the colour memory uses the low four bits
+// of which the colour memory uses the low four bits. The ROMs of BASIC and
+// the KERNAL are all BRK; the ROM of the character set is our own font
 typedef struct {
     unsigned char    ram[MEMORY_SIZE];
     unsigned char    io[MEMORY_BANK_SIZE];
+    unsigned char    basic[MEMORY_ROM_SIZE];
+    unsigned char    kernal[MEMORY_ROM_SIZE];
     memory_peek_bank peek_banks[MEMORY_BANKS];
     memory_poke_bank poke_banks[MEMORY_BANKS];
 } memory_state;
 
 
-// Set up the memory as the C64 starts: RAM empty, the ROMs and I/O seen
+// Set up the memory as the C64 starts: RAM empty, the ROMs and I/O seen,
+// and BASIC and the KERNAL all BRK
 RT_EXTERN void memory_init(void);
 
 
