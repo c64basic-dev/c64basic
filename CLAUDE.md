@@ -456,8 +456,26 @@ The modules:
   end (`atexit()`); the drive interface (`drive.h`), all the C64 layer
   knows of a disk, which moves characters, not bytes, and gives errors as
   codes of the 1541; and a backend for each kind of disk behind it, for
-  now only a native directory (`dirdrive.c`), which tells text from
-  bytes, and keeps the rules for the native file system. A channel is an
+  now only a directory (`dirdrive.c`), which tells text from bytes, and
+  keeps the rules for the native file system. It works on a file system
+  of `dirfs.h`: the native one (`nativefs.c`, the only place with calls
+  of the system for disks), or one in the memory (`memfs.c`), which an
+  embedded disk is (`mem_drive_new()`), so both keep the same rules; a
+  failure there sets errno, as the native one does. `--disk=D:DIR,embed`
+  makes the compiler write the files of DIR into the program as arrays of
+  `drive_static_file` (`put_embedded()` in codegen.c), which `memfs.c`
+  reads where they are until a file is changed; `,ro` and `,rw` set
+  `dir_drive.read_only`, which refuses every change with 26. An embedded
+  .d64 image is another backend (`imgdrive.c`), as its names follow the
+  1541, not the native file system: the compiler reads the image with
+  `d64_read()` (`d64.c`, in the runtime, as a .d64 at run time is to use
+  it too) and writes its files as a `drive_image` (`put_embedded_image()`),
+  in the order of its directory, with its name, ID and blocks free. The directory,
+  "$", is in two parts: a backend gives its files as `drive_directory`
+  (`drive_ops.directory`, freed and sorted by `drive.c`), each by the name
+  a program opens it by, and the C64 layer makes the listing of a 1541
+  from it, with the patterns and the type, as characters the channel
+  reads (`disk_channel.listing`), so a .d64 later only gives its files. A channel is an
   `ostream` and an `istream`; its `ostream` ends a line with CR
   (`ostream.newline`), so a CHR$(10) written is not taken for one, and
   its `istream` is not a keyboard (`istream.keyboard`), so its bytes come

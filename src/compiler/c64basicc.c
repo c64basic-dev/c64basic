@@ -31,7 +31,7 @@ static const cmdline_opt opts[] = {
     { "-save-temps", "--save-temps", NULL,   "Keep the C program" },
     { "-run",        NULL,           NULL,   "Run the program, with ARGS, and remove it" },
     { "--cc",        NULL,           "CMD",  "The C compiler, by default " DEFAULT_CC },
-    { "--disk",      NULL,           "DEV:PATH", "Device 8-15 is the directory PATH, by default 8:." },
+    { "--disk",      NULL,           "DEV:PATH[,MODE]", "Device 8-15 is PATH, by default 8:.; MODE embed, ro, rw" },
     { "--args",      NULL,           "[NAME]", "The arguments in NAME$(1) on, their number in NAME%; AR" },
     { "--no-args",   NULL,           NULL,   "The arguments are not given to the program" },
 };

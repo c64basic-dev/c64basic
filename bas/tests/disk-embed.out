@@ -1,0 +1,30 @@
+ALICE 10  64 
+hello 64 
+DEVICE 8 
+ 0 "disk-embed.embed" 00 2A
+ 1    "SCORES"           SEQ  
+ 1    "notes.txt"        SEQ  
+ 65535 BLOCKS FREE.             
+ 0 OK
+CAROL 30 
+BOB 20 DAVE 40 
+ 0 OK
+DEVICE 8 
+ 0 "disk-embed.embed" 00 2A
+ 1    "BEST"             SEQ  
+ 1    "NEW"              SEQ  
+ 1    "notes.txt"        SEQ  
+ 65535 BLOCKS FREE.             
+ 1 FILES SCRATCHED 2 
+DEVICE 8 
+ 0 "disk-embed.embed" 00 2A
+ 1    "notes.txt"        SEQ  
+ 65535 BLOCKS FREE.             
+ALICE 10 
+ 26 WRITE PROTECT ON
+ 26 WRITE PROTECT ON
+ 0 OK
+HI
+ 26 WRITE PROTECT ON
+ 26 WRITE PROTECT ON
+ 62 FILE NOT FOUND

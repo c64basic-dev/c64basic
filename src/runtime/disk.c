@@ -41,6 +41,9 @@ struct disk_channel {
     bool            open;
     drive_file*     file;       // NULL if OPEN found no file: it reads as
                                 // after its end
+    uint32_t*       listing;    // The directory, "$", as characters, if it
+    size_t          listing_len;    // was opened; then 'file' is NULL
+    size_t          listing_pos;
     bool            writing;
     bool            at_end;     // The last character has been read
     int32_t         next;       // The character read ahead, or DISK_NONE
@@ -123,6 +126,8 @@ static void disk_close_channel(disk_channel* ch)
             disk_message(ch->device, code, 0, 0);
         }
     }
+    xfree(ch->listing);
+    ch->listing = NULL;
     ch->file = NULL;
     ch->open = false;
     ch->writing = false;
@@ -219,6 +224,10 @@ static void disk_put(void* user, char byte)
 // error is in the error channel and ends it
 static int32_t disk_read(disk_channel* ch)
 {
+    if (ch->listing) {
+        return ch->listing_pos < ch->listing_len ? (int32_t)ch->listing[ch->listing_pos++]
+                                                 : DRIVE_END;
+    }
     if (!ch->file || ch->writing) {
         return DRIVE_END;
     }
@@ -445,6 +454,212 @@ static void disk_run(disk_device* dev, char_range command)
 
 
 //-----------------------------------------------------------------------------
+//  The directory: "$"
+//-----------------------------------------------------------------------------
+
+// The directory as characters, being built
+typedef struct {
+    uint32_t*   chars;
+    size_t      len;
+    size_t      cap;
+} disk_listing;
+
+
+static void disk_list_put(disk_listing* list, uint32_t ch)
+{
+    if (list->len == list->cap) {
+        list->cap = list->cap < 256 ? 256 : list->cap * 2;
+        list->chars = (uint32_t*)xrealloc(list->chars, alloc_mul(list->cap, sizeof(uint32_t)));
+    }
+    list->chars[list->len++] = ch;
+}
+
+
+// Put the characters of 'text' in UTF-8, at most 'max' of them; gives how
+// many were put
+static size_t disk_list_text(disk_listing* list, const char* text, size_t max)
+{
+    size_t count = 0;
+    size_t len = strlen(text);
+    while (len > 0 && count < max) {
+        codepoint code;
+        size_t used = utf8_decode_lenient(&code, text, len);
+        disk_list_put(list, (uint32_t)code);
+        text += used;
+        len -= used;
+        ++count;
+    }
+    return count;
+}
+
+
+// Put 'count' spaces
+static void disk_list_spaces(disk_listing* list, size_t count)
+{
+    while (count-- > 0) {
+        disk_list_put(list, ' ');
+    }
+}
+
+
+// The start of a line: its link, which BASIC sets again when it loads the
+// directory, so a 1541 gives 1, 1, and its number
+static void disk_list_line(disk_listing* list, uint64_t number)
+{
+    if (number > 65535u) {
+        number = 65535u;
+    }
+    disk_list_put(list, 1);
+    disk_list_put(list, 1);
+    disk_list_put(list, (uint32_t)(number & 255u));
+    disk_list_put(list, (uint32_t)(number >> 8));
+}
+
+
+// The line of 'entry', 32 characters with the 0 at its end, as a 1541
+// gives it, longer only for a name of more than 16 characters: the blocks
+// as the line number; spaces, so the names begin in the same column; the
+// name in quotes, padded to 16; " " or "*" for a file being written; the
+// type; and " " or "<" for a locked file
+static void disk_list_entry(disk_listing* list, const drive_entry* entry)
+{
+    disk_list_line(list, entry->blocks);
+    size_t lead = entry->blocks < 10 ? 3 : entry->blocks < 100 ? 2 : 1;
+    disk_list_spaces(list, lead);
+    disk_list_put(list, '"');
+    size_t len = disk_list_text(list, entry->name, SIZE_MAX);
+    disk_list_put(list, '"');
+    if (len < 16) {
+        disk_list_spaces(list, 16 - len);
+    }
+    disk_list_put(list, entry->open ? '*' : ' ');
+    const char* type = entry->type == 'P' ? "PRG" : entry->type == 'U' ? "USR"
+                     : entry->type == 'L' ? "REL" : entry->type == 'D' ? "DEL" : "SEQ";
+    disk_list_text(list, type, 3);
+    disk_list_put(list, entry->locked ? '<' : ' ');
+    size_t used = lead + 1 + (len < 16 ? 16 : len) + 1 + 5;
+    if (used < 27) {
+        disk_list_spaces(list, 27 - used);
+    }
+    disk_list_put(list, 0);
+}
+
+
+// Whether 'name' matches 'pattern', in UTF-8, as on a 1541: "?" is any
+// character, and "*" the rest of the name, whatever follows it
+static bool disk_matches(char_range pattern, const char* name)
+{
+    size_t len = strlen(name);
+    while (pattern.len > 0) {
+        codepoint want;
+        size_t used = utf8_decode_lenient(&want, pattern.str, pattern.len);
+        if (want == '*') {
+            return true;
+        }
+        if (len == 0) {
+            return false;
+        }
+        codepoint got;
+        size_t took = utf8_decode_lenient(&got, name, len);
+        if (want != '?' && want != got) {
+            return false;
+        }
+        pattern.str += used;
+        pattern.len -= used;
+        name += took;
+        len -= took;
+    }
+    return len == 0;
+}
+
+
+// Whether 'entry' is to be listed for the patterns 'patterns', separated by
+// ",", and 'type', '\0' for any
+static bool disk_listed(const drive_entry* entry, char_range patterns, char type)
+{
+    if (type && entry->type != type) {
+        return false;
+    }
+    bool any = false;
+    while (patterns.len > 0) {
+        char_range pattern = disk_split(&patterns, ',');
+        if (pattern.len == 0) {
+            continue;
+        }
+        any = true;
+        if (disk_matches(pattern, entry->name)) {
+            return true;
+        }
+    }
+    return !any;
+}
+
+
+// Open the directory, "$[drive][:pattern[,pattern...]][=type]", on channel
+// 'sa': as a 1541 does with the secondary address 0, the directory as a
+// BASIC program, which loads at $0401. With any other secondary address, a
+// 1541 gives the blocks of the directory as they are on the disk, which a
+// native directory does not have, so that is "33,SYNTAX ERROR", as REL
+// files are
+static void disk_open_directory(disk_device* dev, disk_channel* ch, char_range name)
+{
+    if (ch->sa != 0) {
+        disk_message(dev, DOS_SYNTAX_NAME, 0, 0);
+        return;
+    }
+    char_range rest = range_n(name.str + 1, name.len - 1);
+    char type = '\0';
+    const char* equals = (const char*)memchr(rest.str, '=', rest.len);
+    if (equals) {
+        char letter = equals + 1 < rest.str + rest.len ? to_upper(equals[1]) : '\0';
+        type = letter == 'R' ? 'L' : strchr("PSU", letter) && letter ? letter : '\0';
+        rest.len = (size_t)(equals - rest.str);
+    }
+    char_range patterns = range_n("", 0);
+    disk_after_colon(rest, &patterns);
+    for (size_t i = 0; i < rest.len && is_digit(rest.str[i]); ++i) {
+        if (rest.str[i] != '0') {
+            disk_message(dev, DOS_NOT_READY, 0, 0);     // A 1541 has drive 0 only
+            return;
+        }
+    }
+    drive_directory dir;
+    int code = dev->disk->ops->directory(dev->disk, &dir);
+    disk_message(dev, code, 0, 0);
+    if (code != DOS_OK) {
+        return;
+    }
+    disk_listing list = { NULL, 0, 0 };
+    disk_list_put(&list, 0x01);         // The address it loads at, $0401
+    disk_list_put(&list, 0x04);
+    disk_list_line(&list, 0);
+    disk_list_put(&list, 0x12);         // {RVON}
+    disk_list_put(&list, '"');
+    size_t len = disk_list_text(&list, dir.name, 16);
+    disk_list_spaces(&list, 16 - len);
+    disk_list_put(&list, '"');
+    disk_list_put(&list, ' ');
+    disk_list_text(&list, dir.id, 5);
+    disk_list_put(&list, 0);
+    for (size_t i = 0; i < dir.count; ++i) {
+        if (disk_listed(&dir.entries[i], patterns, type)) {
+            disk_list_entry(&list, &dir.entries[i]);
+        }
+    }
+    disk_list_line(&list, dir.free);
+    disk_list_text(&list, "BLOCKS FREE.", 12);
+    disk_list_spaces(&list, 13);
+    disk_list_put(&list, 0);
+    disk_list_put(&list, 0);
+    disk_list_put(&list, 0);
+    drive_directory_free(&dir);
+    ch->listing = list.chars;
+    ch->listing_len = list.len;
+    ch->listing_pos = 0;
+}
+
+
+//-----------------------------------------------------------------------------
 //  Devices and channels
 //-----------------------------------------------------------------------------
 
@@ -461,6 +676,7 @@ RT_STATIC void disk_attach(int device, drive* disk)
         ch->sa = sa;
         ch->open = false;
         ch->file = NULL;
+        ch->listing = NULL;
         ch->writing = false;
     }
     disk_message(dev, DOS_VERSION, 0, 0);
@@ -484,6 +700,7 @@ static void disk_reset_channel(disk_channel* ch)
 {
     ch->open = true;
     ch->file = NULL;
+    ch->listing = NULL;
     ch->writing = false;
     ch->at_end = false;
     ch->next = DISK_NONE;
@@ -547,6 +764,10 @@ static void disk_open_file(disk_device* dev, int sa, char_range name, char type,
     disk_channel* ch = &dev->channels[sa];
     disk_close_channel(ch);
     disk_reset_channel(ch);
+    if (name.len > 0 && name.str[0] == '$') {
+        disk_open_directory(dev, ch, name);
+        return;
+    }
     file_spec spec;
     fspec_result parsed = fspec_parse_disk(&spec, name);
     if (parsed != fspec_ok) {

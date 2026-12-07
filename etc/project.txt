@@ -1,0 +1,11 @@
+This project
+============
+
+The C64 BASIC compiler is a tool, that allows the programmer to write
+programs in Commodore 64 BASIC and create modern, fast, and useful
+programs.
+
+The C64 BASIC compiler is not an emulator. If you want an authentic
+experience with action games that uses the Commodore 64 far beyond
+the BASIC itself, this project is not for you. Then VICE is a much better
+choice.

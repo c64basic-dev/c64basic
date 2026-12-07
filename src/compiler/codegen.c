@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 
@@ -33,6 +34,8 @@ typedef struct {
     bool            clr_used;   // b_clr() is called, by CLR or RUN
     bool            list_used;  // The lines are in b_listing, for LIST
     bool            open_used;  // OPEN is used, so the disks are set up
+    size_t          embedded[8];    // The files of the embedded disk of
+                                    // each device from 8 to 15, if any
     bool            save_used;  // SAVE or VERIFY: b_program holds the program
     bool            truth_used; // b_true holds a condition, see put_if()
     bool            value_used; // b_value holds a number, see put_on()
@@ -2561,20 +2564,252 @@ static void put_data(generator* g)
 
 
 // The disks, devices 8 to 15, as 'disks' says, or device 8 as the working
-// directory if it is NULL or has none
-static void put_disks(generator* g, const char* const* disks)
+// directory if it is NULL or has none. An embedded disk has its files from
+// put_embedded()
+static void put_disks(generator* g, const disk_option* disks)
 {
     bool any = false;
     for (size_t i = 0; disks && i < 8; ++i) {
-        if (disks[i]) {
-            oprint(&g->out, "    rt_disk($N, ", i + 8);
-            put_string_literal(g, range_z(disks[i]));
-            oputz(&g->out, ");\n");
-            any = true;
+        const disk_option* disk = &disks[i];
+        if (!disk->path) {
+            continue;
         }
+        any = true;
+        if (disk->image) {
+            oprint(&g->out, "    rt_disk_image($N, &b_disk$N", i + 8, i + 8);
+        } else if (disk->embed) {
+            char* name = dir_disk_name_of(disk->path);
+            oprint(&g->out, "    rt_disk_embedded($N, ", i + 8);
+            put_string_literal(g, range_z(name));
+            xfree(name);
+            if (g->embedded[i] > 0) {
+                oprint(&g->out, ", b_disk$N, $N", i + 8, g->embedded[i]);
+            } else {
+                oputz(&g->out, ", NULL, 0");
+            }
+        } else {
+            oprint(&g->out, "    rt_disk($N, ", i + 8);
+            put_string_literal(g, range_z(disk->path));
+        }
+        oputz(&g->out, disk->read_only ? ", true);\n" : ", false);\n");
     }
     if (!any) {
-        oputz(&g->out, "    rt_disk(8, \".\");\n");
+        oputz(&g->out, "    rt_disk(8, \".\", false);\n");
+    }
+}
+
+
+// The names of the files of an embedded disk, being collected
+typedef struct {
+    char**  names;
+    size_t  count;
+    size_t  cap;
+} embedded_names;
+
+
+static void add_embedded_name(void* user, const char* name, uint64_t size)
+{
+    (void)size;
+    embedded_names* list = (embedded_names*)user;
+    if (list->count == list->cap) {
+        list->cap = list->cap < 16 ? 16 : list->cap * 2;
+        list->names = (char**)xrealloc(list->names, alloc_mul(list->cap, sizeof(char*)));
+    }
+    size_t len = strlen(name);
+    char* copy = (char*)xmalloc(len + 1);
+    memcpy(copy, name, len + 1);
+    list->names[list->count++] = copy;
+}
+
+
+// Order of two names for qsort()
+static int compare_names(const void* a, const void* b)
+{
+    return strcmp(*(char* const*)a, *(char* const*)b);
+}
+
+
+// The 'size' bytes at 'data' as a C array named 'array'
+static void put_bytes(generator* g, const char* array, const unsigned char* data, size_t size)
+{
+    oprint(&g->out, "static const unsigned char $Z[] = {", array);
+    for (size_t i = 0; i < size; ++i) {
+        if (i % 24 == 0) {
+            oputz(&g->out, "\n    ");
+        }
+        digit_buffer digits;
+        oputz(&g->out, uint_to_dec(&digits, data[i]));
+        oputc(&g->out, ',');
+    }
+    oputz(&g->out, "\n};\n");
+}
+
+
+// The bytes of the file 'name' of the directory 'dir', as a C array named
+// 'array', or nothing if it is empty; gives its size
+static size_t put_embedded_file(generator* g, const char* dir, const char* name, const char* array)
+{
+    size_t dir_len = strlen(dir);
+    size_t name_len = strlen(name);
+    char* path = (char*)xmalloc(dir_len + 1 + name_len + 1);
+    memcpy(path, dir, dir_len);
+    path[dir_len] = '/';
+    memcpy(path + dir_len + 1, name, name_len + 1);
+    FILE* fp = fopen(path, "rb");
+    if (!fp) {
+        msg_error("--disk: the file $Z cannot be read to embed it", path);
+    }
+    size_t size = 0;
+    size_t cap = 0;
+    unsigned char* data = NULL;
+    int ch;
+    while ((ch = fgetc(fp)) != EOF) {
+        if (size == cap) {
+            cap = cap < 4096 ? 4096 : alloc_mul(cap, 2);
+            data = (unsigned char*)xrealloc(data, cap);
+        }
+        data[size++] = (unsigned char)ch;
+    }
+    bool failed = ferror(fp) != 0;
+    fclose(fp);
+    if (failed) {
+        msg_error("--disk: the file $Z cannot be read to embed it", path);
+    }
+    if (size > 0) {
+        put_bytes(g, array, data, size);
+    }
+    xfree(data);
+    xfree(path);
+    return size;
+}
+
+
+const char* codegen_read_image(const char* path, drive_image* image)
+{
+    static char problem[512];
+    FILE* fp = fopen(path, "rb");
+    if (!fp) {
+        snprintf(problem, sizeof(problem), "the image %s cannot be read", path);
+        return problem;
+    }
+    size_t cap = 200000;
+    unsigned char* bytes = (unsigned char*)xmalloc(cap);
+    size_t size = fread(bytes, 1, cap, fp);
+    bool failed = ferror(fp) != 0;
+    fclose(fp);
+    if (failed) {
+        xfree(bytes);
+        snprintf(problem, sizeof(problem), "the image %s cannot be read", path);
+        return problem;
+    }
+    const char* why;
+    bool read = d64_read(bytes, size, image, &why);
+    xfree(bytes);
+    if (!read) {
+        snprintf(problem, sizeof(problem), "%s is not a .d64 image that can be read: %s",
+                 path, why);
+        return problem;
+    }
+    return NULL;
+}
+
+
+// The embedded image of the disk of device 'device', 'path', as C arrays:
+// b_diskD_N with the bytes of each file, b_diskD_files with the files in the
+// order of its directory, and b_diskD, the drive_image
+static void put_embedded_image(generator* g, size_t device, const char* path)
+{
+    drive_image image;
+    const char* problem = codegen_read_image(path, &image);
+    if (problem) {
+        msg_error("--disk: $Z", problem);
+    }
+    oprint(&g->out, "\n\n// The image of the disk of device $N, $Z\n\n", device, path);
+    for (size_t k = 0; k < image.count; ++k) {
+        if (image.files[k].size > 0) {
+            char array[48];
+            snprintf(array, sizeof(array), "b_disk%u_%u", (unsigned)device, (unsigned)(k + 1));
+            put_bytes(g, array, image.files[k].data, image.files[k].size);
+        }
+    }
+    if (image.count > 0) {
+        oprint(&g->out, "\nstatic const drive_image_file b_disk$N_files[] = {\n", device);
+        for (size_t k = 0; k < image.count; ++k) {
+            const drive_image_file* file = &image.files[k];
+            oputz(&g->out, "    { ");
+            put_string_literal(g, range_z(file->name));
+            oprint(&g->out, ", '$C', $Z, $Z, $N, ", file->type, file->locked ? "true" : "false",
+                   file->closed ? "true" : "false", (size_t)file->blocks);
+            if (file->size > 0) {
+                oprint(&g->out, "b_disk$N_$N, $N },\n", device, k + 1, file->size);
+            } else {
+                oputz(&g->out, "NULL, 0 },\n");
+            }
+        }
+        oputz(&g->out, "};\n");
+    }
+    oprint(&g->out, "\nstatic const drive_image b_disk$N = { ", device);
+    put_string_literal(g, range_z(image.name));
+    oputz(&g->out, ", ");
+    put_string_literal(g, range_z(image.id));
+    oprint(&g->out, ", $N, ", (size_t)image.free);
+    if (image.count > 0) {
+        oprint(&g->out, "b_disk$N_files, $N };\n", device, image.count);
+    } else {
+        oputz(&g->out, "NULL, 0 };\n");
+    }
+    d64_image_free(&image);
+}
+
+
+// The files of the embedded disks of 'disks', as C arrays: for an image, as
+// put_embedded_image() writes them; for a directory, for device D, b_diskD_N
+// with the bytes of each file and b_diskD with the files, sorted by name.
+// Their number is in g->embedded
+static void put_embedded(generator* g, const disk_option* disks)
+{
+    for (size_t i = 0; disks && i < 8; ++i) {
+        g->embedded[i] = 0;
+        const disk_option* disk = &disks[i];
+        if (!disk->path || !disk->embed) {
+            continue;
+        }
+        if (disk->image) {
+            put_embedded_image(g, i + 8, disk->path);
+            continue;
+        }
+        embedded_names list = { NULL, 0, 0 };
+        if (!dir_embedded_files(disk->path, add_embedded_name, &list)) {
+            msg_error("--disk: the directory $Z cannot be read to embed it", disk->path);
+        }
+        if (list.count > 1) {
+            qsort(list.names, list.count, sizeof(char*), compare_names);
+        }
+        if (list.count == 0) {
+            continue;
+        }
+        oprint(&g->out, "\n\n// The files of the disk of device $N, $Z\n\n", i + 8, disk->path);
+        size_t* sizes = (size_t*)xmalloc(alloc_mul(list.count, sizeof(size_t)));
+        for (size_t k = 0; k < list.count; ++k) {
+            char array[48];
+            snprintf(array, sizeof(array), "b_disk%u_%u", (unsigned)(i + 8), (unsigned)(k + 1));
+            sizes[k] = put_embedded_file(g, disk->path, list.names[k], array);
+        }
+        oprint(&g->out, "\nstatic const drive_static_file b_disk$N[] = {\n", i + 8);
+        for (size_t k = 0; k < list.count; ++k) {
+            oputz(&g->out, "    { ");
+            put_string_literal(g, range_z(list.names[k]));
+            if (sizes[k] > 0) {
+                oprint(&g->out, ", b_disk$N_$N, $N },\n", i + 8, k + 1, sizes[k]);
+            } else {
+                oputz(&g->out, ", NULL, 0 },\n");
+            }
+            xfree(list.names[k]);
+        }
+        oputz(&g->out, "};\n");
+        xfree(sizes);
+        xfree(list.names);
+        g->embedded[i] = list.count;
     }
 }
 
@@ -2840,6 +3075,9 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     if (g.clr_used) {
         put_clr(&g);
     }
+    if (g.open_used) {
+        put_embedded(&g, options ? options->disks : NULL);
+    }
     oputz(&g.out, "\n\nint main(int argc, char* argv[])\n{\n");
     if (g.dispatch) {
         oputz(&g.out, "    int b_point;\n");
@@ -3041,6 +3279,9 @@ static void generate_complex(char_buffer* out, const codegen_options* options)
         oputz(&g.out, "    return -1;\n}\n");
     }
 
+    if (open_used) {
+        put_embedded(&top, options->disks);
+    }
     oputz(&top.out, "\n\nint main(int argc, char* argv[])\n{\n    int b_prog = 0;\n");
     oputz(&top.out, "    rt_init(argc, argv);\n");
     if (options->debug) {

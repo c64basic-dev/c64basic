@@ -16,7 +16,8 @@ On the C64 every device has a number. These can be opened:
     0       the keyboard    standard input, as for INPUT and GET
     3       the screen      standard output, as for PRINT
     4       the printer     standard output too, for now
-    8-15    disk drives     directories, given with --disk (etc/disk.txt);
+    8-15    disk drives     directories, given with --disk, or embedded in
+                            the program (etc/disk.txt);
                             by default 8 is the working directory
 
 The others are an error when opened, saying why:

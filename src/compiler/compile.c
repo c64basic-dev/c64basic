@@ -232,7 +232,10 @@ void compile_default_options(compile_options* options)
     options->debug = false;
     options->save_temps = false;
     for (size_t i = 0; i < elements(options->disks); ++i) {
-        options->disks[i] = NULL;
+        options->disks[i].path = NULL;
+        options->disks[i].image = false;
+        options->disks[i].embed = false;
+        options->disks[i].read_only = false;
     }
     options->args = "AR";
     options->args_given = false;
@@ -253,6 +256,15 @@ void compile_args_option(compile_options* options, const char* arg)
 }
 
 
+// Ignores every file, for checking that a directory can be read
+static void ignore_file(void* user, const char* name, uint64_t size)
+{
+    (void)user;
+    (void)name;
+    (void)size;
+}
+
+
 void compile_disk_option(compile_options* options, const char* arg)
 {
     char_range text = range_z(arg);
@@ -261,19 +273,62 @@ void compile_disk_option(compile_options* options, const char* arg)
     while (i < text.len && is_digit(text.str[i]) && device < 100) {
         device = device * 10 + (unsigned)(text.str[i++] - '0');
     }
-    if (i == 0 || i >= text.len || text.str[i] != ':' || i + 1 == text.len) {
+    if (i == 0 || i >= text.len || text.str[i] != ':' || i + 1 == text.len
+        || text.str[i + 1] == ',') {
         msg_error("--disk $Z: give DEVICE:PATH, such as 8:.", arg);
     }
     if (device < 8 || device > 15) {
         msg_error("--disk $Z: the device must be 8 to 15", arg);
     }
-    const char* path = arg + i + 1;
+    // The path ends at the first ',', after which come the modes
+    char_range rest = range_n(text.str + i + 1, text.len - i - 1);
+    const char* comma = (const char*)memchr(rest.str, ',', rest.len);
+    size_t path_len = comma ? (size_t)(comma - rest.str) : rest.len;
+    bool embed = false;
+    bool ro = false;
+    bool rw = false;
+    while (comma) {
+        const char* begin = comma + 1;
+        const char* end = rest.str + rest.len;
+        comma = (const char*)memchr(begin, ',', (size_t)(end - begin));
+        char_range mode = range_n(begin, (size_t)((comma ? comma : end) - begin));
+        if (equals_rz(mode, "embed")) {
+            embed = true;
+        } else if (equals_rz(mode, "ro")) {
+            ro = true;
+        } else if (equals_rz(mode, "rw")) {
+            rw = true;
+        } else {
+            msg_error("--disk $Z: the modes are embed, ro and rw, not \"$R\"", arg, mode);
+        }
+    }
+    if (ro && rw) {
+        msg_error("--disk $Z: a disk cannot be both ro and rw", arg);
+    }
+    char* path = (char*)xmalloc(path_len + 1);
+    memcpy(path, rest.str, path_len);
+    path[path_len] = '\0';
     path_parts parts;
     path_split(&parts, path);
-    if (iequals_rz(path_extension(&parts), ".d64")) {
-        msg_error("--disk $Z: .d64 images are not supported yet", arg);
+    bool image = iequals_rz(path_extension(&parts), ".d64");
+    if (image && !embed) {
+        msg_error("--disk $Z: .d64 images can only be embedded yet, with ,embed", arg);
     }
-    options->disks[device - 8] = path;
+    if (image) {
+        drive_image read;
+        const char* problem = codegen_read_image(path, &read);
+        if (problem) {
+            msg_error("--disk $Z: $Z", arg, problem);
+        }
+        d64_image_free(&read);
+    } else if (embed && !dir_embedded_files(path, ignore_file, NULL)) {
+        msg_error("--disk $Z: the directory $Z cannot be read", arg, path);
+    }
+    disk_option* disk = &options->disks[device - 8];
+    disk->path = path;
+    disk->image = image;
+    disk->embed = embed;
+    disk->read_only = embed ? !rw : ro;
 }
 
 

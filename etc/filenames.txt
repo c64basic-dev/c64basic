@@ -94,9 +94,10 @@ such as a file that cannot be read, is reported as it is.
 On file systems that ignore case, as on Windows and usually on macOS, both
 cases find the same file.
 
-"*", "?" and "$" have no special meaning. On a Commodore 64 they are
-wildcards and the directory; here they are just characters in the name, and
-will usually give "file not found".
+"*", "?" and "$" have no special meaning to LOAD. On a Commodore 64 they
+are wildcards and the directory; here they are just characters in the name,
+and will usually give "file not found". A program can read the directory
+as a file, "$" (etc/disk.txt).
 
 
 Finding a native path

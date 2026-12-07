@@ -1,0 +1,35 @@
+ALICE 10  64 
+ 600  69108  64 
+ 1  8 
+ 60 WRITE FILE OPEN
+ 64 FILE TYPE MISMATCH
+ 62 FILE NOT FOUND
+ 1 FILES SCRATCHED 1 
+ 0 OK
+DEVICE 8 
+ 0 "TEST DISK       " AB 2A
+ 1    "BEST"             SEQ  
+ 1    "GAME"             PRG  
+ 1    "LOCKED"           USR< 
+ 1    "SPLAT"           *SEQ  
+ 1    "DEL/2"            PRG  
+ 1    "F2"               SEQ  
+ 1    "F3"               SEQ  
+ 1    "F4"               SEQ  
+ 1    "F5"               SEQ  
+ 2    "NEW"              SEQ  
+ 652 BLOCKS FREE.             
+DEVICE 9 
+ 0 "TEST DISK       " AB 2A
+ 1    "SCORES"           SEQ  
+ 3    "GAME"             PRG  
+ 1    "LOCKED"           USR< 
+ 1    "SPLAT"           *SEQ  
+ 1    "DEL/2"            PRG  
+ 1    "F1"               SEQ  
+ 1    "F2"               SEQ  
+ 1    "F3"               SEQ  
+ 1    "F4"               SEQ  
+ 1    "F5"               SEQ  
+ 651 BLOCKS FREE.             
+ 26 WRITE PROTECT ON

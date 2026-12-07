@@ -1,0 +1,1 @@
+--disk=8:bas/tests/disk-image.d64,embed,rw --disk=9:bas/tests/disk-image.d64,embed

@@ -385,16 +385,18 @@ $(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 # lines typed (.in), which becomes its standard input; any other program
 # gets an empty one. Each program runs in an empty directory of its own,
 # which is its disk 8, so files it writes stay there; a directory of files
-# beside it (.disk) is copied there first. The generated program is C only,
-# so C++ compilers leave this out
+# beside it (.disk) is copied there first. A file of options for c64basicc
+# (.opts) gives them, such as --disk, with paths from the top of the
+# project; a directory to embed with --disk (.embed) is checked for changes.
+# The generated program is C only, so C++ compilers leave this out
 BASTEST.DIR     := $(OUT)/test/bas
 BASTEST.NAMES   := $(notdir $(basename $(wildcard bas/tests/*.out)))
 BASTEST.OK      := $(if $(IF_C),$(BASTEST.NAMES:%=$(BASTEST.DIR)/%.ok))
 LIBM            := $(if $(filter gnu,$(FAMILY)),-lm)
 
-$(BASTEST.DIR)/%.c: bas/tests/%.bas $(OUT)/bin/c64basicc$X
+$(BASTEST.DIR)/%.c: bas/tests/%.bas $(OUT)/bin/c64basicc$X $$(BASTEST.DEPS)
 	$(MKDIR)
-	$(OUT)/bin/c64basicc$X -S -o $@ $<
+	$(OUT)/bin/c64basicc$X $(BASTEST.OPTS) -S -o $@ $<
 
 $(BASTEST.DIR)/%$X: private CC.FLAGS += $(CC.STRICT)
 $(BASTEST.DIR)/%$X: $(BASTEST.DIR)/%.c
@@ -403,6 +405,8 @@ $(BASTEST.DIR)/%$X: $(BASTEST.DIR)/%.c
 BASTEST.ERR    = $(wildcard bas/tests/$*.err)
 BASTEST.IN     = $(or $(wildcard bas/tests/$*.in),/dev/null)
 BASTEST.DISK   = $(wildcard bas/tests/$*.disk)
+BASTEST.OPTS   = $(if $(wildcard bas/tests/$*.opts),$(shell cat bas/tests/$*.opts))
+BASTEST.DEPS   = $(wildcard bas/tests/$*.opts bas/tests/$*.embed/*)
 BASTEST.RUN    = (cd $(BASTEST.DIR)/$*.run && ../$*$X) < $(BASTEST.IN)
 
 $(BASTEST.DIR)/%.ok: $(BASTEST.DIR)/%$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in)
@@ -441,9 +445,9 @@ $(BASTEST.DIR)/%.screen-ok: $(BASTEST.DIR)/%$X bas/tests/%.screen $$(SCREEN.KEYS
 BASTEST.O0      := $(BASTEST.OK:%.ok=%.O0.ok)
 BASTEST.RUN.O0   = (cd $(BASTEST.DIR)/$*.O0.run && ../$*.O0$X) < $(BASTEST.IN)
 
-$(BASTEST.DIR)/%.O0.c: bas/tests/%.bas $(OUT)/bin/c64basicc$X
+$(BASTEST.DIR)/%.O0.c: bas/tests/%.bas $(OUT)/bin/c64basicc$X $$(BASTEST.DEPS)
 	$(MKDIR)
-	$(OUT)/bin/c64basicc$X -O0 -S -o $@ $<
+	$(OUT)/bin/c64basicc$X $(BASTEST.OPTS) -O0 -S -o $@ $<
 
 $(BASTEST.DIR)/%.O0.ok: $(BASTEST.DIR)/%.O0$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in)
 	rm -rf $(BASTEST.DIR)/$*.O0.run

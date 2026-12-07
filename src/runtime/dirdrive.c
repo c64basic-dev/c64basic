@@ -17,7 +17,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+#include "dirfs.h"
 
 
 // A disk that is a native directory, as described in etc/disk.txt: the
@@ -26,7 +26,9 @@
 // of the types P and U, are bytes, and other native paths are text in UTF-8.
 // It keeps the rules for the native file system: it never formats, scratches
 // only plain files directly in its directory, replaces a file by writing a
-// new one first, and never renames over a file
+// new one first, and never renames over a file. The file system is that of
+// dirfs.h, so an embedded disk, a directory in the memory, keeps the same
+// rules
 
 
 typedef struct dir_file dir_file;
@@ -34,17 +36,22 @@ typedef struct dir_file dir_file;
 
 // The disk
 typedef struct {
-    drive       base;
-    char*       prefix;     // The directory with a separator at its end, or
-                            // "" for the working directory
-    dir_file*   writing;    // The files open for writing
+    drive               base;
+    const dir_fs_ops*   fs;         // The file system, and what it needs
+    void*               fs_data;
+    char*               prefix;     // The directory with a separator at its
+                                    // end, or "" for the working directory
+    char*               name;       // The name of the disk, or NULL for the
+                                    // last part of its directory
+    bool                read_only;  // Every change is "26,WRITE PROTECT ON"
+    dir_file*           writing;    // The files open for writing
 } dir_drive;
 
 
 // A file open on it
 struct dir_file {
     drive_file      base;
-    FILE*           fp;
+    void*           stream;     // On the file system of the disk
     bool            text;       // UTF-8, otherwise bytes
     char*           path;       // The file
     char*           temp;       // When replacing: the new file, which takes the
@@ -58,49 +65,10 @@ struct dir_file {
 };
 
 
-// What a name in the native file system is
-typedef enum {
-    dir_none,       // Nothing
-    dir_file_kind,  // A file, or a link to one
-    dir_dir_kind,   // A directory
-    dir_other,      // Anything else
-} dir_kind;
-
-
-// What 'path' is, following links
-static dir_kind dir_kind_of(const char* path)
+// What 'path' is on 'disk', following links
+static dir_kind dir_kind_of(const dir_drive* disk, const char* path)
 {
-#ifdef _WIN32
-    struct _stat info;
-    if (_stat(path, &info) != 0) {
-        return dir_none;
-    }
-    return (info.st_mode & _S_IFDIR) ? dir_dir_kind
-         : (info.st_mode & _S_IFREG) ? dir_file_kind : dir_other;
-#else
-    struct stat info;
-    if (stat(path, &info) != 0) {
-        return dir_none;
-    }
-    return S_ISDIR(info.st_mode) ? dir_dir_kind
-         : S_ISREG(info.st_mode) ? dir_file_kind : dir_other;
-#endif
-}
-
-
-// Whether 'path' itself, not what a link points to, may be scratched: a file
-// or a link, never a directory
-static bool dir_may_scratch(const char* path)
-{
-#ifdef _WIN32
-    return dir_kind_of(path) == dir_file_kind;
-#else
-    struct stat info;
-    if (lstat(path, &info) != 0) {
-        return false;
-    }
-    return S_ISREG(info.st_mode) || S_ISLNK(info.st_mode);
-#endif
+    return disk->fs->kind(disk->fs_data, path);
 }
 
 
@@ -291,7 +259,7 @@ static int dir_find(const dir_drive* disk, const file_spec* spec, char type, dir
         char ext_type = dir_type_of_ext(spec->name);
         found->type = type ? type : ext_type ? ext_type : 'S';
         found->text = !ext_type && found->type == 'S';
-        if (dir_kind_of(found->path) != dir_file_kind) {
+        if (dir_kind_of(disk, found->path) != dir_file_kind) {
             xfree(found->path);
             return DOS_NOT_FOUND;
         }
@@ -305,7 +273,7 @@ static int dir_find(const dir_drive* disk, const file_spec* spec, char type, dir
     size_t count = dir_candidates(disk, spec->name, list);
     size_t other = count;
     for (size_t i = 0; i < count; ++i) {
-        if (dir_kind_of(list[i].path) != dir_file_kind) {
+        if (dir_kind_of(disk, list[i].path) != dir_file_kind) {
             continue;
         }
         if (!type || list[i].type == type) {
@@ -347,19 +315,20 @@ static bool dir_ready(const dir_drive* disk)
     if (len > 1 && !(len == 3 && dir[1] == ':')) {
         dir[len - 1] = '\0';
     }
-    bool ready = dir_kind_of(dir) == dir_dir_kind;
+    bool ready = dir_kind_of(disk, dir) == dir_dir_kind;
     xfree(dir);
     return ready;
 }
 
 
 // A new file on 'disk' for 'fp'
-static dir_file* dir_new_file(dir_drive* disk, FILE* fp, const dir_found* found, bool writing)
+static dir_file* dir_new_file(dir_drive* disk, void* stream, const dir_found* found,
+                              bool writing)
 {
     dir_file* file = (dir_file*)xmalloc(sizeof(dir_file));
     file->base.disk = &disk->base;
     file->base.type = found->type;
-    file->fp = fp;
+    file->stream = stream;
     file->text = found->text;
     file->path = found->path;
     file->temp = NULL;
@@ -411,7 +380,7 @@ static int dir_open_write(dir_drive* disk, const file_spec* spec, char type, boo
         found.type = type;
         found.text = false;
     }
-    dir_kind kind = dir_kind_of(found.path);
+    dir_kind kind = dir_kind_of(disk, found.path);
     if (kind == dir_dir_kind || kind == dir_other) {
         xfree(found.path);
         xfree(old);
@@ -426,15 +395,15 @@ static int dir_open_write(dir_drive* disk, const file_spec* spec, char type, boo
     if (old || kind == dir_file_kind) {
         temp = dir_concat(found.path, range_n("", 0), ".c64tmp");
     }
-    FILE* fp = fopen(temp ? temp : found.path, "wb");
-    if (!fp) {
+    void* stream = disk->fs->open(disk->fs_data, temp ? temp : found.path, 'w');
+    if (!stream) {
         code = dir_error(errno, true);
         xfree(found.path);
         xfree(old);
         xfree(temp);
         return code;
     }
-    dir_file* file = dir_new_file(disk, fp, &found, true);
+    dir_file* file = dir_new_file(disk, stream, &found, true);
     file->temp = temp;
     if (old && strcmp(old, found.path) != 0) {
         file->old = old;
@@ -457,6 +426,9 @@ static int dir_open(drive* base, const file_spec* spec, char type, char mode, bo
     if (!dir_ready(disk)) {
         return DOS_NOT_READY;
     }
+    if (disk->read_only && mode != 'R') {
+        return DOS_WRITE_PROTECT;
+    }
     if (mode == 'W') {
         return dir_open_write(disk, spec, type ? type : 'S', replace, out);
     }
@@ -469,13 +441,13 @@ static int dir_open(drive* base, const file_spec* spec, char type, char mode, bo
         xfree(found.path);
         return DOS_WRITE_FILE_OPEN;
     }
-    FILE* fp = fopen(found.path, mode == 'A' ? "ab" : "rb");
-    if (!fp) {
+    void* stream = disk->fs->open(disk->fs_data, found.path, mode == 'A' ? 'a' : 'r');
+    if (!stream) {
         code = dir_error(errno, mode == 'A');
         xfree(found.path);
         return code;
     }
-    *out = &dir_new_file(disk, fp, &found, mode == 'A')->base;
+    *out = &dir_new_file(disk, stream, &found, mode == 'A')->base;
     return DOS_OK;
 }
 
@@ -489,8 +461,8 @@ static int dir_byte(dir_file* file)
         memmove(file->back, file->back + 1, (size_t)file->back_len);
         return ch;
     }
-    int ch = fgetc(file->fp);
-    return ch == EOF ? -1 : ch;
+    dir_drive* disk = (dir_drive*)file->base.disk;
+    return disk->fs->get(file->stream);
 }
 
 
@@ -510,7 +482,8 @@ static int32_t dir_read(drive_file* base)
     dir_file* file = (dir_file*)base;
     int ch = dir_byte(file);
     if (ch < 0) {
-        return ferror(file->fp) ? -DOS_READ_ERROR : DRIVE_END;
+        dir_drive* disk = (dir_drive*)file->base.disk;
+        return disk->fs->failed(file->stream) ? -DOS_READ_ERROR : DRIVE_END;
     }
     if (!file->text) {
         return ch;
@@ -573,15 +546,19 @@ static int32_t dir_read(drive_file* base)
 static int dir_write(drive_file* base, uint32_t ch)
 {
     dir_file* file = (dir_file*)base;
+    dir_drive* disk = (dir_drive*)file->base.disk;
+    char bytes[UTF8_MAX_UNITS];
+    size_t len;
     if (!file->text) {
         if (ch > 255u) {
             return DOS_NOT_BYTE;
         }
-        return fputc((int)ch, file->fp) == EOF ? dir_error(errno, true) : DOS_OK;
+        bytes[0] = (char)(unsigned char)ch;
+        len = 1;
+    } else {
+        len = ch == 13u ? (bytes[0] = '\n', 1) : utf8_encode(bytes, (codepoint)ch);
     }
-    char bytes[UTF8_MAX_UNITS];
-    size_t len = ch == 13u ? (bytes[0] = '\n', 1) : utf8_encode(bytes, (codepoint)ch);
-    return fwrite(bytes, 1, len, file->fp) == len ? DOS_OK : dir_error(errno, true);
+    return disk->fs->put(file->stream, bytes, len) ? DOS_OK : dir_error(errno, true);
 }
 
 
@@ -590,7 +567,7 @@ static int dir_close(drive_file* base)
     dir_file* file = (dir_file*)base;
     dir_drive* disk = (dir_drive*)file->base.disk;
     int code = DOS_OK;
-    if (fclose(file->fp) != 0) {
+    if (!disk->fs->close(file->stream)) {
         code = dir_error(errno, file->writing);
     }
     if (file->writing) {
@@ -602,20 +579,15 @@ static int dir_close(drive_file* base)
         }
     }
     if (file->temp) {
-        if (code == DOS_OK) {
-#ifdef _WIN32
-            remove(file->path);     // rename() does not replace on Windows
-#endif
-            if (rename(file->temp, file->path) != 0) {
-                code = dir_error(errno, true);
-            }
+        if (code == DOS_OK && !disk->fs->rename(disk->fs_data, file->temp, file->path)) {
+            code = dir_error(errno, true);
         }
         if (code != DOS_OK) {
-            remove(file->temp);
+            disk->fs->remove(disk->fs_data, file->temp);
         }
     }
-    if (file->old && code == DOS_OK && dir_may_scratch(file->old)) {
-        remove(file->old);
+    if (file->old && code == DOS_OK && disk->fs->may_scratch(disk->fs_data, file->old)) {
+        disk->fs->remove(disk->fs_data, file->old);
     }
     xfree(file->path);
     xfree(file->temp);
@@ -636,13 +608,16 @@ static int dir_scratch(drive* base, const file_spec* spec, size_t* count)
     if (!dir_ready(disk)) {
         return DOS_NOT_READY;
     }
+    if (disk->read_only) {
+        return DOS_WRITE_PROTECT;
+    }
     dir_found found;
     if (dir_find(disk, spec, spec->type, &found) != DOS_OK) {
         return DOS_OK;
     }
     int code = DOS_OK;
-    if (dir_may_scratch(found.path) && !dir_is_writing(disk, found.path)) {
-        if (remove(found.path) == 0) {
+    if (disk->fs->may_scratch(disk->fs_data, found.path) && !dir_is_writing(disk, found.path)) {
+        if (disk->fs->remove(disk->fs_data, found.path)) {
             *count = 1;
         } else {
             code = dir_error(errno, true);
@@ -665,6 +640,9 @@ static int dir_rename(drive* base, const file_spec* new_name, const file_spec* o
     if (!dir_ready(disk)) {
         return DOS_NOT_READY;
     }
+    if (disk->read_only) {
+        return DOS_WRITE_PROTECT;
+    }
     dir_found from;
     if (dir_find(disk, old, '\0', &from) != DOS_OK) {
         return DOS_NOT_FOUND;
@@ -686,11 +664,11 @@ static int dir_rename(drive* base, const file_spec* new_name, const file_spec* o
         path = dir_concat(disk->prefix, new_name->name, "");
     }
     int code = DOS_OK;
-    if (dir_kind_of(path) != dir_none) {
+    if (dir_kind_of(disk, path) != dir_none) {
         code = DOS_EXISTS;
     } else if (dir_is_writing(disk, from.path)) {
         code = DOS_WRITE_FILE_OPEN;
-    } else if (rename(from.path, path) != 0) {
+    } else if (!disk->fs->rename(disk->fs_data, from.path, path)) {
         code = dir_error(errno, true);
     }
     xfree(path);
@@ -699,16 +677,173 @@ static int dir_rename(drive* base, const file_spec* new_name, const file_spec* o
 }
 
 
+//-----------------------------------------------------------------------------
+//  The directory
+//-----------------------------------------------------------------------------
+
+// The directory of the disk as a path to give the system: without the
+// separator at its end, but "/" and "C:\" as they are, and "." for the
+// working directory. Allocated
+static char* dir_path(const dir_drive* disk)
+{
+    size_t len = strlen(disk->prefix);
+    if (len == 0) {
+        return dir_concat(".", range_n("", 0), "");
+    }
+    char* dir = dir_concat(disk->prefix, range_n("", 0), "");
+    if (len > 1 && !(len == 3 && dir[1] == ':')) {
+        dir[len - 1] = '\0';
+    }
+    return dir;
+}
+
+
+// Whether 'name' is all printable ASCII
+static bool dir_is_ascii(char_range name)
+{
+    for (size_t i = 0; i < name.len; ++i) {
+        unsigned char ch = (unsigned char)name.str[i];
+        if (ch < 0x20u || ch > 0x7Eu) {
+            return false;
+        }
+    }
+    return true;
+}
+
+
+// The name a program opens 'file' by, the file 'path' of 'disk' with the
+// type 'type' in '*type', as etc/disk.txt tells. A file with the extension
+// of a type, as a CBM name gets when written, has its CBM name, its name
+// without the extension and in upper case, if that finds this very file;
+// any other file has its native name, with "./" before it if it would be
+// taken as a CBM name, so a text file is read as text. Allocated
+static char* dir_shown_name(const dir_drive* disk, const char* file, const char* path, char* type)
+{
+    char_range name = range_z(file);
+    char ext_type = dir_type_of_ext(name);
+    *type = ext_type ? ext_type : 'S';
+    char_range base = range_n(name.str, ext_type ? name.len - 4 : name.len);
+    bool upper = false;
+    bool lower = false;
+    for (size_t i = 0; i < base.len; ++i) {
+        upper = upper || is_upper(base.str[i]);
+        lower = lower || is_lower(base.str[i]);
+    }
+    if (ext_type && base.len > 0 && !(upper && lower) && dir_is_ascii(base)) {
+        char* cbm = dir_concat("", base, "");
+        for (size_t i = 0; i < base.len; ++i) {
+            cbm[i] = to_upper(cbm[i]);
+        }
+        file_spec spec;
+        dir_found found;
+        if (fspec_parse_disk(&spec, range_n(cbm, base.len)) == fspec_ok
+            && spec.kind == fspec_cbm && !spec.replace && !spec.type && !spec.mode
+            && spec.name.len == base.len && !dir_bad_name(spec.name)
+            && dir_find(disk, &spec, *type, &found) == DOS_OK) {
+            bool same = strcmp(found.path, path) == 0;
+            xfree(found.path);
+            if (same) {
+                return cbm;
+            }
+        }
+        xfree(cbm);
+    }
+    // A native path is SEQ unless its extension says otherwise
+    file_spec spec;
+    bool native = fspec_parse_disk(&spec, name) == fspec_ok && spec.kind == fspec_native
+               && spec.name.len == name.len;
+    return dir_concat(native ? "" : "./", name, "");
+}
+
+
+// Whether the file 'name' is one a program could open, as the directory of
+// a disk shows it: not hidden, and not a new file of dir_open_write() that is
+// to replace another
+static bool dir_is_shown(const char* name)
+{
+    size_t len = strlen(name);
+    static const char temp_ext[] = ".c64tmp";
+    size_t temp_len = sizeof(temp_ext) - 1;
+    return name[0] != '.' && !(len > temp_len && strcmp(name + len - temp_len, temp_ext) == 0);
+}
+
+
+// What dir_add_entry() needs
+typedef struct {
+    const dir_drive*    disk;
+    drive_directory*    dir;
+    size_t              cap;
+} dir_lister;
+
+
+// Add the plain file 'file' of the directory of a disk to the directory
+// being made, if it is shown
+static void dir_add_entry(void* user, const char* file, uint64_t size, bool locked)
+{
+    dir_lister* lister = (dir_lister*)user;
+    drive_directory* dir = lister->dir;
+    if (!dir_is_shown(file)) {
+        return;
+    }
+    if (dir->count == lister->cap) {
+        lister->cap = lister->cap < 16 ? 16 : lister->cap * 2;
+        dir->entries = (drive_entry*)xrealloc(dir->entries,
+                                              alloc_mul(lister->cap, sizeof(drive_entry)));
+    }
+    char* path = dir_concat(lister->disk->prefix, range_z(file), "");
+    drive_entry* entry = &dir->entries[dir->count++];
+    entry->name = dir_shown_name(lister->disk, file, path, &entry->type);
+    entry->blocks = size / 254u + (size % 254u != 0);
+    entry->locked = locked;
+    entry->open = dir_is_writing(lister->disk, path);
+    xfree(path);
+}
+
+
+static int dir_directory(drive* base, drive_directory* dir)
+{
+    dir_drive* disk = (dir_drive*)base;
+    dir->name = NULL;
+    dir->id = NULL;
+    dir->entries = NULL;
+    dir->count = 0;
+    dir->free = 0;
+    if (!dir_ready(disk)) {
+        return DOS_NOT_READY;
+    }
+    char* path = dir_path(disk);
+    dir_lister lister = { disk, dir, 0 };
+    bool listed = disk->fs->list(disk->fs_data, path, dir_add_entry, &lister);
+    if (!listed) {
+        xfree(path);
+        drive_directory_free(dir);
+        return DOS_READ_ERROR;
+    }
+    drive_directory_sort(dir);
+    dir->name = disk->name ? dir_concat(disk->name, range_n("", 0), "")
+                           : dir_disk_name_of(path);
+    dir->id = dir_concat("00 2A", range_n("", 0), "");
+    dir->free = disk->fs->free_bytes(disk->fs_data, path) / 254u;
+    xfree(path);
+    return DOS_OK;
+}
+
+
 static const drive_ops dir_ops = {
-    dir_open, dir_read, dir_write, dir_close, dir_scratch, dir_rename
+    dir_open, dir_read, dir_write, dir_close, dir_scratch, dir_rename, dir_directory
 };
 
 
-RT_STATIC drive* dir_drive_new(const char* path)
+RT_STATIC drive* dir_drive_on(const dir_fs_ops* ops, void* fs, const char* path,
+                              const char* name, bool read_only)
 {
     dir_drive* disk = (dir_drive*)xmalloc(sizeof(dir_drive));
     disk->base.ops = &dir_ops;
+    disk->fs = ops;
+    disk->fs_data = fs;
     disk->writing = NULL;
+    disk->read_only = read_only;
+    disk->name = name ? dir_concat(name, range_n("", 0), "") : NULL;
     size_t len = strlen(path);
     if (len == 0 || strcmp(path, ".") == 0) {
         disk->prefix = dir_concat("", range_n("", 0), "");
@@ -721,9 +856,52 @@ RT_STATIC drive* dir_drive_new(const char* path)
 }
 
 
+RT_STATIC drive* dir_drive_new(const char* path, bool read_only)
+{
+    return dir_drive_on(dir_native_fs(), NULL, path, NULL, read_only);
+}
+
+
+RT_STATIC drive* mem_drive_new(const char* name, const drive_static_file* files, size_t count,
+                               bool read_only)
+{
+    return dir_drive_on(mem_fs_ops(), mem_fs_new(files, count), ".", name, read_only);
+}
+
+
 RT_STATIC void dir_drive_free(drive* base)
 {
     dir_drive* disk = (dir_drive*)base;
+    if (disk->fs->free) {
+        disk->fs->free(disk->fs_data);
+    }
     xfree(disk->prefix);
+    xfree(disk->name);
     xfree(disk);
+}
+
+
+// What dir_embedded_files() needs
+typedef struct {
+    void  (*each)(void* user, const char* name, uint64_t size);
+    void* user;
+} dir_embedder;
+
+
+static void dir_embed_entry(void* user, const char* file, uint64_t size, bool locked)
+{
+    (void)locked;
+    dir_embedder* embedder = (dir_embedder*)user;
+    if (dir_is_shown(file)) {
+        embedder->each(embedder->user, file, size);
+    }
+}
+
+
+RT_STATIC bool dir_embedded_files(const char* dir,
+                                  void (*each)(void* user, const char* name, uint64_t size),
+                                  void* user)
+{
+    dir_embedder embedder = { each, user };
+    return dir_native_fs()->list(NULL, dir, dir_embed_entry, &embedder);
 }

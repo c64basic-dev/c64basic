@@ -18,6 +18,12 @@ A disk is a directory, given when the program is compiled:
 
     c64basicc --disk=8:. prog.bas         device 8 is the working directory
     c64basicc --disk=8:data --disk=9:/tmp prog.bas
+    c64basicc --disk=8:data,ro prog.bas   read-only
+    c64basicc --disk=8:data,embed prog.bas
+
+With ",embed" the files of the directory are built into the program, so it
+needs nothing beside it; they cannot be changed unless ",rw" is given, and
+then the changes are lost when the program ends (see Devices below).
 
 As with other options with "--", the argument may also be the next
 argument, as in --disk 8:data. The device ends at the first ':', so a path
@@ -67,7 +73,8 @@ out, so the design must leave room for all of them:
    program as far as it is used. It is lost when the program ends.
 5. A directory in the native file system at run time. It is persistent.
 
-Settled: 5 is the most useful, and comes first.
+Settled: 5 is the most useful, and comes first. 4 and 2 are made too,
+read-only or read-write; 1 and 3 are to come.
 
 They differ along two lines: what the disk is made of (a structure of its
 own, a .d64 image, or a native directory), and where its contents live
@@ -86,8 +93,79 @@ rebuild; they are described in CLAUDE.md.
 The devices are controlled at compile-time using --disk=<device>:<.d64-file>
 or --disk=<device>:<directory>. Device is 8-15, and usually 8 is used.
 <directory> can be '.'. If not --disk option is used, '--disk=8:.' is default.
-The generated program then sets up its disks when it starts. A .d64 image is
-not supported yet. Devices 16 to 30 are not supported.
+The generated program then sets up its disks when it starts. A .d64 image
+can only be embedded yet. Devices 16 to 30 are not supported.
+
+Settled: modes after the path say what kind of disk it is:
+
+    --disk=<device>:<directory or .d64 file>{,mode}
+
+    embed   the disk is built into the program when it is compiled, and
+            the files beside the program are not used when it runs
+    ro      read-only: writing is "26,WRITE PROTECT ON", as on a 1541 with
+            a write-protected disk; also for S, R and C
+    rw      read and write
+
+- A path cannot have a ",": everything after the first "," is modes, and
+  a mode that is not one of these is an error when compiling, as are "ro"
+  and "rw" together.
+- A disk at run time, a native directory as now or a .d64 image, is "rw"
+  unless it says "ro".
+- A relative path of an embedded disk is found in the working directory
+  of the compiler, as for its other arguments; one at run time in the
+  working directory of the program.
+- An embedded disk, a directory or a .d64 image, is "ro" unless it says
+  "rw". A read-only embedded disk is used where it is in the program; a
+  read-write one is copied to the memory when the program starts, and
+  what is written is lost when it ends.
+- So the kinds of disk above are:
+
+      --disk=8:data                  5, a directory at run time
+      --disk=8:data,embed            4, read-only
+      --disk=8:data,embed,rw         4, read-write in the memory
+      --disk=8:games.d64             3, an image at run time
+      --disk=8:games.d64,embed       2, read-only
+      --disk=8:games.d64,embed,rw    2, read-write in the memory
+
+  A .d64 image at run time, 3, is not supported yet.
+
+Settled: an embedded directory is the directory as it was when the
+program was compiled, and works as it would:
+
+- It holds the files the directory of the disk ("$") would show: the
+  plain files, not hidden ones, and not those in subdirectories. A path
+  with a directory in it, such as "sub/x.txt", is never found, and cannot
+  be written.
+- The names are found by the same rules, but are compared exactly, as on
+  Linux, also when the program was compiled on Windows or macOS.
+- A file is text or bytes by the same rules, as its bytes are kept as they
+  were.
+- The name of the disk is the name of the directory, and the blocks free
+  are 65535, as the memory has room for what is written.
+- Read-only, the files are read where they are in the program. Read-write,
+  a file is copied to the memory when it is first changed, so the files
+  that are not changed cost nothing.
+
+Settled: an embedded .d64 image is read by the compiler, which builds its
+files into the program, not its sectors, as nothing a program can do sees
+them (etc/unsupported.txt). It works as a 1541 with that disk does:
+
+- An image is 174848 bytes, 35 tracks, or 196608, 40 tracks, each perhaps
+  with the errors of its sectors after it; anything else, and an image
+  with a directory or a file that is broken, is an error when compiling.
+  A splat file that is broken is taken as empty.
+- Names are compared as they are, at most 16 characters, without
+  extensions; the type is beside the name, as on a 1541. So "DEL/2" is a
+  name like any other, and "scores" is not "SCORES". The PETSCII of the
+  names is shown as in the character set of upper case and graphics.
+- Every file is bytes.
+- The directory keeps the order of the image, and the name, ID and blocks
+  free of its BAM. A new file comes last; one replaced with "@" keeps its
+  place.
+- The blocks free are counted as files are written and scratched, and a
+  disk that is full is "72,DISK FULL", as is one with 144 files.
+- A splat file cannot be read: "60,WRITE FILE OPEN". A locked file ("<")
+  is not scratched. DEL files are shown, as a 1541 shows them.
 
 
 Names
@@ -174,8 +252,7 @@ PRINT# or at CLOSE:
 
     Error in line 20: Illegal quantity: CHR$(960) cannot be written to a file of bytes, which only holds CHR$(0) to CHR$(255)
 
-"$" is not the directory: it is the name of a file like any other, as the
-directory as a file is not supported yet.
+"$" is the directory of the disk, as on a 1541; see The directory below.
 
 Settled: a CBM name read without a type is looked for as NAME.SEQ, then
 NAME.PRG, NAME.USR and NAME.REL, and last NAME without an extension, which
@@ -311,9 +388,71 @@ one that runs, as LIST shows it; after LOAD, it is the one that was loaded.
   channel 0.
 
 
-TODO: the directory as a file, OPEN 1,8,0,"$" and GET#. It is used more by
-people outside programs than by programs, so it comes later, with LOAD "$"
-in the editor.
+The directory
+-------------
+
+A program reads the directory of a disk as a file, "$", as on a 1541, so it
+can show its user the files to choose from, or see whether a file is
+there:
+
+    10 OPEN 1,8,0,"$"
+    20 GET#1,A$,A$
+    30 GET#1,A$,A$:IF A$="" THEN CLOSE 1:END
+    40 GET#1,A$,B$:B=ASC(A$+CHR$(0))+256*ASC(B$+CHR$(0)):L$=""
+    50 GET#1,A$:IF A$<>"" THEN L$=L$+A$:GOTO 50
+    60 PRINT B;L$:GOTO 30
+
+Settled: the directory is exactly what a 1541 gives, as a BASIC program,
+so programs that read it work unchanged:
+
+- It begins with the address it loads at, $0401, and each line with a
+  link to the next, which is 1, 1, as BASIC sets the links again when it
+  loads a program. The program ends with a link of 0, 0.
+- Line 0 is the header: {RVON}, the name of the disk in quotes, padded to
+  16 characters, and " 00 2A", its ID and the format of the 1541.
+- Then a line for each file: its size in blocks of 254 bytes as the line
+  number, at most 65535; spaces, so the names begin in the same column;
+  the name in quotes, padded to 16 characters; "*" for a file that is
+  being written, a splat file, otherwise a space; the type, PRG, SEQ, USR
+  or REL; and "<" for a file that cannot be written, otherwise a space.
+  With the 0 at its end, a line is 32 characters, as some programs depend
+  on, but longer for a name of more than 16 characters.
+- The last line is the blocks free as the line number, at most 65535, and
+  "BLOCKS FREE.".
+- The secondary address must be 0. With any other, a 1541 gives the blocks
+  of the directory as they are on the disk, which a native directory does
+  not have, so it is "33,SYNTAX ERROR", as REL files are.
+- "$" may be followed by the drive, which must be 0, ":" and patterns
+  separated by ",", and "=" and a type, P, S, U or R: "$0:SCORE*,DATA?=S".
+  In a pattern "?" is any character and "*" the rest of the name, as on a
+  1541, so "*" is only of use at the end. A drive other than 0 is "74,DRIVE
+  NOT READY".
+- The directory is read when it is opened; a file written after that is
+  not in it.
+
+Settled: in a native directory, every plain file is in the directory, by
+the name a program opens it by:
+
+- A file with the extension of a type, .PRG, .SEQ, .USR or .REL, as a CBM
+  name gets when written, has its CBM name, without the extension and in
+  upper case: SCORES.SEQ and scores.seq are "SCORES" SEQ. If that name
+  would find another file, it has its native name instead.
+- Any other file has its native name, of the type SEQ, so that a text file
+  is read as text: "data.csv" SEQ. A native name that would be taken as a
+  CBM name gets "./" before it, as "./README".
+- A native name may be longer than 16 characters, and is not shortened, so
+  it can be opened by the name in the directory.
+- The files are sorted by name, as the native file system keeps no order.
+- Directories, hidden files (with names beginning with "."), and the new
+  files of "@" that are not finished, are not in it.
+- The name of the disk is the name of its directory.
+- The blocks free are the space free in the file system, in blocks of 254
+  bytes.
+
+LOAD "$" is not done: the compiler builds in the programs that are loaded
+(etc/filenames.txt), and on a C64 it replaces the program in memory. To be
+able to see the directory without losing the program, the editor is to have
+a command for it, as the DOS wedge of the 1541 has @$.
 
 
 ST
@@ -401,4 +540,5 @@ link itself, never on what it points to.
 Open questions
 --------------
 
-None at the moment.
+- A disk in the memory that starts empty (kind 1), such as --disk=8:,ram
+  with no path. It waits until it is wanted.

@@ -29,11 +29,15 @@ real time, 60 jiffies a second, so a program can wait with them:
     20 IF TI<T THEN 20
 
 Disk drives: only the first step of the 1541 (see etc/disk.txt):
-- No wildcards, "*" and "?", in names.
+- No wildcards, "*" and "?", in names of files to open or scratch; only
+  in the directory, "$" (etc/disk.txt).
 - No relative files (REL, ",L") and no P (position) command.
 - No buffers ("#"), block commands (B-R, B-W, B-P, B-A, B-F, U1, U2) or
   commands on the drive's memory (M-R, M-W, M-E).
 - No N (format).
+- No blocks of the directory as they are on the disk, "$" with a
+  secondary address other than 0; the directory as a BASIC program, with
+  the secondary address 0, is there.
 - No drive 1 of dual drives, commands of the 1571 and 1581, or fast
   loaders.
 
@@ -59,15 +63,18 @@ These are to come.
 - More of the memory of the C64: SYS and USR, and addresses that do
   something on the C64 beyond the screen and ST, such as the position of
   the cursor, the keyboard buffer and the sound chip (etc/memory.txt).
-- Disks as .d64 images (--disk=8:disk.d64), in RAM, or embedded in the
-  program; only a native directory is a disk now (etc/disk.txt).
+- Disks as .d64 images at run time (--disk=8:disk.d64), and a disk in the
+  memory that starts empty; a native directory is a disk now, also
+  read-only or embedded in the program, and so is an embedded .d64 image
+  (etc/disk.txt).
 - LOAD with a disk while the program runs; the compiler builds in the
   programs that are loaded (etc/filenames.txt).
 - LOAD of machine code or data into the memory, as LOAD "SPRITES",8,1
   does in games. It is a matter for the runtime and its memory, not for
   the BASIC program, and is to be taken up again; for now a file that is
   not a BASIC program is an error when compiling.
-- The directory of a disk as a file, "$", and LOAD "$" in the editor.
+- A command in the editor that shows the directory of a disk, as @$ of
+  the DOS wedge does; a program can read it as a file, "$" (etc/disk.txt).
 - Reading from the screen (device 3) with INPUT# and GET# (see
   etc/screen.txt).
 - The printer anywhere but standard output.

@@ -229,12 +229,240 @@ static void test_commands(drive* disk)
 }
 
 
+// Whether 'entry' is 'name' of 'type', with 'blocks', and being written
+// if 'open'
+static bool entry_is(const drive_entry* entry, const char* name, char type, uint64_t blocks,
+                     bool open)
+{
+    return strcmp(entry->name, name) == 0 && entry->type == type && entry->blocks == blocks
+        && entry->open == open;
+}
+
+
+// The files of test_directory()
+static const char* const list_files[] = {
+    "SCORES.SEQ", "game.prg", "data.csv", "README", "Mixed.prg", ".hidden",
+    "OLD.SEQ.c64tmp", "NEW.SEQ"
+};
+
+
+// Remove the files and directories of test_directory(), also those left by
+// a run that was stopped
+static void remove_list(void)
+{
+    char path[64];
+    for (size_t i = 0; i < sizeof(list_files) / sizeof(list_files[0]); ++i) {
+        snprintf(path, sizeof(path), "drv_list/%s", list_files[i]);
+        remove(in_dir(path));
+    }
+    remove_dir(in_dir("drv_list/sub"));
+    remove_dir(in_dir("drv_list"));
+}
+
+
+// The directory has the plain files, sorted by the names they are opened
+// by: the CBM name of a file with the extension of a type, otherwise the
+// native name; not hidden files, directories or the new files of "@"
+static void test_directory(void)
+{
+    remove_list();
+    make_dir(in_dir("drv_list"));
+    make_dir(in_dir("drv_list/sub"));
+    char block[300];
+    memset(block, 'x', sizeof(block));
+    make_file("drv_list/SCORES.SEQ", block, 300);
+    make_file("drv_list/game.prg", "x", 1);
+    make_file("drv_list/data.csv", "", 0);
+    make_file("drv_list/README", block, 254);
+    make_file("drv_list/Mixed.prg", block, 255);
+    make_file("drv_list/.hidden", "x", 1);
+    make_file("drv_list/OLD.SEQ.c64tmp", "x", 1);
+    drive* disk = dir_drive_new(in_dir("drv_list"), false);
+    drive_file* writing;
+    TEST(open_file(disk, "NEW,S,W", 'W', &writing) == DOS_OK);
+    drive_directory dir;
+    TEST(disk->ops->directory(disk, &dir) == DOS_OK);
+    TEST(strcmp(dir.name, "drv_list") == 0);
+    TEST(dir.count == 6);
+    if (dir.count == 6) {
+        TEST(entry_is(&dir.entries[0], "./README", 'S', 1, false));
+        TEST(entry_is(&dir.entries[1], "GAME", 'P', 1, false));
+        TEST(entry_is(&dir.entries[2], "Mixed.prg", 'P', 2, false));
+        TEST(entry_is(&dir.entries[3], "NEW", 'S', 0, true));
+        TEST(entry_is(&dir.entries[4], "SCORES", 'S', 2, false));
+        TEST(entry_is(&dir.entries[5], "data.csv", 'S', 0, false));
+    }
+    drive_directory_free(&dir);
+    TEST(dir.count == 0 && dir.entries == NULL && dir.name == NULL);
+    TEST(disk->ops->close(writing) == DOS_OK);
+    dir_drive_free(disk);
+    TEST(exists("drv_list/NEW.SEQ"));
+    remove_list();
+    TEST(!exists("drv_list/NEW.SEQ"));
+}
+
+
+// An embedded disk works as a directory with its files does, in the memory:
+// read-only, every change is "26,WRITE PROTECT ON"; read-write, a file is
+// copied when it is changed, and the files it was made from stay as they
+// are
+static void test_embedded(void)
+{
+    static const unsigned char scores[] = { 'A', ',', '1', 13 };
+    static const unsigned char notes[] = { 'h', 0xC3, 0xA6, '\n' };
+    static const drive_static_file files[] = {
+        { "SCORES.SEQ", scores, sizeof(scores) },
+        { "notes.txt", notes, sizeof(notes) },
+        { "EMPTY", NULL, 0 },
+    };
+    static const int32_t scores_back[] = { 'A', ',', '1', 13 };
+    static const int32_t notes_back[] = { 'h', 0xE6, 13 };
+    static const uint32_t chars[] = { 'Q', 13 };
+
+    drive* disk = mem_drive_new("EMBEDDED", files, 3, true);
+    TEST(reads_as(disk, "SCORES", scores_back, 4));
+    TEST(reads_as(disk, "notes.txt", notes_back, 3));
+    TEST(reads_as(disk, "./EMPTY", NULL, 0));
+    TEST(write_file(disk, "NEW,S,W", chars, 2) == DOS_WRITE_PROTECT);
+    file_spec spec;
+    size_t count = 9;
+    TEST(fspec_parse_disk(&spec, range_z("SCORES")) == fspec_ok);
+    TEST(disk->ops->scratch(disk, &spec, &count) == DOS_WRITE_PROTECT);
+    drive_directory dir;
+    TEST(disk->ops->directory(disk, &dir) == DOS_OK);
+    TEST(strcmp(dir.name, "EMBEDDED") == 0 && dir.count == 3);
+    if (dir.count == 3) {
+        TEST(entry_is(&dir.entries[0], "./EMPTY", 'S', 0, false));
+        TEST(entry_is(&dir.entries[1], "SCORES", 'S', 1, false));
+        TEST(entry_is(&dir.entries[2], "notes.txt", 'S', 1, false));
+    }
+    drive_directory_free(&dir);
+    dir_drive_free(disk);
+
+    disk = mem_drive_new("EMBEDDED", files, 3, false);
+    TEST(write_file(disk, "@0:SCORES,S,W", chars, 2) == DOS_OK);
+    static const int32_t q[] = { 'Q', 13 };
+    TEST(reads_as(disk, "SCORES", q, 2));
+    TEST(scores[0] == 'A');
+    drive_file* file;
+    TEST(open_file(disk, "notes.txt,a", 'A', &file) == DOS_OK);
+    TEST(disk->ops->write(file, 'x') == DOS_OK);
+    TEST(disk->ops->close(file) == DOS_OK);
+    static const int32_t more[] = { 'h', 0xE6, 13, 'x' };
+    TEST(reads_as(disk, "notes.txt", more, 4));
+    TEST(notes[3] == '\n');
+    TEST(write_file(disk, "sub/x.txt", chars, 1) == DOS_WRITE_ERROR);
+    TEST(fspec_parse_disk(&spec, range_z("SCORES")) == fspec_ok);
+    TEST(disk->ops->scratch(disk, &spec, &count) == DOS_OK && count == 1);
+    TEST(open_file(disk, "SCORES", 'R', &file) == DOS_NOT_FOUND);
+    dir_drive_free(disk);
+}
+
+
+// A read-only native directory refuses every change with "26,WRITE PROTECT
+// ON", but is read as any other
+static void test_read_only(void)
+{
+    make_file("DRVRO.SEQ", "R", 1);
+    drive* disk = dir_drive_new(test_dir, true);
+    static const int32_t r[] = { 'R' };
+    TEST(reads_as(disk, "DRVRO", r, 1));
+    static const uint32_t chars[] = { 'Q' };
+    TEST(write_file(disk, "@0:DRVRO,S,W", chars, 1) == DOS_WRITE_PROTECT);
+    drive_file* file;
+    TEST(open_file(disk, "DRVRO,S,A", 'A', &file) == DOS_WRITE_PROTECT);
+    file_spec spec;
+    size_t count = 9;
+    TEST(fspec_parse_disk(&spec, range_z("DRVRO")) == fspec_ok);
+    TEST(disk->ops->scratch(disk, &spec, &count) == DOS_WRITE_PROTECT);
+    TEST(file_holds("DRVRO.SEQ", "R", 1));
+    dir_drive_free(disk);
+    remove(in_dir("DRVRO.SEQ"));
+}
+
+
+// A .d64 image is read with its name, ID and blocks free from the BAM, and
+// its files from the directory, a file of several blocks whole; an image
+// that is not one is refused
+static void test_d64(void)
+{
+    static unsigned char bytes[683 * 256];
+    memset(bytes, 0, sizeof(bytes));
+    unsigned char* bam = bytes + 357 * 256;     // Track 18, sector 0
+    bam[0] = 18;
+    bam[1] = 1;
+    memset(bam + 0x90, 0xA0, 27);
+    memcpy(bam + 0x90, "UNIT", 4);
+    memcpy(bam + 0xA2, "XY", 2);
+    memcpy(bam + 0xA5, "2A", 2);
+    bam[4] = 5;                                 // Free on track 1
+    unsigned char* dir = bytes + 358 * 256;     // Track 18, sector 1
+    dir[1] = 0xFF;
+    dir[2] = 0x82;
+    dir[3] = 1;
+    dir[4] = 0;
+    memset(dir + 5, 0xA0, 16);
+    memcpy(dir + 5, "ONE", 3);
+    dir[30] = 2;
+    bytes[0] = 1;                               // Track 1, sector 0, then 1
+    bytes[1] = 1;
+    memset(bytes + 2, 'a', 254);
+    bytes[256] = 0;
+    bytes[257] = 4;
+    memset(bytes + 258, 'b', 3);
+
+    drive_image image;
+    const char* problem = NULL;
+    TEST(d64_read(bytes, sizeof(bytes), &image, &problem));
+    TEST(strcmp(image.name, "UNIT") == 0 && strcmp(image.id, "XY 2A") == 0);
+    TEST(image.free == 5 && image.count == 1);
+    if (image.count == 1) {
+        const drive_image_file* file = &image.files[0];
+        TEST(strcmp(file->name, "ONE") == 0 && file->type == 'P' && file->closed);
+        TEST(file->blocks == 2 && file->size == 257);
+        TEST(file->data[253] == 'a' && file->data[254] == 'b' && file->data[256] == 'b');
+    }
+
+    // Read-write, the blocks are counted, so a disk can be full
+    drive* disk = image_drive_new(&image, false);
+    static const int32_t back[] = { 'a' };
+    drive_file* file;
+    TEST(open_file(disk, "ONE", 'R', &file) == DOS_OK);
+    TEST(disk->ops->read(file) == back[0]);
+    TEST(disk->ops->close(file) == DOS_OK);
+    TEST(open_file(disk, "one", 'R', &file) == DOS_NOT_FOUND);
+    TEST(open_file(disk, "BIG,S,W", 'W', &file) == DOS_OK);
+    int code = DOS_OK;
+    for (int i = 0; i < 6 * 254 && code == DOS_OK; ++i) {
+        code = disk->ops->write(file, 'x');
+    }
+    TEST(code == DOS_DISK_FULL);
+    TEST(disk->ops->close(file) == DOS_OK);
+    drive_directory listing;
+    TEST(disk->ops->directory(disk, &listing) == DOS_OK);
+    TEST(listing.count == 2 && listing.free == 0);
+    if (listing.count == 2) {
+        TEST(entry_is(&listing.entries[0], "ONE", 'P', 2, false));
+        TEST(entry_is(&listing.entries[1], "BIG", 'S', 5, false));
+    }
+    drive_directory_free(&listing);
+    image_drive_free(disk);
+    d64_image_free(&image);
+
+    TEST(!d64_read(bytes, 1000, &image, &problem) && problem != NULL);
+    dir[3] = 40;                                // A track that is not there
+    TEST(!d64_read(bytes, sizeof(bytes), &image, &problem));
+}
+
+
 // A disk whose directory is not there is "74,DRIVE NOT READY"
 static void test_not_ready(void)
 {
-    drive* disk = dir_drive_new(in_dir("drv_no_such_dir"));
+    drive* disk = dir_drive_new(in_dir("drv_no_such_dir"), false);
     drive_file* file;
     TEST(open_file(disk, "X", 'R', &file) == DOS_NOT_READY);
+    drive_directory dir;
+    TEST(disk->ops->directory(disk, &dir) == DOS_NOT_READY && dir.count == 0);
     dir_drive_free(disk);
 }
 
@@ -246,11 +474,15 @@ void test_dirdrive(void)
     path_split(&parts, argv0);
     char_range dir = path_directory(&parts);
     snprintf(test_dir, sizeof(test_dir), "%.*s", (int)dir.len, dir.str);
-    drive* disk = dir_drive_new(test_dir);
+    drive* disk = dir_drive_new(test_dir, false);
     test_bytes(disk);
     test_text(disk);
     test_names(disk);
     test_commands(disk);
     dir_drive_free(disk);
+    test_directory();
+    test_embedded();
+    test_read_only();
+    test_d64();
     test_not_ready();
 }

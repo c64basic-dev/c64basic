@@ -733,10 +733,30 @@ static bool rt_on_disk(const rt_file* file)
 }
 
 
-// A disk, the native directory 'path', as device 'device', as --disk says
-RT_STATIC void rt_disk(int device, const char* path)
+// A disk, the native directory 'path', as device 'device', as --disk says;
+// read-only with ",ro"
+RT_STATIC void rt_disk(int device, const char* path, bool read_only)
 {
-    disk_attach(device, dir_drive_new(path));
+    disk_attach(device, dir_drive_new(path, read_only));
+}
+
+
+// An embedded disk, a directory named 'name' with the 'count' files of
+// 'files', as device 'device', as --disk with ",embed" says; read-write with
+// ",rw", so what is written is in the memory until the program ends
+RT_STATIC void rt_disk_embedded(int device, const char* name, const drive_static_file* files,
+                                size_t count, bool read_only)
+{
+    disk_attach(device, mem_drive_new(name, files, count, read_only));
+}
+
+
+// An embedded disk image as device 'device', as --disk with a .d64 image and
+// ",embed" says; read-write with ",rw", so what is written is in the memory
+// until the program ends
+RT_STATIC void rt_disk_image(int device, const drive_image* image, bool read_only)
+{
+    disk_attach(device, image_drive_new(image, read_only));
 }
 
 

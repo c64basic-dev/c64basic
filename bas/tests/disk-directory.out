@@ -1,0 +1,35 @@
+$
+ 1  4 
+HEADER 0  25  18  00 2A
+ 1    "GAME"             PRG  / 27 
+ 0    "NEW"             *SEQ  / 27 
+ 2    "SCORES"           SEQ  / 27 
+ 0    "a file with a long name.txt" SEQ / 37 
+ 1    "data.csv"         SEQ  / 27 
+BLOCKS FREE.             / 25 
+ 64 
+ 0 OK
+$0:S*
+ 1  4 
+HEADER 0  25  18  00 2A
+ 2    "SCORES"           SEQ  / 27 
+BLOCKS FREE.             / 25 
+ 64 
+ 0 OK
+$:*=P
+ 1  4 
+HEADER 0  25  18  00 2A
+ 1    "GAME"             PRG  / 27 
+BLOCKS FREE.             / 25 
+ 64 
+ 0 OK
+$:G?ME,d*
+ 1  4 
+HEADER 0  25  18  00 2A
+ 1    "GAME"             PRG  / 27 
+ 1    "data.csv"         SEQ  / 27 
+BLOCKS FREE.             / 25 
+ 64 
+ 0 OK
+ 33 SYNTAX ERROR
+ 74 DRIVE NOT READY

@@ -11,6 +11,16 @@
 #include <runtime.h>
 
 
+// A disk, as --disk gives it
+typedef struct {
+    const char* path;       // The directory or image, or NULL if the device
+                            // has none
+    bool        image;      // A .d64 image, not a directory
+    bool        embed;      // ",embed": built into the program
+    bool        read_only;  // ",ro", or an embedded disk without ",rw"
+} disk_option;
+
+
 // Where the generated code goes and how it refers to its sources. The
 // prelude has #line directives into the runtime, so a program after it must
 // set its own lines back with 'c_file'
@@ -20,9 +30,9 @@ typedef struct {
     const char* bas_file;   // Name of the BASIC program, for #line into it
                             // at ast_line.text_line, as for debugging; NULL
                             // for none
-    const char* const* disks;   // The directory of each device from 8 to 15,
-                                // or NULL, as compile_options.disks; NULL
-                                // for device 8 as the working directory
+    const disk_option* disks;   // The disk of each device from 8 to 15, as
+                                // compile_options.disks; NULL for device 8
+                                // as the working directory
     bool        debug;      // The checks of debug mode in the runtime, as
                             // for compile_options.debug
     const char* args;       // --args: the name of the variables of the
@@ -61,6 +71,11 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
 // support for compiled programs, joined into one text where everything is
 // static
 char_range compiler_prelude(void);
+
+
+// Read the .d64 image 'path' into '*image', to be freed with
+// d64_image_free(); NULL, or what is wrong, for a message
+const char* codegen_read_image(const char* path, drive_image* image);
 
 
 #endif // COMPILER_CODEGEN_H
