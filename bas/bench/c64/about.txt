@@ -1,0 +1,24 @@
+Commodore 64 times of the benchmarks
+====================================
+
+The benchmarks in bas/bench/ would take days on a Commodore 64, and need
+more memory than it has. The programs here are the same, made smaller, and
+time themselves with TI. They were run in VICE 3.9 (x64sc, PAL, the
+original ROMs, in warp, where TI still counts the C64's own time) on 8
+December 2026.
+
+The time of the full benchmark is that of the small one times how many
+more times its innermost work runs, counted by running both sizes of the
+algorithm in a script (for sort, with random numbers, an average of runs):
+
+    benchmark  small                 seconds   times as much  full, seconds
+    matrix     N=30                    444.4          1000          444433
+    queens     N=8                    1287.2           146          187528
+    sieve      N=10000, R=1            282.4          5303         1497445
+    sort       N=2000, R=1             862.2          1152          993150
+    strings    R=500                   332.7          1000          332733
+
+The last column is in ../c64.txt, which run.sh reads to show how many
+times as fast as a C64 a compiled benchmark is. The counts leave out work
+that grows more slowly than the innermost loop, such as setting up the
+matrices, so the full times are a little high, by some per cent.

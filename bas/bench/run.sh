@@ -4,7 +4,8 @@
 # compiler cannot leave its work out. A benchmark with the same program
 # written by hand, NAME.c in C or NAME.cc in C++, is compiled with $CC or
 # $CXX, cc and c++ by default, with -O2 as c64basicc does, and timed too;
-# the last column is how many times as long the BASIC takes
+# "times" is how many times as long the BASIC takes. "C64" is how many times
+# as fast the BASIC is as a Commodore 64, from the times in c64.txt
 C=${C:-out/clang/bin/c64basicc}
 CC=${CC:-cc}
 CXX=${CXX:-c++}
@@ -19,13 +20,16 @@ timed() {
     T=$(echo "$e - $s" | bc)
 }
 
-printf "%-8s %9s %9s %7s  %s\n" "" "BASIC" "by hand" "times" "result"
+printf "%-8s %9s %9s %7s %10s  %s\n" "" "BASIC" "by hand" "times" "C64" "result"
 for f in "$DIR"/*.bas; do
     n=$(basename "$f" .bas)
     "$C" -o "$TMP/$n" "$f" 2>/dev/null || { echo "$n: does not compile"; continue; }
     timed "$TMP/$n"
     basic=$T
     result=$OUT
+    c64=$(awk -v n="$n" '$1 == n { print $2 }' "$DIR/c64.txt")
+    fast=
+    [ -n "$c64" ] && fast=$(printf "%.1fM" "$(echo "$c64 / $basic / 1000000" | bc -l)")
     hand=
     if [ -f "$DIR/$n.c" ]; then
         "$CC" -std=c99 -O2 -o "$TMP/$n-c" "$DIR/$n.c" && hand="$TMP/$n-c"
@@ -36,10 +40,10 @@ for f in "$DIR"/*.bas; do
         timed "$hand"
         same() { echo "$1" | tr -d ' ' | tr e E; }
         [ "$(same "$OUT")" = "$(same "$result")" ] || result="$result (by hand:$OUT)"
-        printf "%-8s %7.3f s %7.3f s %7.1f  %s\n" "$n" "$basic" "$T" \
-            "$(echo "$basic / $T" | bc -l)" "$result"
+        printf "%-8s %7.3f s %7.3f s %7.1f %10s  %s\n" "$n" "$basic" "$T" \
+            "$(echo "$basic / $T" | bc -l)" "$fast" "$result"
     else
-        printf "%-8s %7.3f s %9s %7s  %s\n" "$n" "$basic" "" "" "$result"
+        printf "%-8s %7.3f s %9s %7s %10s  %s\n" "$n" "$basic" "" "" "$fast" "$result"
     fi
 done
 rm -rf "$TMP"

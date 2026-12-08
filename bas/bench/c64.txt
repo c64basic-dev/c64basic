@@ -1,0 +1,6 @@
+# Seconds each benchmark would take on a Commodore 64 (c64/about.txt)
+matrix  444433
+queens  187528
+sieve   1497445
+sort    993150
+strings 332733

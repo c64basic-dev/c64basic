@@ -48,6 +48,8 @@ typedef struct {
                                 // number in a program complex
     const codegen_options* complex; // The options of a program complex, with
                                     // where its LOADs go; NULL for one alone
+    bool            locals;     // Numbers that only main() uses are local to
+                                // it, see is_local(); set after first_pass()
     const ast_expr* calls[MAX_CALLS];   // Calls computed first, in b_n1 on,
     size_t          call_count;         // see put_calls()
 } generator;
@@ -235,6 +237,7 @@ static bool int_expr(const ast_expr* expr)
 
 
 static void put_var_name(generator* g, const ast_expr* expr);
+static void put_clr_call(generator* g);
 
 
 // 'expr', for which int_expr() is true, as a C expression of type integer.
@@ -1977,7 +1980,7 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
         case s_RUN:
             // RUN is CLR and a jump to its line, or to the beginning
             g->clr_used = true;
-            oputz(&g->out, "    b_clr();\n");
+            put_clr_call(g);
             break;
         case s_LIST:
             // The end of the program follows
@@ -2355,6 +2358,42 @@ static void put_functions(generator* g)
 //  Program
 //=============================================================================
 
+// Set '*(bool*)user' if the variable of 'expr' is that of the symbol in
+// the second element
+static void find_use(void* user, ast_expr* expr)
+{
+    const void** find = (const void**)user;
+    if (expr->tag == e_varref && expr->analysis.symbol == find[1]) {
+        *(bool*)find[0] = true;
+    }
+}
+
+
+// Whether the number variable of 'symbol' is a local variable of main(),
+// not a static one: one program alone, not a complex, where nothing but
+// main() uses it. A function of DEF FN may use any variable, and b_args()
+// sets that of the number of arguments; CLR sets them in main() itself.
+// PERF: a variable that is local, and whose address is not taken, cannot be
+// changed by a store through a pointer, such as into an element of an
+// array of the same C type, so the C compiler may keep it in a register;
+// clang reloads a static one after every such store
+static bool is_local(const generator* g, const ast_symbol* symbol)
+{
+    if (!g->locals || (symbol->type != v_float && symbol->type != v_integer)
+            || symbol == g->arg_count) {
+        return false;
+    }
+    bool used = false;
+    const void* find[2] = { &used, symbol };
+    for (size_t i = 0; i < compiler.codegen.def_count && !used; ++i) {
+        const ast_stmt* def = compiler.codegen.defs[i];
+        ast_visit_expr(def->param.items[0], find_use, NULL, (void*)find);
+        ast_visit_expr(def->param.items[1], find_use, NULL, (void*)find);
+    }
+    return !used;
+}
+
+
 // The declaration of the variable of 'symbol'
 static void put_variable_decl(generator* g, const ast_symbol* symbol)
 {
@@ -2395,12 +2434,48 @@ static void put_variable_decl(generator* g, const ast_symbol* symbol)
 }
 
 
-// The variables
+// The static variables, all but those local to main()
 static void put_variables(generator* g)
 {
     for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
          symbol = symbol->next) {
-        put_variable_decl(g, symbol);
+        if (!is_local(g, symbol)) {
+            put_variable_decl(g, symbol);
+        }
+    }
+}
+
+
+// The variables local to main(), at its beginning, 0 as the static ones
+// are. A variable may be set and never read, which C compilers warn of
+static void put_local_variables(generator* g)
+{
+    for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
+         symbol = symbol->next) {
+        if (!is_local(g, symbol)) {
+            continue;
+        }
+        const char* name = symbol->normalized->text.str;
+        const char* prefix = symbol->type == v_integer ? "b_i_" : "b_f_";
+        bool whole = symbol->type == v_integer || whole_var(symbol);
+        oprint(&g->out, "    $Z $Z$Z = $Z; (void)$Z$Z;\n", whole ? "integer" : "floating",
+               prefix, name, whole ? "0" : "0.0", prefix, name);
+    }
+}
+
+
+static void put_clr_variable(generator* g, const ast_symbol* symbol);
+
+
+// CLR or RUN in main(): b_clr() and the variables local to main()
+static void put_clr_call(generator* g)
+{
+    oputz(&g->out, "    b_clr();\n");
+    for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
+         symbol = symbol->next) {
+        if (is_local(g, symbol)) {
+            put_clr_variable(g, symbol);
+        }
     }
 }
 
@@ -2516,7 +2591,9 @@ static void put_clr(generator* g)
     oputz(&g->out, "\n\nstatic void b_clr(void)\n{\n");
     for (const ast_symbol* symbol = g->prog->analysis.symbols.first; symbol;
          symbol = symbol->next) {
-        put_clr_variable(g, symbol);
+        if (!is_local(g, symbol)) {
+            put_clr_variable(g, symbol);
+        }
     }
     put_clr_end(g);
 }
@@ -2956,6 +3033,7 @@ static void begin_generator(generator* g, const ast_prog* prog, const char* sfx,
         g->labelled[n] = false;
     }
     g->end_used = false;
+    g->locals = false;
     g->dispatch = false;
     g->end_point = false;
     g->clr_used = false;
@@ -3073,6 +3151,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     find_args(&g, options ? options->args : NULL, options && options->args_given);
     put_variables(&g);
     first_pass(&g);
+    g.locals = true;
 
     cbuf_ostream(&g.out, out);
     oputz(&g.out, "\n\n");
@@ -3095,6 +3174,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
         put_embedded(&g, options ? options->disks : NULL);
     }
     oputz(&g.out, "\n\nint main(int argc, char* argv[])\n{\n");
+    put_local_variables(&g);
     if (g.dispatch) {
         oputz(&g.out, "    int b_point;\n");
     }

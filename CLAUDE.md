@@ -574,8 +574,12 @@ The modules:
   point variable, `b_B<n>` for the label of block n as in `flow`), the
   support code uses `rt_`, and nothing in the runtime or the support code may
   define a global name or a macro that begins with `b_`. What cannot be
-  compiled yet is an error: "... is not supported by the compiler yet". The
-  buffers of `generate_c()` are kept in `compiler_globals`, so an error that
+  compiled yet is an error: "... is not supported by the compiler yet". A
+  number variable that only `main()` uses (not a program complex, not in a
+  DEF FN, not the count of `--args`) is local to `main()` (`is_local()`), and
+  CLR sets it there; a static one, of the C type of an element of an array,
+  could be changed by a store into the array, so clang reloaded it after each.
+  The buffers of `generate_c()` are kept in `compiler_globals`, so an error that
   goes on at `common.on_error` leaks nothing.
 - `make bastests`, part of `make test` for C compilers, compiles every
   program in `bas/tests/` that has a file of its expected output
