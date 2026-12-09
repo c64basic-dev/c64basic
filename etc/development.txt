@@ -1,0 +1,104 @@
+Development
+===========
+
+How this BASIC is built and tested, and what that takes. What the compiler
+and the programs it makes do is in the other files of etc/.
+
+
+The machine
+-----------
+
+It is developed on Linux, where every test runs. Windows is a target: the
+compiler and the programs it makes are to be built and run there, but
+Windows is not tested on its own (etc/unsupported.txt). On Linux, the
+build for Windows is checked to compile, with clang-cl and with MinGW.
+
+
+Building and testing
+--------------------
+
+    make            build everything, as a debug build
+    make test       build and run all the tests
+    make matrix     make test for every compiler that makes programs that can
+                    run here, and build with the others
+    make again      clean and build
+    make clean      remove out/, where everything built goes
+
+COMPILER selects the C compiler: clang (the default outside Windows),
+clang++, gcc, gcc++, tcc, msc (the default on Windows) or msc++. The same
+sources are compiled as C and as C++. Each compiler builds in a directory
+of its own, out/<compiler>/.
+
+To build and test with one compiler, these are needed:
+
+- GNU Make. The Makefile is the only description of the build, and turns
+  off the rules that make has built in.
+- A C compiler: clang, or another with COMPILER. The compiler of BASIC,
+  c64basicc, needs one when it runs too, cc unless --cc says another.
+- The commands that the rules run: mkdir -p and rm when building, and
+  touch and cmp for the tests of bas/tests.
+
+Nothing else is needed: the tools that the build uses, bin2c and
+amalgamate, are built first, from src/standalone/.
+
+make matrix also needs:
+
+- clang, clang++, gcc, g++ and tcc.
+- clang-cl, lld and llvm-lib, and the C library and SDK of Microsoft,
+  fetched by xwin into ~/xwin, for msc and msc++. Their programs are built
+  but not run.
+- A POSIX shell, as the rule goes through the compilers in shell code.
+
+
+Checking the build for Windows with MinGW
+-----------------------------------------
+
+This is not part of make matrix. With x86_64-w64-mingw32-gcc installed:
+
+    make COMPILER=gcc OUT=out/mingw CC.DRIVER=x86_64-w64-mingw32-gcc \
+         AR.DRIVER=x86_64-w64-mingw32-ar OS=Windows_NT HOST=gcc HOST.X= \
+         out/mingw/bin/c64basicc.exe
+
+The tools that run during the build are built with gcc for Linux (HOST),
+and the compiler of BASIC for Windows. A C program written by c64basicc -S
+can be compiled for Windows the same way:
+
+    x86_64-w64-mingw32-gcc -std=c99 -O2 -o prog.exe prog.c -lm
+
+
+Checking tests on a Commodore 64
+--------------------------------
+
+bas/tests/vice.py runs tests in VICE, an emulator of the C64, and compares
+what they print with their .out (see bas/tests/about.txt). It needs:
+
+- Python 3.
+- VICE: x64sc, petcat and c1541.
+- The ROMs of the C64, and of the 1541 for tests with a disk. They are
+  given with --roms and --dos1541, or put where VICE looks for them, in
+  ~/.local/share/vice/C64 and ~/.local/share/vice/DRIVES, by the names it
+  asks for, such as kernal-901227-03.bin. VICE in Debian comes without
+  them.
+- xvfb-run, if there is no display.
+
+
+Other targets
+-------------
+
+    make zip        the sources in c64basic.zip; needs zip
+
+
+The editor
+----------
+
+Any editor will do, as the Makefile is the build. VSCodium is used, with
+the extensions clangd and CodeLLDB: compile_flags.txt and .clangd give
+clangd the flags of clang, and .vscode holds the tasks that run make and
+the settings for debugging. Keep compile_flags.txt in step with the flags
+of clang in the Makefile.
+
+
+Version control
+---------------
+
+Git. out/ and claude/ are not under version control (.gitignore).
