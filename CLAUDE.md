@@ -76,9 +76,13 @@ the reference.
   `VICE: SAME`, `VICE: NOT CHECKED` or `VICE: DIFFERS`: whether its output
   is that of a C64; see `bas/tests/about.txt`. A new test gets them too,
   with NOT CHECKED until Martin has run it in VICE. `bas/tests/vice.py`
-  checks tests in VICE automatically (x64sc, petcat, c1541; Linux only);
-  here, where VICE has no ROMs of its own, run it with `--roms
-  src/runtime/rom --fs`, and `--mark` to set SAME.
+  checks tests in VICE automatically (x64sc, petcat, c1541; Linux only),
+  and `--mark` sets SAME. VICE of Debian has no ROMs: they go in
+  `~/.local/share/vice/C64` and `DRIVES` by the names it asks for
+  (`kernal-901227-03.bin` and so on), from `src/runtime/rom`, with
+  `dos1541.rom` for the 1541, which is on Martin's machine only; or give
+  `--roms src/runtime/rom --fs`, without a 1541. A test that is DIFFERS
+  says why in the REM line before.
 - `claude/` - Claude's own work: drafts, alternative implementations and
   experiments. Not part of the build, though parts of it may come under version
   control.

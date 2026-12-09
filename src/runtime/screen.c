@@ -323,10 +323,10 @@ static bool screen_reversed(void)
 }
 
 
-// Set reverse on or off
+// Set reverse on or off; on, 199 is 18, the code of {RVON}, as on the C64
 static void screen_set_reverse(bool on)
 {
-    runtime.memory.ram[MEMORY_REVERSE] = on ? 1 : 0;
+    runtime.memory.ram[MEMORY_REVERSE] = on ? 18 : 0;
 }
 
 

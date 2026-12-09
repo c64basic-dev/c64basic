@@ -162,7 +162,8 @@ does what it does on the C64, except where the C64 goes wrong:
 - DEF FN belongs to the program that has it. The new program must run its
   own DEF FN; until then, FN is ?UNDEF'D FUNCTION, as if it had never been
   defined. On the C64, a function points into the text of the old program,
-  so it does not work after LOAD either.
+  so after LOAD it works on whatever the new program has there, without an
+  error.
 - LIST, SAVE and VERIFY are of the program that runs.
 
 

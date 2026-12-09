@@ -60,7 +60,7 @@ Addresses that do something
     0, 1            the processor port (above)
     144             ST, the status of I/O
     198             the number of keys in the keyboard buffer, at most 10
-    199             not 0 while {RVON} is in effect
+    199             18 while {RVON} is in effect, else 0
     211             the column of the cursor in its logical line, 0 to 79,
                     in screen mode
     214             the row of the cursor, 0 to 24, in screen mode
