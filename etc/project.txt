@@ -4,15 +4,15 @@ This project
 "1 million"
 
 The goal from the start of this project was to run BASIC programs
-1 million times faster the origin. This goal has been reached, and
+1 million times faster than the original. This goal has been reached, and
 then some.
 
-This C64 BASIC compiler is a tool, that allows a programmer to
+This C64 BASIC compiler is a tool that allows a programmer to
 write programs in Commodore 64 BASIC and create modern, fast, and
 useful programs.
 
 This is not an emulator. If you want an authentic experience with
-eg. action games, that uses the Commodore 64 far beyond BASIC 
+eg. action games that use the Commodore 64 far beyond BASIC
 itself, this project is not for you. Then VICE is a much better
 choice.
 
@@ -20,10 +20,10 @@ choice.
 Useful
 ------
 
-Original, correct programs works correctly, but without many of
-limitations of the origial BASIC. It uses 64-bit numbers and 
+Original, correct programs work correctly, but without many of the
+limitations of the original BASIC. It uses 64-bit numbers and
 Unicode strings only limited by virtual memory (swap). The
-programs has access to the native file system, command line
+programs have access to the native file system, command line
 arguments, environment, and can call other programs. This is
 what makes it useful on a modern PC. Many of the command line
 tools you find in Linux and other UNIX-like systems can
@@ -37,11 +37,11 @@ A simple Commodore 64 environment is emulated, enabling original
 programs to run without modification.
 
 This emulation includes text mode, CPU, BASIC- and KERNAL-calls,
-so PEEK, POKE, SYS and USR() works. There are no graphics, sound,
+so PEEK, POKE, SYS and USR() work. There are no graphics, sound,
 or interrupts. A limited set of BASIC- and KERNAL-calls are
-catched and handled by the run-time. Neither the BASIC-program
-itself, nor the ROMs are present the emulated C64 memory. The
-ROMs cannot be found anyware in the project.
+caught and handled by the run-time. Neither the BASIC-program
+itself, nor the ROMs are present in the emulated C64 memory. The
+ROMs cannot be found anywhere in the project.
 
 
 Why?
@@ -49,14 +49,14 @@ Why?
 
 For the fun of it and to learn about AI. I have not
 programmed or even used a compiler for years, but I made
-a living by deloping software before my retirement many
+a living by developing software before my retirement many
 years ago. I wanted to find out what I now can achieve
-together with AI. I choose this project because i like
+together with AI. I chose this project because I like
 compilers and C64 is nostalgic to me. It also has the
 right combination of a well-defined goal and limited
 scope.
 
-Another benifit is that Commodore 64 BASIC is
+Another benefit is that Commodore 64 BASIC is
 well-understood. It can be compared and tested
 against the original. It does not need documentation,
 because it has been well-understood since the 80's.

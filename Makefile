@@ -496,10 +496,10 @@ MATRIX.BUILD := $(if $(IF_WINDOWS),,msc msc++)
 # HTML pages made by txt2html from the text files in etc/, which are the
 # chapters in this order, with a page of contents, out/manual/index.html.
 # Made by HOST, as it does not depend on the compiler
-MANUAL.FILES := $(addprefix etc/,limits.txt environment.txt unsupported.txt \
+MANUAL.FILES := $(addprefix etc/,project.txt limits.txt environment.txt unsupported.txt \
                   optimizing.txt arguments.txt system.txt pipes.txt screen.txt \
                   keyboard.txt devices.txt disk.txt filenames.txt petscii.txt \
-                  memory.txt copyright.txt)
+                  memory.txt copyright.txt development.txt)
 MANUAL.DIR   := out/manual
 TXT2HTML     := out/$(HOST)/bin/txt2html$(HOST.X)
 

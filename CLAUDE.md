@@ -103,10 +103,14 @@ How the language and programs behave for the user is documented in plain text
 files in `etc/`, not in this file, which is about working on the project.
 Some of it may later move into a README.
 
+- `etc/project.txt` - Martin's introduction to the project: its goal, what
+  it is and is not, and why it was made. The first chapter of the manual.
+  Fix spelling and plain grammar errors in Martin's texts when found, but
+  keep his wording and style.
 - `etc/development.txt` - how the project is built and tested, and the
   tools that takes: make, the compilers, the commands the rules run, xwin,
   MinGW, VICE for `bas/tests/vice.py`, and the editor. Update it when the
-  build comes to need something new.
+  build comes to need something new. The last chapter of the manual.
 - `etc/filenames.txt` - how `LOAD` understands and finds file names: CBM names
   and native paths, suffixes, extensions and the search order, and LOAD
   into the memory (`LOAD "NAME",8,1`).
