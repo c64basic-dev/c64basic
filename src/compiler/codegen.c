@@ -1511,9 +1511,15 @@ static size_t def_number(const ast_stmt* stmt);
 
 // Store in 'target' the value of 'value', C code for a number or an owned
 // string, as READ and INPUT do. An element of an array is found first, and
-// 'value' is evaluated after that
+// 'value' is evaluated after that. TI$ sets the clock, as LET does
 static void put_store(generator* g, const ast_expr* target, const char* value, line_number line)
 {
+    if (target->tag == e_TI_dollar) {
+        oprint(&g->out, "$Z{\n$Z    bstring b_clock = $Z;\n", g->ind, g->ind, value);
+        oprint(&g->out, "$Z    rt_set_clock(b_clock, $L);\n", g->ind, line);
+        oprint(&g->out, "$Z    bstr_release(b_clock);\n$Z}\n", g->ind, g->ind);
+        return;
+    }
     varref_type type = target->src.varref.type;
     bool string = target->result == r_string;
     bool integer = type == v_integer || type == v_integer_array;

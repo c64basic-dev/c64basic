@@ -22,7 +22,7 @@ typedef struct {
 // Global data ...
 typedef struct {
     ast_builder  build;
-    ast_prog*    current;   // The program that the editor works on
+    ast_prog*    current;   // The program being built
     char_buffer  key;       // Built by ast_varref_key()
     struct {
         size_t   cap;           // Allocated size of 'counts'

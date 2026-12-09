@@ -52,8 +52,12 @@ RT_EXTERN void clock_wait_jiffy(void);
 RT_EXTERN bstring clock_hms(void);
 
 
-// Read the six digits HHMMSS of 'str', as set to TI$, into jiffies. False
-// if it is anything else, or the hours, minutes or seconds are out of range
+// Read the six digits HHMMSS of 'str', as set to TI$, into jiffies, as the
+// C64 does: each character is its code less that of "0", taken as a byte
+// with a sign, so "12345X" is taken too, and the hours, minutes and seconds
+// are not checked. The jiffies are kept to three bytes, and a day or more
+// is 0, as the C64 puts TI back to 0 at its next jiffy. False if 'str' does
+// not have six characters, or one of them comes before "0"
 RT_EXTERN bool clock_parse_hms(bstring str, uint64_t* jiffies);
 
 

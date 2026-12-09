@@ -53,12 +53,11 @@ the reference.
   and works on the same kind of data; it is in `common` only to keep `runtime`
   small. Do not give a file the name of a file with another purpose in
   another module.
-- `src/runtime/rom/` - the character set in readable form (`chargen.txt`,
-  our own font from unscii-8, which is in the public domain), input to the
-  `runtime` build. The original ROMs there (`basic.rom`, `kernal.rom`,
-  `chargen.rom`) are no longer used; BASIC and the KERNAL are all BRK, made
-  by `memory_init()`. A module keeps its own input files under
-  `src/<module>/`, binary or not.
+- `src/runtime/chargen.txt` - the character set in readable form, our own
+  font from unscii-8, which is in the public domain, input to the `runtime`
+  build. The original ROMs of the C64 are not in the project; BASIC and the
+  KERNAL are all BRK, made by `memory_init()`. A module keeps its own input
+  files under `src/<module>/`, binary or not.
 - `out/<compiler>/` - build output only: programs in `bin/`, libraries in
   `lib/`, objects in one directory per module, generated sources in
   `src/<module>/`, and files written by tests in `test/`. Never edit or
@@ -77,11 +76,11 @@ the reference.
   is that of a C64; see `bas/tests/about.txt`. A new test gets them too,
   with NOT CHECKED until Martin has run it in VICE. `bas/tests/vice.py`
   checks tests in VICE automatically (x64sc, petcat, c1541; Linux only),
-  and `--mark` sets SAME. VICE of Debian has no ROMs: they go in
-  `~/.local/share/vice/C64` and `DRIVES` by the names it asks for
-  (`kernal-901227-03.bin` and so on), from `src/runtime/rom`, with
-  `dos1541.rom` for the 1541, which is on Martin's machine only; or give
-  `--roms src/runtime/rom --fs`, without a 1541. A test that is DIFFERS
+  and `--mark` sets SAME. VICE of Debian has no ROMs, and the project has
+  none: images of the original ROMs of the C64 and the 1541 go in
+  `~/.local/share/vice/C64` and `DRIVES` by the names VICE asks for
+  (`kernal-901227-03.bin` and so on), as Martin has them, or are given with
+  `--roms DIR` and `--dos1541 FILE`. A test that is DIFFERS
   says why in the REM line before.
 - `claude/` - Claude's own work: drafts, alternative implementations and
   experiments. Not part of the build, though parts of it may come under version
@@ -104,6 +103,10 @@ How the language and programs behave for the user is documented in plain text
 files in `etc/`, not in this file, which is about working on the project.
 Some of it may later move into a README.
 
+- `etc/development.txt` - how the project is built and tested, and the
+  tools that takes: make, the compilers, the commands the rules run, xwin,
+  MinGW, VICE for `bas/tests/vice.py`, and the editor. Update it when the
+  build comes to need something new.
 - `etc/filenames.txt` - how `LOAD` understands and finds file names: CBM names
   and native paths, suffixes, extensions and the search order, and LOAD
   into the memory (`LOAD "NAME",8,1`).
@@ -185,10 +188,13 @@ compiler extensions. In particular:
 
 Run `make matrix` before considering a change done.
 
-The build must work on Windows without Cygwin or other Unix tools: the
-Makefile's rules for building use only GNU Make's own functions and the
-compilers, never `cat`, `seq`, `sed` or a POSIX shell. Automatic tests that
-need Unix tools may be left out on Windows, as the tests of the screen
+The build is to need as few Unix tools on Windows as can be: the
+Makefile's rules use GNU Make's own functions and the compilers where they
+can, never `cat`, `seq`, `sed` and the like. They do run `mkdir -p` and
+`rm`, the tests `touch` and `cmp`, and `make matrix` a POSIX shell, so on
+Windows Cygwin or another set of Unix tools may be needed; this is
+accepted (etc/development.txt). Do not add more. Automatic tests that need
+more Unix tools may be left out on Windows, as the tests of the screen
 are; ad-hoc tests and helper files may be Linux-only.
 
 What goes beyond standard C is kept to a few places and listed here; add to
@@ -271,8 +277,9 @@ The modules:
   simple statements from there, dumps take the names, and `ast_check_line()`
   and `ast_check_prog()` check a tree against them. Debug builds check
   every line the parser builds, and so does `parseprg`; a tree that fails is
-  a bug. `ast` also holds the analysis that the interpreter needs as well as
-  the compiler, in `<ast/resolve.h>`: `resolve_lines()` and `collect_data()`.
+  a bug. `ast` also holds the analysis that is not only for the compiler, in
+  `<ast/resolve.h>`: `resolve_lines()` and `collect_data()` (it was meant
+  for an interpreter too; the editor is left out, see below).
   The types that analysis fills in, such as `ast_symbol`, `ast_basic_block`
   and the `known` and `analysis` parts of nodes, are in `<ast/types.h>`, so `ast` can dump and
   free them without using the modules that fill them in. Analysis walks a program with `ast_visit_stmts()` and `ast_visit_expr()`,
@@ -298,11 +305,8 @@ The modules:
   program and writes its control flow graph with `dump_cfg()`.
   `analysis_check_prog()` checks what it finds, after `ast_check_prog()`,
   and requires all of it to have been run. Warnings are optional
-  (`resolve_variables(prog, warn)`): the editor must not write them after
-  every change, but may run the analysis with warnings on request, as an
-  immediate command like `ANALYZE` alongside `COMPILE`. It does not need the
-  module otherwise: the interpreter creates variables as the program runs.
-  Warnings follow the order of the text, not the flow, so they can be for
+  (`resolve_variables(prog, warn)`), which was made for an editor. Warnings
+  follow the order of the text, not the flow, so they can be for
   something that never happens.
 - `build_cfg()` (`analysis/cfg.c`) divides a program into basic blocks:
   statements that always run together, entered only at the first and left
@@ -386,8 +390,7 @@ The modules:
   program (options `-o`, `-g` for debugging with `#line` into the BASIC
   program, `-S` to stop after the C program, `-save-temps` to keep it,
   `--cc` for the C compiler, default `cc`), and with `-run` also runs it,
-  passing on the arguments after the name; the name `c64basic` is kept for
-  the editor. A program run once, by `c64basic` or by `-run` without `-o`,
+  passing on the arguments after the name. A program run once, by `c64basic` or by `-run` without `-o`,
   is made in a directory of its own in the temporary directory
   (`compile_temp_names()`, `io_make_temp_dir()`), and removed with it after
   the run, also after Ctrl-C, which `process_run()` lets stop only the
@@ -432,7 +435,7 @@ The modules:
   START) goes round the loop again, and an empty first line ends it,
   leaving the variables as they were, as on the C64; after "?? " an empty
   line is an empty field. How a line is split into fields is in the runtime
-  (`input.c`), as the interpreter needs it too. Input is read from an
+  (`input.c`). Input is read from an
   `istream` (`istream.h`), as output is written to an `ostream`; it gives
   bytes, the end, or nothing yet when asked not to wait, and is told
   whether a key or a line is wanted. `std_input` is the keyboard
@@ -512,9 +515,9 @@ The modules:
   KERNAL does 60 times a second. `terminal.c` sets back the keyboard and the screen at exit
   and on SIGINT and SIGTERM. INPUT# and GET# read from `rt_in`,
   the keyboard or a channel of a disk, through the same runtime as INPUT
-  and GET. Letters are taken as typed, which is to be looked at again (a
-  TODO in `input.h`). Disks are in three layers in the runtime, as the
-  interpreter needs them too (see etc/disk.txt for how they behave):
+  and GET. From a terminal, a to z become capitals, unless --keep-case
+  (`keyboard.c`). Disks are in three layers in the runtime (see
+  etc/disk.txt for how they behave):
   the C64 layer (`disk.c`), what a program sees of a 1541 and of the
   serial I/O of the KERNAL: channels, names, the command and error
   channel, ST with a character read ahead, and closing all files at the
@@ -562,7 +565,7 @@ The modules:
   addition; a number in the program too large to read is a parse error.
   These checks are always made for now; an option to leave them out, as
   for a release build, is to come. RND is `rnd_basic()` in the runtime
-  (`rnd.c`), shared with the editor: xoshiro256**, not the C64's
+  (`rnd.c`): xoshiro256**, not the C64's
   generator, but every run starts at the same seed, RND(-x) seeds from x
   and RND(0) from the clock, as on the C64. The comma, TAB( and SPC( of
   PRINT write spaces (`print_comma()`, `print_tab()` and `print_spc()` in
@@ -602,8 +605,9 @@ The modules:
   `rt_read_number()` and `rt_read_string()`, and RESTORE and CLR start
   again. TI, TI$ and ST are reserved variables: the parser makes them the
   expressions `e_TI`, `e_TI_dollar` and `e_ST` (also by a longer name, as
-  only two characters count), and only TI$ can be set, by LET. The clock
-  is in the runtime (`clock.c`), as the editor needs it too; it starts at
+  only two characters count), and only TI$ can be set: by LET, and by READ,
+  INPUT and GET as on the C64 (`put_store()`). The clock
+  is in the runtime (`clock.c`); it starts at
   the local time of day, not at 0 as the C64 does at power on, and setting
   TI$ moves only the program's clock. The compiler makes up names that begin with `b_` (`b_f_NAME` for a floating
   point variable, `b_B<n>` for the label of block n as in `flow`), the
@@ -647,25 +651,24 @@ The modules:
   (`SPECIAL`).
 - Building `runtime` needs `chargen` and `bin2c` to run first: `chargen`
   builds `out/<compiler>/src/runtime/chargen.rom` from
-  `src/runtime/rom/chargen.txt`, and `bin2c` turns it into
+  `src/runtime/chargen.txt`, and `bin2c` turns it into
   `out/<compiler>/src/runtime/roms.c` and `roms.h`, which are compiled into
   the library. That is a build-time dependency only.
-- Modules to come follow the same pattern, possibly split into smaller
-  modules: among them the compiler (`compiler`, program `c64basicc`), which
-  holds the code generation and uses `analysis` and `parser`, an
-  interpreter and `editor`, the
-  C64-like environment for writing, running and debugging programs (called
-  the editor, not an IDE). `editor` holds both a library and the final
-  program, which is a public part of the project. Programs that only serve
-  to try out a module, such as `parseln` and `parseprg`, stay in that module.
+- New modules follow the same pattern, possibly split into smaller
+  modules, as the compiler (`compiler`, program `c64basicc`), which holds
+  the code generation and uses `analysis` and `parser`. Programs that only
+  serve to try out a module, such as `parseln` and `parseprg`, stay in that
+  module.
+- There is no editor and no interpreter, by choice (etc/unsupported.txt):
+  a C64-like environment for typing, running and debugging programs was
+  planned, and some of the design still shows it, such as
+  `common.interactive` and `msg_source()`, but it is not to come. A tool
+  such as a `c64renum` for RENUM may.
 - The compiler takes the direct way: a BASIC number becomes a C variable,
   and an expression a C expression, with `runtime` called only for what
-  cannot be written directly, often through `static inline` functions. The
-  interpreter runs directly on the syntax tree, with no intermediate form.
-  `runtime` holds the state they share, such as output and the screen, but
-  not variables, which are C variables in a compiled program, nor stacks and
-  other parts of running a program, which differ between the two. Errors
-  are handled differently too, sharing at most small parts. Everything
+  cannot be written directly, often through `static inline` functions.
+  `runtime` holds the state of running a program, such as output and the
+  screen, but not variables, which are C variables in a compiled program. Everything
   specific to the C64, such as the screen, control codes and `POKE` to
   special addresses, is in `runtime`, which stays one module if possible.
 - Order of work: code generation comes first, so there is something to run
@@ -853,10 +856,10 @@ Follow the existing code. In short:
   built with `msg_begin()`, `msg_print()` and the other `msg_` functions and
   written by `msg_report()`, or written in one call by `msg_info()`,
   `msg_warning()`, `msg_error()` and their `_at` variants. The source line
-  is given with `msg_source()` when it is the line just typed, which the
-  editor already shows, so only `^` is written under it, and with
+  is given with `msg_source()` when it is the line just typed, as on the
+  command line of `parseln`, so only `^` is written under it, and with
   `msg_prog_line()` when it is a line of a program, which is written in
-  full also in the editor. An error does not
+  full. An error does not
   return: it goes on with `longjmp()` to `*common.on_error` when
   `common.interactive` is set, and otherwise ends the program. How to catch
   errors, nest handlers and avoid leaks is described in

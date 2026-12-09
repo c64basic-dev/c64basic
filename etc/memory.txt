@@ -51,7 +51,7 @@ input is read as 1, so it chooses as if set.
 
 The ROMs do not hold what they hold on the C64 (etc/environment.txt): BASIC
 and the KERNAL are all BRK, 0, so PEEK gives 0 there, and the character
-set is our own font, made from src/runtime/rom/chargen.txt.
+set is our own font, made from src/runtime/chargen.txt.
 
 
 Addresses that do something

@@ -38,10 +38,10 @@ programs to run without modification.
 
 This emulation includes text mode, CPU, BASIC- and KERNAL-calls,
 so PEEK, POKE, SYS and USR() works. There are no graphics, sound,
-or interrupts. A set of BASIC- and KERNAL-calls are catched
-and handled by the run-time. Neither the BASIC-program itself,
-nor the ROMs are present the emulated C64 memory or anyware
-else in the system.
+or interrupts. A limited set of BASIC- and KERNAL-calls are
+catched and handled by the run-time. Neither the BASIC-program
+itself, nor the ROMs are present the emulated C64 memory. The
+ROMs cannot be found anyware in the project.
 
 
 Why?
@@ -52,14 +52,14 @@ programmed or even used a compiler for years, but I made
 a living by deloping software before my retirement many
 years ago. I wanted to find out what I now can achieve
 together with AI. I choose this project because i like
-compilers and C64 is nostalgig to me. It also has the
+compilers and C64 is nostalgic to me. It also has the
 right combination of a well-defined goal and limited
 scope.
 
-Another benifit, is that this version of BASIC is
+Another benifit is that Commodore 64 BASIC is
 well-understood. It can be compared and tested
 against the original. It does not need documentation,
-because it has been well-understood for since the 
+because it has been well-understood since the 80's.
 
 
 Architecture

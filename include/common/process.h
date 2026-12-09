@@ -15,8 +15,8 @@
 
 
 // Add 'arg' to the end of 'out', quoted so the shell passes it on unchanged
-// TODO: cmd.exe expands %NAME% even inside quotes; such arguments are not
-//       protected yet
+// NOTE: cmd.exe expands %NAME% even inside quotes; such arguments are not
+//       protected, as Windows is not tested on its own
 void process_quote(char_buffer* out, const char* arg);
 
 

@@ -2098,8 +2098,8 @@ RT_STATIC void rt_set_clock(bstring str, line_number line)
 {
     uint64_t jiffies;
     if (!clock_parse_hms(str, &jiffies)) {
-        rt_fail(line, "Illegal quantity: TI$$ is set to \"$B\", but must be six digits, "
-                "HHMMSS, of a time of day", str);
+        rt_fail(line, "Illegal quantity: TI$$ is set to \"$B\", but must be six "
+                "characters from \"0\" on, as the digits HHMMSS", str);
     }
     clock_set(jiffies);
 }

@@ -26,8 +26,9 @@ ASCII, with native files (.disk, an embedded directory), with input
 (.in), as the C64 shows what is typed, or with a reset (SYS 64738), which
 takes away the machine code before it has sent the output.
 
---roms DIR  give VICE the ROMs of the C64 in DIR, such as src/runtime/rom,
-            if VICE has none of its own (as in Debian)
+--roms DIR  give VICE the ROMs of the C64 in DIR, basic.rom, kernal.rom and
+            chargen.rom, if VICE has none of its own (as in Debian); the
+            project has none
 --dos1541 FILE
             give VICE the ROM of the 1541 in FILE, if it has none of its
             own; without one, a .d64 image is "DEVICE NOT PRESENT"
@@ -389,7 +390,7 @@ def main(argv):
                         or (not rom and 'load kernal' in line):
                     print('    ' + line.strip())
             if 'load kernal' in log and not rom:
-                print('    VICE has no ROMs of its own: give --roms src/runtime/rom')
+                print('    VICE has no ROMs of its own: give them with --roms DIR')
             continue
         open(os.path.join(work, 'vice.log'), 'w').write(log)
         got = text(got)

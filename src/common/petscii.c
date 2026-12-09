@@ -325,7 +325,6 @@ bool petscii_is_crunched(const char* data, size_t size)
 
 
 // Read a little-endian 16-bit number
-// TODO: move into RUNTIME somewhere. It is useful for eg. PEEK
 static uint16_t get_word(const unsigned char* pos)
 {
     return (uint16_t)pos[0] | ((uint16_t)pos[1] << 8);

@@ -111,7 +111,8 @@ RT_STATIC bool screen_is_terminal(void)
 #ifdef _WIN32
         runtime.screen.terminal = _isatty(_fileno(stdout)) ? 1 : 0;
         if (runtime.screen.terminal) {
-            // TODO: not tried; the console mode is not set back at the end
+            // NOTE: not tried, as Windows is not tested on its own; the
+            // console mode is not set back at the end
             HANDLE console = GetStdHandle(STD_OUTPUT_HANDLE);
             DWORD mode;
             if (GetConsoleMode(console, &mode)) {

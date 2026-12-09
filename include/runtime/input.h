@@ -15,11 +15,8 @@
 
 
 // What INPUT and INPUT# read, lines, and how they take them apart, and what
-// GET and GET# read, single keys, from an istream.
-// TODO: letters are taken as typed, so "y" stays "y". On the C64 a key
-//       without SHIFT gives a capital in the mode it starts in, so programs
-//       test eg. A$="Y"; come back to whether a-z should become A-Z, perhaps
-//       by an option
+// GET and GET# read, single keys, from an istream. Letters come as the
+// istream gives them; the keyboard makes a to z capitals (keyboard.h).
 // As on the C64, a line holds fields separated by ',': spaces before
 // a field are skipped, a field in quotes may hold ',' and ':', and any other
 // field ends at ',' or ':'. A ':' ends what INPUT takes from the line. A
@@ -70,9 +67,8 @@ RT_EXTERN bool input_read(istream* in);
 // RETURN is CHR$(13), and so is the end of a line, LF or CR LF, and the key
 // that deletes backwards (127 or 8) is CHR$(20), the DEL of the C64; any
 // other stream gives its characters as they are. Returns false at the end of the
-// input, with "" as the key
-// TODO: the cursor keys and function keys, which a terminal sends as
-//       several characters, once the screen is in place
+// input, with "" as the key. The keyboard turns the cursor and function
+// keys of a terminal into the codes of the C64 (keyboard.h)
 RT_EXTERN bool input_key(istream* in, bstring* key);
 
 

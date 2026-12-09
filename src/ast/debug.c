@@ -314,21 +314,6 @@ void ast_dump_prog(char_buffer* out, const ast_prog* prog, bool analysis)
 }
 
 
-// Writes 'complex': its primary program first, then the others in the order of
-// 'complex->list', each as written by ast_dump_prog()
-void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysis)
-{
-    if (complex->primary) {
-        ast_dump_prog(out, complex->primary, analysis);
-    }
-    for (const ast_prog* prog = complex->list; prog; prog = prog->next) {
-        if (prog != complex->primary) {
-            ast_dump_prog(out, prog, analysis);
-        }
-    }
-}
-
-
 //=============================================================================
 //  Tree form
 //=============================================================================
@@ -581,21 +566,4 @@ void ast_dump_prog_tree(char_buffer* out, const ast_prog* prog, bool analysis)
     tree_dump t;
     tree_begin(&t, out, analysis);
     tree_prog(&t, prog);
-}
-
-
-// Write a program complex as a tree: its primary program first, then the
-// others in the order of 'complex->list'
-void ast_dump_complex_tree(char_buffer* out, const ast_complex* complex, bool analysis)
-{
-    tree_dump t;
-    tree_begin(&t, out, analysis);
-    if (complex->primary) {
-        tree_prog(&t, complex->primary);
-    }
-    for (const ast_prog* prog = complex->list; prog; prog = prog->next) {
-        if (prog != complex->primary) {
-            tree_prog(&t, prog);
-        }
-    }
 }

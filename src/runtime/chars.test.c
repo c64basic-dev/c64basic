@@ -1,6 +1,7 @@
 #include <runtime/chars.h>
 #include <testing.h>
 #include <float.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 #include "test_runtime.h"
@@ -80,7 +81,13 @@ static void test_int_to_dec(int64_t num, const char* dec)
     const char* str = int_to_dec(&buf, num);
     TEST(strlen(str) < sizeof(buf.data));
     TEST(equals_zz(str, dec));
-    // TODO: convert back
+    // Back again: the sign, then the magnitude, which for INT64_MIN is one
+    // more than INT64_MAX
+    bool negative = str[0] == '-';
+    uint64_t magnitude = 0;
+    TEST(dec_to_uint64(&magnitude, range_z(str + negative)) == dec_ok);
+    TEST(magnitude == (num < 0 ? 0u - (uint64_t)num : (uint64_t)num));
+    TEST(negative == (num < 0));
 }
 
 
@@ -90,7 +97,9 @@ static void test_uint_to_dec(uint64_t num, const char* dec)
     const char* str = uint_to_dec(&buf, num);
     TEST(strlen(str) < sizeof(buf.data));
     TEST(equals_zz(str, dec));
-    // TODO: convert back
+    uint64_t back = 0;
+    TEST(dec_to_uint64(&back, range_z(str)) == dec_ok);
+    TEST(back == num);
 }
 
 

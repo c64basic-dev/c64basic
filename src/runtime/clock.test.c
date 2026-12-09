@@ -55,7 +55,7 @@ static void test_set(void)
 }
 
 
-// TI$ must be set to six digits that make a time of day
+// TI$ is set as on the C64, which takes almost any six characters
 static void test_parse(void)
 {
     static const struct {
@@ -64,12 +64,18 @@ static void test_parse(void)
         uint64_t    jiffies;
     } cases[] = {
         { "000000", true, 0 }, { "123456", true, 60 * (12 * 3600 + 34 * 60 + 56) },
-        { "235959", true, 60 * 86399 }, { "240000", false, 0 }, { "006000", false, 0 },
-        { "000060", false, 0 }, { "12345", false, 0 }, { "1234567", false, 0 },
-        { "12A456", false, 0 }, { "", false, 0 }, { " 12345", false, 0 },
+        { "235959", true, 60 * 86399 }, { "240000", true, 0 }, { "006000", true, 216000 },
+        { "000060", true, 3600 }, { "12345X", true, 2719800 }, { "0000A0", true, 10200 },
+        { "0000:0", true, 6000 }, { "999999", true, 4969124 }, { "AB0000", true, 0 },
+        { "12345", false, 0 }, { "1234567", false, 0 }, { "", false, 0 },
+        { " 12345", false, 0 }, { "00 001", false, 0 }, { "0000/9", false, 0 },
+        // CHR$(165) is 117 seconds, and CHR$(176) -128, which is below 0 and
+        // so a day or more; a character the C64 does not have is not taken
+        { "00000\xC2\xA5", true, 7020 }, { "00000\xC2\xB0", true, 0 },
+        { "00000\xE2\x82\xAC", false, 0 },
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-        bstring str = bstr_from_ascii(range_z(cases[i].text));
+        bstring str = bstr_from_utf8_lenient(range_z(cases[i].text));
         uint64_t jiffies = 99;
         bool ok = clock_parse_hms(str, &jiffies);
         TEST(ok == cases[i].ok);

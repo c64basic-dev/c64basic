@@ -12,8 +12,7 @@
 
 // Find the variables and functions defined by DEF FN in 'prog', set the
 // symbol of every e_varref and e_FN, and count how they are used. It can be
-// run again whenever the program has changed. The interpreter does not need
-// it: it creates variables as the program runs.
+// run again whenever the program has changed.
 //
 // With 'warn', what stops the program on the C64 if it gets there gives a
 // warning: an array used with another number of indices than at its first
@@ -21,7 +20,9 @@
 // FN without DEF FN. Uses are compared in the order of the text, not of the
 // flow, so a warning can be for something that never happens, as when two
 // DIM of the same array are on paths that exclude each other. Without
-// 'warn', as when the editor runs it after each change, nothing is written
+// 'warn', nothing is written.
+// NOTE: 'warn' was made for an editor, which would run this after each
+// change; the editor is left out by choice (etc/unsupported.txt)
 void resolve_variables(ast_prog* prog, bool warn);
 
 

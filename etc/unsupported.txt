@@ -29,10 +29,11 @@ Compiling (see etc/filenames.txt):
 - Parameters for machine code after the address of SYS, as in
   SYS 49152,1,2, are ignored with a warning.
 
-The editor:
-- No command that shows the directory of a disk, as @$ of the DOS wedge
-  does, as the C64 has none either; a program can read it as a file, "$"
-  (etc/disk.txt).
+The editor: there is no editor of the C64's kind, where a program is
+typed, run, stopped and changed, and no interpreter. A program is written
+in any text editor and compiled. So there are no immediate commands, such
+as RUN, LIST, STOP and CONT at the keyboard, or @$ of the DOS wedge; a
+program can read the directory of a disk as a file, "$" (etc/disk.txt).
 
 On Windows:
 - GET takes only keys in ASCII, and the cursor and function keys have not
@@ -42,8 +43,4 @@ On Windows:
 Not yet
 -------
 
-These are to come.
-
-- LOAD of a BASIC program with a disk while the program runs; the
-  compiler builds in the programs that are loaded (etc/filenames.txt).
-  LOAD "NAME",8,1 into the memory is done while the program runs.
+Nothing at the moment.

@@ -886,8 +886,12 @@ static void test_reserved(void)
     parse_check("LET TIME$=A$", "LET(TI$, A$)");
     parse_error_check("TI=5", "^\nerror: TI is a reserved variable, so it cannot be set\n");
     parse_error_check("LET ST=1", "    ^\nerror: ST is a reserved variable, so it cannot be set\n");
-    parse_error_check("READ A,TI$",
-        "       ^\nerror: TI$ is a reserved variable, so it cannot be used here\n");
+    parse_check("READ A,TI$", "READ(A, TI$)");
+    parse_check("INPUT TI$:GET TI$", "INPUT(TI$): GET(TI$)");
+    parse_error_check("READ A,TI",
+        "       ^\nerror: TI is a reserved variable, so it cannot be used here\n");
+    parse_error_check("NEXT ST",
+        "     ^\nerror: ST is a reserved variable, so it cannot be used here\n");
     parse_error_check("FOR TI=1 TO 2",
         "    ^\nerror: TI is a reserved variable, so it cannot be the variable of FOR\n");
     parse_error_check("DEF FN A(ST)=1",

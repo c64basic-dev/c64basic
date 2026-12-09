@@ -12,7 +12,7 @@
 #include <stddef.h>
 
 
-// What PRINT does, shared by the editor and compiled programs
+// What PRINT does
 
 
 // Write 'num' as PRINT writes a number: a minus or a space before it, and a

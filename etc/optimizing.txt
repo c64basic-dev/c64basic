@@ -19,7 +19,9 @@ where the compiler can show that it cannot fail, so errors such as
 results are the same, to the last bit of a floating point number: the
 order and form of a calculation are never changed (see limits.txt). The
 same holds with and without -g, which only adds debugging information for
-the C compiler and the check of the depth of the stack.
+the C compiler, the check of the depth of the stack, and the checks that
+the run-time support makes of itself (assert in C, left out without -g by
+NDEBUG), which find faults in this BASIC, not in the program.
 
 With -O0, the compiler of BASIC leaves out its own optimizing: it then
 keeps every check and uses the stack for every FOR and GOSUB. A program

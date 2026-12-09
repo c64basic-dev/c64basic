@@ -10,10 +10,12 @@
 #include <common.h>
 
 
-// Analysis of a program, shared by the interpreter and the compiler; what
-// only the compiler needs is in the analysis module. Each
+// Analysis of a program that is not only for the compiler; what only the
+// compiler needs is in the analysis module. Each
 // function only writes the 'analysis' parts of the tree, which it sets up
-// from scratch, so it can be run again whenever the program has changed
+// from scratch, so it can be run again whenever the program has changed.
+// NOTE: it is here, not in analysis, as an editor with an interpreter was
+// to use it too; the editor is left out by choice (etc/unsupported.txt)
 
 
 // Set the owner, index and number of references of every line of 'prog', and the

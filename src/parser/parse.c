@@ -828,12 +828,17 @@ static ast_stmt* parse_typed_stmt(stmt_tag tag)
 
 
 // Adds a comma-separated list of variable references, at least one, to the
-// parameters of 'stmt'
-static void parse_varref_list(ast_stmt* stmt)
+// parameters of 'stmt'. With 'clock', as for READ, INPUT and GET, TI$ may be
+// one, which sets the clock, as on the C64
+static void parse_varref_list(ast_stmt* stmt, bool clock)
 {
     for (;;) {
         ast_expr* varref = parse_varref();
-        check_not_reserved(varref, "used here");
+        if (clock && reserved_variable(varref) == e_TI_dollar) {
+            varref = reserved_or_varref(varref);
+        } else {
+            check_not_reserved(varref, "used here");
+        }
         ast_add_expr(&stmt->param, varref);
         if (parser.lex.tag != t_comma) {
             return;
@@ -1001,7 +1006,7 @@ static ast_stmt* parse_DIM(void)
 {
     ast_stmt* stmt = ast_new_stmt(s_DIM);
     next();
-    parse_varref_list(stmt);
+    parse_varref_list(stmt, false);
     end_of_stmt();
     return stmt;
 }
@@ -1056,7 +1061,7 @@ static ast_stmt* parse_GET(void)
     next();
     if (parser.lex.tag != t_hash) {
         ast_stmt* stmt = ast_new_stmt(s_GET);
-        parse_varref_list(stmt);
+        parse_varref_list(stmt, true);
         end_of_stmt();
         return stmt;
     }
@@ -1069,7 +1074,7 @@ static ast_stmt* parse_GET(void)
         parse_error_syntax();
     }
     next();
-    parse_varref_list(stmt);
+    parse_varref_list(stmt, true);
     end_of_stmt();
     return stmt;
 }
@@ -1092,7 +1097,7 @@ static ast_stmt* parse_INPUT(void)
         }
         next();
     }
-    parse_varref_list(stmt);
+    parse_varref_list(stmt, true);
     end_of_stmt();
     return stmt;
 }
@@ -1111,7 +1116,7 @@ static ast_stmt* parse_INPUT_hash(void)
         parse_error_syntax();
     }
     next();
-    parse_varref_list(stmt);
+    parse_varref_list(stmt, true);
     end_of_stmt();
     return stmt;
 }
@@ -1225,7 +1230,7 @@ static ast_stmt* parse_NEXT(void)
     ast_stmt* stmt = ast_new_stmt(s_NEXT);
     next();
     if (parser.lex.tag != t_colon && parser.lex.tag != t_eol) {
-        parse_varref_list(stmt);
+        parse_varref_list(stmt, false);
         for (size_t i = 0; i < stmt->param.count; ++i) {
             check_simple_counter(stmt->param.items[i], "The variable of NEXT");
         }
@@ -1240,7 +1245,7 @@ static ast_stmt* parse_READ(void)
 {
     ast_stmt* stmt = ast_new_stmt(s_READ);
     next();
-    parse_varref_list(stmt);
+    parse_varref_list(stmt, true);
     end_of_stmt();
     return stmt;
 }
@@ -1572,7 +1577,7 @@ ast_line* parse_line(const char* source, mem_region* region)
     next();
     parser.parse.line->lineno = parse_optional_lineno();
     // A line with something after the line number, but no statements, such as
-    // only REM, gets s_nop; a line number alone deletes the line in the editor
+    // only REM, gets s_nop; a line number alone deletes the line on the C64
     bool has_content = parser.lex.tag != t_eol;
     parse_all_stmts(&parser.parse.line->stmts, false);
     if (has_content && parser.parse.line->stmts.count == 0) {
@@ -1627,8 +1632,8 @@ ast_prog* parse_prog(const file_spec* spec, char_range dir, mem_region* region)
     assert(ast.current == NULL);
     assert(!parser.parse.prog);     // Loading a program already, or not recovered
 
-    // TODO: ast_complex.progs is not used yet, so a program that has
-    //       already been parsed is loaded and parsed again.
+    // NOTE: each program is parsed once: the compiler looks a program up by
+    //       the path of its file before it parses it (load_target())
 
     // A global buffer is used, so it is not lost when an error goes on at
     // common.on_error while it is in use

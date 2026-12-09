@@ -85,7 +85,7 @@ static void append_goto(line_number lineno, line_number target)
 }
 
 
-// Programs and complexes, with and without the results of analysis
+// Programs, with and without the results of analysis
 static void test_dump_prog(void)
 {
     ast_prog* first = ast_new_prog(ustr_get_z("FIRST"), ustr_get_z("first.bas"));
@@ -114,13 +114,9 @@ static void test_dump_prog(void)
     msg_release();
     cbuf_free(&written);
 
-    ast_complex complex;
-    complex.primary = second;
-    complex.list = first;
-    first->next = second;
-    symtab_init(&complex.progs);
     cbuf_clear(&out);
-    ast_dump_complex(&out, &complex, true);
+    ast_dump_prog(&out, second, true);
+    ast_dump_prog(&out, first, true);
     TEST(equals_zz(cbuf_getz(&out),
         "PROGRAM SECOND\n"
         "5 GOTO(#5)  [jumped to 1 time]\n"
@@ -141,7 +137,8 @@ static void test_dump_prog(void)
         "Statement GOTO\n"
         "    lineno: type=lineno 30\n"));
     cbuf_clear(&out);
-    ast_dump_complex_tree(&out, &complex, true);
+    ast_dump_prog_tree(&out, second, true);
+    ast_dump_prog_tree(&out, first, true);
     TEST(equals_zz(cbuf_getz(&out),
         "PROGRAM SECOND\n"
         "LINE 5 (jumped to 1 time)\n"
@@ -157,7 +154,6 @@ static void test_dump_prog(void)
         "    lineno: type=lineno 30 (missing)\n"
         "DATA\n"));
 
-    symtab_free(&complex.progs);
     cbuf_free(&out);
     ast_free_prog(first);
     ast_free_prog(second);

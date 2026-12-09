@@ -6,6 +6,7 @@
 #include <runtime/init.h>
 #include <runtime/stats.h>
 #include <runtime/types.h>
+#include <runtime/utf8.h>
 #include <runtime/util.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -96,21 +97,27 @@ RT_STATIC bstring clock_hms(void)
 RT_STATIC bool clock_parse_hms(bstring str, uint64_t* jiffies)
 {
     char_range text = bstr_getr(str);
-    if (text.len != 6) {
-        return false;
-    }
-    unsigned parts[3];
-    for (int i = 0; i < 3; ++i) {
-        char tens = text.str[2 * i];
-        char ones = text.str[2 * i + 1];
-        if (tens < '0' || tens > '9' || ones < '0' || ones > '9') {
+    int64_t digits[6];
+    size_t count = 0;
+    for (size_t pos = 0; pos < text.len; ) {
+        codepoint code;
+        pos += utf8_decode_lenient(&code, text.str + pos, text.len - pos);
+        if (count == 6 || code < '0' || code > 0xFFu) {
             return false;
         }
-        parts[i] = (unsigned)(tens - '0') * 10 + (unsigned)(ones - '0');
+        // As the C64 takes the code minus that of "0" as a byte with a sign
+        int64_t digit = (int64_t)((code - '0') & 0xFFu);
+        digits[count++] = digit >= 128 ? digit - 256 : digit;
     }
-    if (parts[0] > 23 || parts[1] > 59 || parts[2] > 59) {
+    if (count != 6) {
         return false;
     }
-    *jiffies = ((uint64_t)parts[0] * 3600 + parts[1] * 60 + parts[2]) * CLOCK_HZ;
+    int64_t hours = digits[0] * 10 + digits[1];
+    int64_t minutes = digits[2] * 10 + digits[3];
+    int64_t seconds = digits[4] * 10 + digits[5];
+    int64_t total = ((hours * 60 + minutes) * 60 + seconds) * (int64_t)CLOCK_HZ;
+    // Three bytes, as TI on the C64, which a day or more puts back to 0
+    uint64_t value = (uint64_t)total & UINT64_C(0xFFFFFF);
+    *jiffies = value >= CLOCK_DAY ? 0 : value;
     return true;
 }

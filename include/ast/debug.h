@@ -20,18 +20,16 @@ const char* v_name(varref_type type);
 void ast_dump_line(char_buffer* out, const ast_line* line);
 
 
-// Writes a program or a program complex, one line per line of the program.
+// Writes a program, one line per line of the program.
 // With 'analysis', the results of resolve_lines() and collect_data() are
 // written too, which must have been run
 void ast_dump_prog(char_buffer* out, const ast_prog* prog, bool analysis);
-void ast_dump_complex(char_buffer* out, const ast_complex* complex, bool analysis);
 
 
 // Write the same as a tree: one node per line, indented by its depth, with
 // all the information each node holds. With 'analysis' as above
 void ast_dump_line_tree(char_buffer* out, const ast_line* line, bool analysis);
 void ast_dump_prog_tree(char_buffer* out, const ast_prog* prog, bool analysis);
-void ast_dump_complex_tree(char_buffer* out, const ast_complex* complex, bool analysis);
 
 
 #endif // AST_DEBUG_H

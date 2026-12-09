@@ -502,9 +502,8 @@ the name a program opens it by:
   bytes.
 
 LOAD "$" is not done: the compiler builds in the programs that are loaded
-(etc/filenames.txt), and on a C64 it replaces the program in memory. To be
-able to see the directory without losing the program, the editor is to have
-a command for it, as the DOS wedge of the 1541 has @$.
+(etc/filenames.txt), and on a C64 it replaces the program in memory. A
+program reads the directory as a file, as above.
 
 
 ST

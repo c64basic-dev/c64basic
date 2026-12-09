@@ -292,8 +292,13 @@ Means: TI$ shows the time without being set first, and RND(-TI) differs
        from run to run, as it does on a C64 that has been on for a while;
        on a program started at once it would otherwise be nearly the same
        every run. Measuring time with differences of TI works as before.
-       TI$ can only be set by LET. Reading into it with READ, INPUT or GET
-       is an error, as are TI and ST in any place where a variable is set.
+       TI$ is set by LET, and, as on the C64, by READ, INPUT, INPUT#, GET
+       and GET#, to six characters, so GET of one key into it is an error.
+       As on the C64, each character counts as its code less that of "0",
+       so "12345X" and "000060" are taken too, and only a character before
+       "0", such as a space, is an error. A time of 24 hours or more is 0,
+       as the C64 puts the clock back to 0 at once. TI and ST cannot be set
+       anywhere.
        ST, the status of I/O, is 0 until there is I/O, and 64 once
        standard input has ended.
 

@@ -436,9 +436,9 @@ static bool is_msc(const char* cc)
 // computers: GCC and Clang may otherwise make a*b+c one fused instruction,
 // as they do by default on ARM, and that rounds once (-ffp-contract=off);
 // Microsoft's compiler does not by default (-fp:precise)
-// PERF: the run-time support keeps its assert() checks in the program, as
-// NDEBUG is not defined; -DNDEBUG would make strings a little faster. With
-// it, options such as -O1, -O2 and -O3 for the C compiler might come
+// Without -g, NDEBUG is defined, so the assert() checks of the run-time
+// support, which are of the runtime itself, not of the BASIC program, are
+// left out: they cost time, as for each string made from ASCII
 void compile_c(const char* c_path, const char* exe_path, const compile_options* options)
 {
     const char* cc = options->cc ? options->cc : DEFAULT_CC;
@@ -452,11 +452,17 @@ void compile_c(const char* c_path, const char* exe_path, const compile_options* 
         cbuf_putz(&fe, exe_path);
         argv[argc++] = "-nologo";
         argv[argc++] = options->debug ? "-Zi" : "-O2";
+        if (!options->debug) {
+            argv[argc++] = "-DNDEBUG";
+        }
         argv[argc++] = "-fp:precise";
         argv[argc++] = cbuf_getz(&fe);
         argv[argc++] = c_path;
     } else {
         argv[argc++] = options->debug ? "-g" : "-O2";
+        if (!options->debug) {
+            argv[argc++] = "-DNDEBUG";
+        }
         argv[argc++] = "-ffp-contract=off";
         argv[argc++] = "-o";
         argv[argc++] = exe_path;

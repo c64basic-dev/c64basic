@@ -3,7 +3,7 @@
 // Usage: chargen <chargen.txt> <chargen.rom>
 //        chargen --help
 //
-// Reads the font of the C64 as text, as src/runtime/rom/chargen.txt has it,
+// Reads the font of the C64 as text, as src/runtime/chargen.txt has it,
 // and writes the 4 KB of its ROM: upper case and graphics first, lower and
 // upper case after, each 128 characters of 8 bytes, followed by the same
 // 128 in reverse. In the text, each character is a line with its set,

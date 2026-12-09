@@ -43,7 +43,6 @@ typedef struct ast_matches          ast_matches;
 typedef struct ast_basic_block      ast_basic_block;
 typedef struct ast_cfg              ast_cfg;
 typedef struct ast_prog_analysis ast_prog_analysis;
-typedef struct ast_complex          ast_complex;
 
 
 typedef enum {
@@ -512,21 +511,11 @@ struct ast_prog_analysis {
 
 // A program, as loaded from one file or typed in
 struct ast_prog {
-    ast_prog*               next;       // The next in ast_complex.list
     ustring                 name;       // Name used in eg. LOAD
     ustring                 open_path;  // Pathname actually used to open file
     ast_line_array          lines;
     // 'analysis' is not for parsing, but used by code analysis
     ast_prog_analysis       analysis;
-};
-
-
-// A program and the programs it loads
-// TODO: Use 'progs' to avoid parsing the same file multiple times.
-struct ast_complex {
-    ast_prog*       primary;
-    ast_prog*       list;       // All programs, newest first, linked by 'next'
-    symtab          progs;      // Indexed by ast_prog.open_path
 };
 
 
