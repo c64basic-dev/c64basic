@@ -9,7 +9,7 @@ program there is; this file is about our own limits.
 A program that uses something not supported by the compiler is an error
 when it is compiled, at its place:
 
-    prog.bas:10: error: SYS is not supported by the compiler yet
+    prog.bas:10: error: LOAD in a program needs a constant name, as the compiler builds in the programs that are loaded
 
 
 By choice
@@ -29,23 +29,21 @@ Compiling (see etc/filenames.txt):
 - Parameters for machine code after the address of SYS, as in
   SYS 49152,1,2, are ignored with a warning.
 
+The editor:
+- No command that shows the directory of a disk, as @$ of the DOS wedge
+  does, as the C64 has none either; a program can read it as a file, "$"
+  (etc/disk.txt).
+
+On Windows:
+- GET takes only keys in ASCII, and the cursor and function keys have not
+  been tried there.
+
 
 Not yet
 -------
 
 These are to come.
 
-- More of the memory of the C64: the calls of machine code to SAVE and
-  VERIFY of the KERNAL, and addresses that do something on the C64 beyond the
-  screen, the cursor, the keyboard buffer and ST, such as the sound chip
-  (etc/memory.txt).
-- A disk in the memory that starts empty (etc/disk.txt).
 - LOAD of a BASIC program with a disk while the program runs; the
   compiler builds in the programs that are loaded (etc/filenames.txt).
   LOAD "NAME",8,1 into the memory is done while the program runs.
-- A command in the editor that shows the directory of a disk, as @$ of
-  the DOS wedge does; a program can read it as a file, "$" (etc/disk.txt).
-- Reading from the screen (device 3) with INPUT# and GET# (see
-  etc/screen.txt).
-- On Windows: keys outside ASCII for GET, and GET from a pipe without
-  waiting.

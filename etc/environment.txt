@@ -19,6 +19,7 @@ At a glance
     Screen, text mode       Yes: lines or the full screen (etc/screen.txt)
     Control codes           Yes, as far as a terminal can (etc/petscii.txt)
     Keyboard                Yes: INPUT and GET (etc/keyboard.txt)
+    Reading the screen      No, by choice
     Memory, PEEK and POKE   Partly: RAM, ROMs, the screen, ST and some of
                             the KERNAL (etc/memory.txt)
     Clock, TI and TI$       Yes, in real time
@@ -72,12 +73,20 @@ so:
   shown.
 - No sound: a POKE to the SID is kept, and nothing is heard.
 - No interrupts and no timers: the 6510 is never interrupted, so there is
-  no IRQ 60 times a second and no NMI from RESTORE. When machine code
-  comes, SEI and CLI only set and clear the interrupt bit of the status
-  register, which has no effect, and machine code that waits for an
+  no IRQ 60 times a second and no NMI from RESTORE. SEI and CLI only set
+  and clear the interrupt bit of the status register, which has no effect,
+  and machine code that waits for an
   interrupt, or for a timer or the raster line to change, waits for ever.
   The clock, TI and TI$, does not depend on interrupts here.
 - No joysticks and no paddles.
+
+The rest of the memory: the addresses of the KERNAL and BASIC that do
+something on the C64 are plain RAM here, except those that etc/memory.txt
+lists, such as the screen, the cursor and the keyboard buffer. So 648, the
+page of the screen memory, does not move the screen.
+
+Reading from the screen: OPEN 1,3 and INPUT#1 or GET#1, which on the C64
+read what is on the screen where the cursor is, are not there.
 
 The ROMs: the C64 has 20 KB of ROM, BASIC (8 KB), the KERNAL (8 KB) and
 the character set (4 KB). Who owns the rights to the original contents is
@@ -91,7 +100,7 @@ a licence from Cloanto. So this BASIC does not come with them:
   character set to make one of its own.
 - The address space and the processor port that chooses between RAM, ROM
   and I/O are as on the C64 whatever the ROMs hold (etc/memory.txt).
-- When machine code comes, the most used calls to the KERNAL, through its
+- The most used calls of machine code to the KERNAL, through its
   table of jumps at $FF81-$FFF3 and some well known routines inside it,
   are caught and done by the runtime, whatever the ROMs hold. Machine code
   that runs into a BRK stops the program, as STOP does in BASIC, with

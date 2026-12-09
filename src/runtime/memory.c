@@ -145,6 +145,7 @@ RT_STATIC void memory_init(void)
     mem->chargen = chargen_rom_data;
     mem->ram[MEMORY_PORT_DIRECTION] = PORT_DIRECTION_START;
     mem->ram[MEMORY_PORT] = PORT_START;
+    mem->ram[MEMORY_HELD] = 64;
     memory_map();
 }
 

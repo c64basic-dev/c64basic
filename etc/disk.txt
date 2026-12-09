@@ -74,7 +74,16 @@ out, so the design must leave room for all of them:
 5. A directory in the native file system at run time. It is persistent.
 
 Settled: 5 is the most useful, and comes first. 2, 3 and 4 are made too,
-read-only or read-write; 1 is to come.
+read-only or read-write. 1 is not made, as 2 and 4 do what it would: an
+empty directory or an empty .d64 image, embedded read-write, is a disk in
+RAM that starts empty, and a program can write to it and read it back
+while it runs, without leaving anything behind:
+
+    mkdir empty
+    c64basicc --disk=8:empty,embed,rw prog.bas
+
+    c1541 -format ram,01 d64 ram.d64
+    c64basicc --disk=8:ram.d64,embed,rw prog.bas
 
 They differ along two lines: what the disk is made of (a structure of its
 own, a .d64 image, or a native directory), and where its contents live
@@ -578,10 +587,3 @@ Settled: errors of the native file system become the nearest code of the
 
 Symbolic links are followed when reading and writing; S and R act on the
 link itself, never on what it points to.
-
-
-Open questions
---------------
-
-- A disk in the memory that starts empty (kind 1), such as --disk=8:,ram
-  with no path. It waits until it is wanted.

@@ -36,6 +36,7 @@ RT_STATIC void init_runtime(int argc, char* argv[])
     rnd_init();
     clock_init();
     runtime.keyboard.terminal = -1;
+    runtime.keyboard.held = 64;
     memory_init();
     screen_init();
 }

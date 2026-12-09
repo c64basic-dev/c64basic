@@ -444,6 +444,10 @@ The modules:
   From a terminal, `keyboard_get()` makes a to z capitals, unless
   --keep-case, and turns the escape sequences of the cursor and function
   keys into the codes of the C64 (`keyboard_escape_code()`), for GET only.
+  `keyboard_tick()` moves keys typed into the keyboard buffer at 631, as
+  the C64 does 60 times a second, for WAIT; `keyboard_held()` does it for
+  PEEK and WAIT of 197, the key held down, which `rt_look()` in the support
+  code finds out before each look.
   GET does not wait on a terminal, and at most a millisecond on a pipe
   (`poll()`), so a loop on GET does not keep a processor busy. When
   standard input ends, INPUT gets an empty line and GET no key, and ST

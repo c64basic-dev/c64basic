@@ -53,8 +53,9 @@
 #define MEMORY_PORT_DIRECTION   0
 #define MEMORY_PORT             1
 #define MEMORY_ST               144
+#define MEMORY_HELD             197     // The key held down, 64 for none
 #define MEMORY_KEYS             198     // The number of keys in the buffer
-#define MEMORY_REVERSE          199     // Not 0 while {RVON} is in effect
+#define MEMORY_REVERSE          199     // 18 while {RVON} is in effect
 #define MEMORY_CURSOR_COLUMN    211     // In the logical line, 0 to 79
 #define MEMORY_CURSOR_ROW       214     // 0 to 24
 #define MEMORY_LINE_LINKS       217     // For each row: bit 7 set if it

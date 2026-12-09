@@ -59,6 +59,7 @@ Addresses that do something
 
     0, 1            the processor port (above)
     144             ST, the status of I/O
+    197             the key held down, 64 for none (below)
     198             the number of keys in the keyboard buffer, at most 10
     199             18 while {RVON} is in effect, else 0
     211             the column of the cursor in its logical line, 0 to 79,
@@ -89,6 +90,19 @@ C64, and machine code will too:
   gives A$ the value "Y". POKE 198,0 empties the buffer, and on a
   terminal also drops the keys typed and not yet taken, as it does on the
   C64.
+- PEEK(197) and WAIT 197 give the key held down: the number of the key in
+  the keyboard of the C64, as 10 for A and 1 for RETURN, or 64 for none. A
+  terminal tells when a key is typed, but not when it is let go, so a key
+  is held from when it is typed until none of it has come for 0.7 seconds,
+  which is as long as it repeats when held down. That is enough to wait
+  for a key and to wait until it is let go:
+
+      10 IF PEEK(197)=64 THEN 10
+      20 WAIT 197,64
+
+  The keys typed still go into the keyboard buffer for GET, and when it is
+  full, those that do not fit are dropped, as on the C64. Machine code
+  that reads 197 gets what PEEK last found.
 
 The rest of the I/O keeps what is written there, so PEEK gives it back,
 but nothing more happens: the timers, the sound chip, the sprites, the
@@ -211,12 +225,20 @@ of SETLFS into the memory: to the address in its first two bytes, or, with
 secondary address 0, to the address in X and Y. X and Y come back as the
 address after its last byte, as does 174/175, and the carry is clear; with
 error 4 in A and the carry set if the file is not there, 5 if the device
-is not, and 8 if the name is missing. Loading from BASIC is in
-etc/filenames.txt.
+is not, and 8 if the name is missing. With A not 0 it verifies instead: it
+compares the file with the memory, and ST is 80, not 64, if they differ.
+Loading from BASIC is in etc/filenames.txt.
+
+SAVE ($FFD8) writes the memory from the address in the two bytes of the
+zero page at A, to the address in X and Y, not that one, as a PRG file of
+the name of SETNAM on the disk of the device of SETLFS, with the start
+address first. As SAVE in BASIC, it is silent about errors of the disk,
+which are in the error channel; "@0:" replaces a file. Errors 5 and 8 are
+as for LOAD.
 
 The other calls of the table, those of the serial bus (SECOND, TKSA,
-ACPTR, CIOUT, UNTLK, UNLSN, LISTEN and TALK) and, for now, SAVE and LOAD
-with A not 0, to verify, are an error that says which:
+ACPTR, CIOUT, UNTLK, UNLSN, LISTEN and TALK), are an error that says
+which:
 
     Error in line 20: Unsupported: the machine code of SYS calls CIOUT of the KERNAL, at $FFA8
 
@@ -284,13 +306,7 @@ RAM is 0 when the program starts; on the C64 it holds a pattern of 0 and
 Open points
 -----------
 
-- SAVE of the KERNAL, and LOAD to verify.
 - More routines of BASIC, such as those that work on FAC1.
-- The registers of the I/O that a BASIC program uses most, such as the
-  joysticks, the raster line and the sound chip, may come one at a time.
-- Other addresses of the KERNAL and BASIC that programs use, such as 197
-  for the key held down and 648 for where the screen memory is, are plain
-  RAM.
 - PEEK(198) counts only the keys a program put in the buffer, not those
   typed in the terminal and not yet taken, except while WAIT waits.
 - In line mode, 211 and 214 are not kept, as the runtime does not know

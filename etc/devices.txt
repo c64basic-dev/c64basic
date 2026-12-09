@@ -117,8 +117,9 @@ filter, opens the keyboard:
 As INPUT# reads values, a line is cut at "," or ":"; to read whole lines
 with those in them, take the keys with GET#.
 
-Reading from the screen (device 3) is not supported yet, and the printer
-cannot be read:
+Reading from the screen (device 3), which on the C64 reads what is on the
+screen where the cursor is, is left out by choice, and the printer cannot
+be read:
 
     Error in line 20: Not input file: INPUT# reads from a file of the printer
 
@@ -128,10 +129,8 @@ See etc/keyboard.txt for how values are read and what is a key.
 Open points
 -----------
 
-The printer as anything but standard output, the tape and RS-232 are left
-out by choice (etc/environment.txt).
+The printer as anything but standard output, the tape, RS-232 and reading
+from the screen are left out by choice (etc/environment.txt).
 
-- Reading from the screen, which on the C64 reads what is on the screen
-  where the cursor is.
 - On the C64 a file number of 128 or more makes PRINT# end lines with CR
   LF for some printers; here a line ends the same way for every file.

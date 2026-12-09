@@ -913,9 +913,11 @@ static int rt_file_byte(istream* in, bool* last)
 
 // Load the file 'name' of the disk 'device' into the memory, as LOAD of the
 // KERNAL does: at the address of its first two bytes if 'own' is set,
-// otherwise at 'at'. Gives the address after the last byte, or -1 if the
-// file could not be read. ST is 64 after it, at the end of the file
-static long rt_load_into(int device, char_range name, bool own, unsigned at)
+// otherwise at 'at'. With 'verify', compare it with the memory instead, and
+// set 16 in ST if they differ, as the KERNAL does. Gives the address after
+// the last byte, or -1 if the file could not be read. ST is 64 after it, at
+// the end of the file
+static long rt_load_into(int device, char_range name, bool own, unsigned at, bool verify)
 {
     if (!disk_open_load(device, name)) {
         disk_close(device, 0);
@@ -930,19 +932,24 @@ static long rt_load_into(int device, char_range name, bool own, unsigned at)
         return -1;
     }
     unsigned address = own ? (unsigned)(low | high << 8) : at;
+    bool differ = false;
     while (!last) {
         int byte = rt_file_byte(in, &last);
         if (byte < 0) {
             break;
         }
-        memory_poke(address, (unsigned)byte);
+        if (!verify) {
+            memory_poke(address, (unsigned)byte);
+        } else if (memory_peek(address) != (unsigned)byte) {
+            differ = true;
+        }
         address = (address + 1u) & 0xFFFFu;
     }
     disk_close(device, 0);
     unsigned char* ram = runtime.memory.ram;
     ram[RT_LOAD_END] = (unsigned char)address;
     ram[RT_LOAD_END + 1] = (unsigned char)(address >> 8);
-    ram[MEMORY_ST] |= 64;
+    ram[MEMORY_ST] |= differ ? 64 | 16 : 64;
     return (long)address;
 }
 
@@ -960,7 +967,7 @@ RT_STATIC void rt_load_memory(bstring name, floating device, floating secondary,
     if (bstr_len(name) == 0) {
         rt_fail(line, "Missing file name: LOAD on a disk needs the name of a file");
     }
-    if (rt_load_into(dev, bstr_getr(name), sa != 0, RT_BASIC_START) < 0) {
+    if (rt_load_into(dev, bstr_getr(name), sa != 0, RT_BASIC_START, false) < 0) {
         rt_fail(line, "File not found: \"$R\" could not be read on device $N", bstr_getr(name),
                 (size_t)dev);
     }
@@ -1290,10 +1297,22 @@ RT_STATIC void rt_poke(floating address, floating value, line_number line)
 }
 
 
+// Before a look at 'address' by PEEK or WAIT: 197, the key held down, is
+// found out then, as the C64 does it 60 times a second
+static void rt_look(unsigned address)
+{
+    if (address == MEMORY_HELD) {
+        runtime.memory.ram[MEMORY_HELD] = (unsigned char)keyboard_held();
+    }
+}
+
+
 // PEEK('address') in 'line'
 RT_STATIC floating rt_peek(floating address, line_number line)
 {
-    return (floating)memory_peek(rt_address(address, line, "the address of PEEK"));
+    unsigned at = rt_address(address, line, "the address of PEEK");
+    rt_look(at);
+    return (floating)memory_peek(at);
 }
 
 
@@ -1312,11 +1331,13 @@ RT_STATIC void rt_wait(floating address, floating mask, floating flip, line_numb
     unsigned invert = (unsigned)rt_byte(flip, line, "the XOR value of WAIT");
     fflush(stdout);
     screen_show(&std_output, false);
+    rt_look(at);
     while (((memory_peek(at) ^ invert) & bits) == 0) {
         if (!keyboard_tick() && at == MEMORY_KEYS) {
             rt_input_ended();
             break;
         }
+        rt_look(at);
         if (((memory_peek(at) ^ invert) & bits) != 0) {
             break;
         }
@@ -1531,18 +1552,13 @@ static unsigned rt_k_open(void)
 
 // LOAD: the file of SETLFS and SETNAM into the memory, at the address of
 // its first two bytes, or at X (low) and Y (high) for secondary address 0;
-// X and Y are where it ends. A not 0, a verify, is not supported. Gives an
-// error of the KERNAL, or 0
+// X and Y are where it ends. With A not 0, verify: compare it with the
+// memory, and set 16 in ST if they differ. Gives an error of the KERNAL, or 0
 static unsigned rt_k_load(void)
 {
     cpu_state* cpu = &runtime.cpu;
     const unsigned char* ram = runtime.memory.ram;
     int dev = ram[RT_K_FA];
-    if (cpu->a != 0) {
-        char hex[6];
-        rt_fail(rt.sys_line, "Unsupported: the machine code of $Z calls LOAD of the KERNAL, at "
-                "$Z, to verify", rt.sys_what, rt_hex(hex, 0xFFD5, 4));
-    }
     if (dev < DISK_FIRST || dev >= DISK_FIRST + DISK_DEVICES || !disk_present(dev)) {
         return RT_K_DEVICE_NOT_PRESENT;
     }
@@ -1551,12 +1567,45 @@ static unsigned rt_k_load(void)
     }
     char name[256 * UTF8_MAX_UNITS];
     long end = rt_load_into(dev, rt_k_name(name, sizeof(name)), ram[RT_K_SA] != 0,
-                            cpu->x | (unsigned)cpu->y << 8);
+                            cpu->x | (unsigned)cpu->y << 8, cpu->a != 0);
     if (end < 0) {
         return RT_K_FILE_NOT_FOUND;
     }
     cpu->x = (unsigned char)end;
     cpu->y = (unsigned char)(end >> 8);
+    return 0;
+}
+
+// SAVE: the memory from the address in the zero page at A to the one in X
+// (low) and Y (high), not that one, as the file of SETLFS and SETNAM, of
+// type PRG: the start address first, low byte first. As for SAVE in BASIC,
+// errors of the disk are silent, in the error channel. Gives an error of
+// the KERNAL, or 0
+static unsigned rt_k_save(void)
+{
+    cpu_state* cpu = &runtime.cpu;
+    const unsigned char* ram = runtime.memory.ram;
+    int dev = ram[RT_K_FA];
+    if (dev < DISK_FIRST || dev >= DISK_FIRST + DISK_DEVICES || !disk_present(dev)) {
+        return RT_K_DEVICE_NOT_PRESENT;
+    }
+    if (ram[RT_K_FNLEN] == 0) {
+        return RT_K_MISSING_NAME;
+    }
+    unsigned start = ram[cpu->a] | (unsigned)ram[(cpu->a + 1u) & 0xFFu] << 8;
+    unsigned end = cpu->x | (unsigned)cpu->y << 8;
+    char name[256 * UTF8_MAX_UNITS];
+    if (!disk_open_save(dev, rt_k_name(name, sizeof(name)))) {
+        return 0;
+    }
+    ostream* out = disk_output(dev, 1);
+    char bytes[UTF8_MAX_UNITS];
+    oputr(out, range_n(bytes, rt_byte_utf8(bytes, (unsigned char)start)));
+    oputr(out, range_n(bytes, rt_byte_utf8(bytes, (unsigned char)(start >> 8))));
+    for (unsigned at = start; at != end; at = (at + 1u) & 0xFFFFu) {
+        oputr(out, range_n(bytes, rt_byte_utf8(bytes, (unsigned char)memory_peek(at))));
+    }
+    disk_close(dev, 1);
     return 0;
 }
 
@@ -1865,6 +1914,9 @@ static cpu_trap_result rt_kernal_trap(unsigned address)
             return cpu_trap_return;
         case 0xFFD5:                                    // LOAD
             rt_k_result(rt_k_load());
+            return cpu_trap_return;
+        case 0xFFD8:                                    // SAVE
+            rt_k_result(rt_k_save());
             return cpu_trap_return;
         case 0xFFC3:                                    // CLOSE
             rt_k_close(cpu->a);

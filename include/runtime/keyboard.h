@@ -8,6 +8,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "chars.h"
 #include "istream.h"
 #include "types.h"
@@ -37,6 +38,8 @@ typedef struct {
     size_t  key_len;            // the C64, such as {UP}, or taken from the
                                 // keyboard buffer, not yet taken
     size_t  key_pos;
+    unsigned char held;         // The key last typed, as 197 has it
+    uint64_t held_at;           // When, in jiffies
 } keyboard_state;
 
 
@@ -62,6 +65,15 @@ RT_EXTERN void keyboard_keys_poked(void);
 // counts them. It does not wait for a key. A key that is not in PETSCII is
 // dropped. Returns false at the end of the input, after which no key comes
 RT_EXTERN bool keyboard_tick(void);
+
+
+// The key held down, as 197 has it on the C64: the number of the key in its
+// keyboard, or 64 for none. A terminal tells when a key is typed, not when
+// it is let go, so a key is held from when it was typed until no more of it
+// has come for KEYBOARD_HELD_JIFFIES: as long as it repeats. Keys typed go
+// into the keyboard buffer as with keyboard_tick(), and when it is full they
+// are dropped, as on the C64
+RT_EXTERN unsigned keyboard_held(void);
 
 
 // The code of the C64 for a key that a terminal sends as the escape sequence

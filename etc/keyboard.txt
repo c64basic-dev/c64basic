@@ -183,5 +183,5 @@ Open points
   capitals, as the terminal edits the line.
 - On Windows, the cursor and function keys are turned into the codes as
   the console sends them, but this has not been tried.
-- On Windows, GET from a terminal only takes ASCII keys, and GET from a
-  pipe waits for a key.
+- On Windows, GET from a terminal only takes ASCII keys, which is left out
+  by choice (etc/unsupported.txt).

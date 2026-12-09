@@ -1,6 +1,7 @@
 #include "features.h"   // IWYU pragma: keep (must come first)
 
 #include <runtime/chars.h>
+#include <runtime/clock.h>
 #include <runtime/init.h>
 #include <runtime/istream.h>
 #include <runtime/keyboard.h>
@@ -21,6 +22,7 @@
 #ifdef _WIN32
     #include <conio.h>
     #include <io.h>
+    #include <windows.h>
 #else
     #include <poll.h>
     #include <termios.h>
@@ -108,11 +110,29 @@ static void keyboard_raw(void)
 }
 
 
-// TODO: a pipe makes GET wait on Windows; PeekNamedPipe() can tell
+// Whether a byte, or the end, can be read, waiting at most 'wait_ms' for
+// one to come. A pipe says how much it holds; a file is always ready
 static bool keyboard_ready(int wait_ms)
 {
-    unused(wait_ms);
-    return !keyboard_is_terminal() || _kbhit();
+    if (keyboard_is_terminal()) {
+        return _kbhit() != 0;
+    }
+    HANDLE in = (HANDLE)_get_osfhandle(_fileno(stdin));
+    if (in == INVALID_HANDLE_VALUE || GetFileType(in) != FILE_TYPE_PIPE) {
+        return true;
+    }
+    DWORD start = GetTickCount();
+    for (;;) {
+        DWORD bytes = 0;
+        // Fails when the other end is closed: the end, which a read gives
+        if (!PeekNamedPipe(in, NULL, 0, NULL, &bytes, NULL) || bytes > 0) {
+            return true;
+        }
+        if (GetTickCount() - start >= (DWORD)wait_ms) {
+            return false;
+        }
+        Sleep(1);
+    }
 }
 
 
@@ -419,11 +439,56 @@ static int keyboard_petscii(codepoint key)
 }
 
 
-RT_STATIC bool keyboard_tick(void)
+// How long a key is held after it was typed, in jiffies: a little longer
+// than a terminal waits before it repeats a key held down
+#define KEYBOARD_HELD_JIFFIES 42
+
+
+// The number of 'key' in the keyboard of the C64, as 197 has it, or 64 if
+// it has none. A shifted key has the number of the key, as "!" that of 1
+static unsigned keyboard_matrix(codepoint key)
+{
+    // From " " to "_", by their keys; 64 for none
+    static const unsigned char ascii[] = {
+        60, 56, 59,  8, 11, 16, 19, 24, 27, 32, 49, 40, 47, 43, 44, 55,    //  !"#$%&'()*+,-./
+        35, 56, 59,  8, 11, 16, 19, 24, 27, 32, 45, 50, 47, 53, 44, 55,    // 0123456789:;<=>?
+        46, 10, 28, 20, 18, 14, 21, 26, 29, 33, 34, 37, 42, 36, 39, 38,    // @ABCDEFGHIJKLMNO
+        41, 62, 17, 13, 22, 30, 31,  9, 23, 25, 12, 45, 48, 50, 54, 57,    // PQRSTUVWXYZ[\]^_
+    };
+    if (key >= 'a' && key <= 'z') {
+        key -= 'a' - 'A';
+    }
+    if (key >= ' ' && key <= '_') {
+        return ascii[key - ' '];
+    }
+    switch (key) {
+        case 20: case 148:   return 0;     // DEL, INST
+        case 13:             return 1;     // RETURN
+        case 29: case 157:   return 2;     // Cursor right and left
+        case 136: case 140:  return 3;     // F7, F8
+        case 133: case 137:  return 4;     // F1, F2
+        case 134: case 138:  return 5;     // F3, F4
+        case 135: case 139:  return 6;     // F5, F6
+        case 17: case 145:   return 7;     // Cursor down and up
+        case 0xA3:           return 48;    // Pound
+        case 19: case 147:   return 51;    // HOME, CLR
+        case 0x2191:         return 54;    // Up arrow
+        case 0x03C0:         return 54;    // Pi, shifted up arrow
+        case 0x2190:         return 57;    // Left arrow
+        default:             return 64;
+    }
+}
+
+
+// Move keys typed, or read, and not yet taken into the keyboard buffer, as
+// keyboard_tick(), keeping the last as the key held. With 'drop', take them
+// all, and drop those for which there is no room. Returns false at the end
+// of the input
+static bool keyboard_take(bool drop)
 {
     keyboard_state* kb = &runtime.keyboard;
     unsigned char* ram = runtime.memory.ram;
-    while (ram[MEMORY_KEYS] < MEMORY_KEY_BUFFER_SIZE && kb->key_pos == kb->key_len) {
+    while ((drop || ram[MEMORY_KEYS] < MEMORY_KEY_BUFFER_SIZE) && kb->key_pos == kb->key_len) {
         int ch = keyboard_typed(istream_now);
         if (ch == ISTREAM_NONE) {
             return true;
@@ -432,12 +497,33 @@ RT_STATIC bool keyboard_tick(void)
         if (ch < 0 || !keyboard_decode(ch, &key)) {
             return false;
         }
+        kb->held = (unsigned char)keyboard_matrix(key);
+        kb->held_at = clock_jiffies();
         int code = keyboard_petscii(key);
-        if (code >= 0) {
+        if (code >= 0 && ram[MEMORY_KEYS] < MEMORY_KEY_BUFFER_SIZE) {
             ram[MEMORY_KEY_BUFFER + ram[MEMORY_KEYS]++] = (unsigned char)code;
         }
     }
     return true;
+}
+
+
+RT_STATIC bool keyboard_tick(void)
+{
+    return keyboard_take(false);
+}
+
+
+RT_STATIC unsigned keyboard_held(void)
+{
+    keyboard_state* kb = &runtime.keyboard;
+    keyboard_take(true);
+    uint64_t now = clock_jiffies();
+    // TI$ may set the clock back
+    if (kb->held_at > now || now - kb->held_at >= KEYBOARD_HELD_JIFFIES) {
+        kb->held = 64;
+    }
+    return kb->held;
 }
 
 
