@@ -98,6 +98,7 @@ typedef struct {
     unsigned char    io[MEMORY_BANK_SIZE];
     unsigned char    basic[MEMORY_ROM_SIZE];
     unsigned char    kernal[MEMORY_ROM_SIZE];
+    const unsigned char* chargen;   // 4 KB, our own font unless --roms
     memory_peek_bank peek_banks[MEMORY_BANKS];
     memory_poke_bank poke_banks[MEMORY_BANKS];
 } memory_state;
@@ -108,12 +109,24 @@ typedef struct {
 RT_EXTERN void memory_init(void);
 
 
+// The ROMs of the C64 instead of ours, as the option --roms of the
+// compiler gives them: 'basic' and 'kernal' of MEMORY_ROM_SIZE bytes, and
+// 'chargen' of 4 KB, which must stay
+RT_EXTERN void memory_roms(const unsigned char* basic, const unsigned char* kernal,
+                           const unsigned char* chargen);
+
+
 // POKE: 'value', 0 to 255, at 'address', 0 to 65535
 RT_EXTERN void memory_poke(unsigned address, unsigned value);
 
 
 // PEEK: the byte at 'address', 0 to 65535
 RT_EXTERN unsigned memory_peek(unsigned address);
+
+
+// Whether a read of 'address' sees the ROM of BASIC or of the KERNAL, as
+// the processor port chooses, not the RAM below it
+RT_EXTERN bool memory_rom_at(unsigned address);
 
 
 #endif // RUNTIME_MEMORY_H

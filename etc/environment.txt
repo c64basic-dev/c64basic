@@ -30,7 +30,8 @@ At a glance
     Sound                   No, by choice
     Interrupts, timers      No, by choice
     ROMs of BASIC, KERNAL   No original contents, by choice
-    Machine code, SYS, USR  Not yet (etc/unsupported.txt)
+    Machine code, SYS, USR  Yes, with the KERNAL and some of BASIC caught
+                            (etc/memory.txt)
     Speed of the C64        No, by choice: programs run as fast as they can
 
 
@@ -95,9 +96,9 @@ a licence from Cloanto. So this BASIC does not come with them:
   are caught and done by the runtime, whatever the ROMs hold. Machine code
   that runs into a BRK stops the program, as STOP does in BASIC, with
   "BRK at $nnnn".
-- The compiler's option --roms:<directory> takes the ROMs from basic.rom
-  (8 KB), kernal.rom (8 KB) and chargen.rom (4 KB) in <directory>
-  instead, such as images of the user's own C64. They are then part of
+- The compiler's option --roms=DIRECTORY takes the ROMs from basic.rom
+  (8 KB), kernal.rom (8 KB) and chargen.rom (4 KB) in DIRECTORY instead,
+  such as images of the user's own C64. They are then part of
   the compiled program, so whoever shares it shares them too. The calls
   that are caught are still caught, and the rest of the KERNAL runs as it
   is, which works only as far as it does not need the chips that are not

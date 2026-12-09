@@ -48,6 +48,9 @@ typedef struct {
     const ast_stmt* const*  loads;
     const size_t*           load_targets;
     size_t                  load_count;
+    const unsigned char* roms[3];   // --roms: BASIC (8 KB), the KERNAL
+                                    // (8 KB) and the character set (4 KB)
+                                    // for the program, or NULL for ours
 } codegen_options;
 
 
@@ -76,6 +79,12 @@ char_range compiler_prelude(void);
 // Read the .d64 image 'path' into '*image', to be freed with
 // d64_image_free(); NULL, or what is wrong, for a message
 const char* codegen_read_image(const char* path, drive_image* image);
+
+
+// Whether the LOAD 'stmt' loads data or machine code into the memory, as
+// LOAD "NAME",8,1 does, not a program: it has a secondary address that is
+// not a constant 0. The program goes on from its start, as on the C64
+bool codegen_load_to_memory(const ast_stmt* stmt);
 
 
 #endif // COMPILER_CODEGEN_H

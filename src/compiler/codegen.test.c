@@ -294,7 +294,7 @@ static void test_small(void)
 // again. Here the C file begins with 99 lines of prelude
 static void test_line_directives(void)
 {
-    codegen_options options = { "p\\x.c", 100, "prog.bas", NULL, true, NULL, false, NULL, 0, NULL, NULL, NULL, 0 };
+    codegen_options options = { "p\\x.c", 100, "prog.bas", NULL, true, NULL, false, NULL, 0, NULL, NULL, NULL, 0, { NULL, NULL, NULL } };
     TEST(generates_with("\n10 A=1\n20 RETURN\n", &options,
         "\n\n"
         "#line 103 \"p\\\\x.c\"\n"
@@ -1066,7 +1066,7 @@ static void test_save(void)
 // the array cannot be in DIM, and has one index
 static void test_args(void)
 {
-    codegen_options options = { NULL, 0, NULL, NULL, false, "ARGS", true, NULL, 0, NULL, NULL, NULL, 0 };
+    codegen_options options = { NULL, 0, NULL, NULL, false, "ARGS", true, NULL, 0, NULL, NULL, NULL, 0, { NULL, NULL, NULL } };
     TEST(generates_with(
         "10 PRINT AR%;AR$(1)\n20 CLR\n", &options,
 
@@ -1122,7 +1122,7 @@ static void test_args(void)
                     "it has 1 index, not 2\n"));
     // By default, without --args given, the program keeps its own AR$(),
     // with a warning
-    codegen_options by_default = { NULL, 0, NULL, NULL, false, "AR", false, NULL, 0, NULL, NULL, NULL, 0 };
+    codegen_options by_default = { NULL, 0, NULL, NULL, false, "AR", false, NULL, 0, NULL, NULL, NULL, 0, { NULL, NULL, NULL } };
     build("10 DIM AR$(5):PRINT AR%\n");
     cbuf_clear(&code);
     cbuf_clear(&written);
@@ -1166,13 +1166,36 @@ static void test_memory(void)
 }
 
 
+// SYS calls the machine code; BRK in it ends the program
+static void test_sys(void)
+{
+    TEST(generates("10 SYS 49152:PRINT 1\n",
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    rt_init(argc, argv);\n"
+        "    rt_disk(8, \".\", false);\n"
+        "\n"
+        "    // 10 SYS 49152:PRINT 1\n"
+        "    if (!rt_sys(49152.0, 10)) goto b_end;\n"
+        "    print_number(rt_out, 1.0);\n"
+        "    print_newline(rt_out);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+
 // What cannot be compiled is an error at its place, and nothing is written
 static void test_errors(void)
 {
-    TEST(fails("10 SYS 49152\n",
-               "10 SYS 49152\n"
-               "   ^\n"
-               "prog.bas:10: error: SYS is not supported by the compiler yet\n"));
     // e_test is never supported, so this stays true whatever is added
     parser.parse.test_syntax = true;
     TEST(fails("10 PRINT 1+!\n",
@@ -1265,6 +1288,7 @@ void test_codegen(void)
     test_args();
     test_save();
     cbuf_clear(&written);
+    test_sys();
     test_errors();
     if (ast.current) {
         ast_free_prog(ast.current);

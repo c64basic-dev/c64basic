@@ -165,9 +165,37 @@ does what it does on the C64, except where the C64 goes wrong:
   so it does not work after LOAD either.
 - LIST, SAVE and VERIFY are of the program that runs.
 
-LOAD "DATA",8,1, which loads machine code or data into the memory, as games
-do, is not supported yet (etc/unsupported.txt): a file that is not a BASIC
-program is an error when compiling.
+
+Loading into the memory
+-----------------------
+
+LOAD with a secondary address that is not the constant 0, as in
+LOAD "SPRITES",8,1, loads a file into the memory, as games do with machine
+code and data. This happens while the program runs: the file is read from
+the disk of the device (etc/disk.txt), from the working directory or as
+--disk says, so the name may be any string, as N$. As on the C64:
+
+- The first two bytes of the file are the address it goes to, low byte
+  first. With a secondary address of 0, as in LOAD N$,8,S where S is 0,
+  it goes to 2049 ($0801), the start of BASIC, instead.
+- The address after its last byte is at 174 and 175 ($AE/$AF), and ST is
+  64.
+- Then the program starts again from its first line with its variables
+  kept, as after LOAD of a program above, so the usual way of games works:
+
+      10 IF A=0 THEN A=1:LOAD "SPRITES",8,1
+      20 IF A=1 THEN A=2:LOAD "MUSIC",8,1
+
+- A file that is not there is an error:
+
+      Error in line 10: File not found: "NOPE" could not be read on device 8
+
+The BASIC program itself does not change: a BASIC program loaded this way
+is bytes in the memory, not a program that runs. LOAD with the constant 0
+or no secondary address is the LOAD of a program above.
+
+Machine code can load files too, through LOAD of the KERNAL
+(etc/memory.txt).
 
 
 Not settled yet

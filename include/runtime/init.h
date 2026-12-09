@@ -11,6 +11,7 @@
 
 #include "chars.h"
 #include "clock.h"
+#include "cpu.h"
 #include "disk.h"
 #include "input.h"
 #include "keyboard.h"
@@ -45,6 +46,7 @@ typedef struct {
     keyboard_state  keyboard;       // The keyboard, standard input
     screen_state    screen;         // The screen, standard output
     memory_state    memory;         // The memory of POKE and PEEK
+    cpu_state       cpu;            // The 6510 of SYS and USR
     disk_state      disks;          // The disk drives, devices 8 to 15
     struct {
         timers begin;

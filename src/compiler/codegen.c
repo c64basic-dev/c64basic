@@ -33,7 +33,8 @@ typedef struct {
     bool            dispatch;   // The program has a dispatch
     bool            clr_used;   // b_clr() is called, by CLR or RUN
     bool            list_used;  // The lines are in b_listing, for LIST
-    bool            open_used;  // OPEN is used, so the disks are set up
+    bool            open_used;  // OPEN, LOAD to memory, SYS or USR is used, so
+                                // the disks are set up
     size_t          embedded[8];    // The files of the embedded disk of
                                     // each device from 8 to 15, if any
     bool            save_used;  // SAVE or VERIFY: b_program holds the program
@@ -671,6 +672,7 @@ static const char* math_function(expr_tag tag)
         case e_SQR: return "rt_sqr";
         case e_TAN: return "tan";
         case e_PEEK: return "rt_peek";
+        case e_USR: return "rt_usr";
         default:    return NULL;
     }
 }
@@ -679,7 +681,7 @@ static const char* math_function(expr_tag tag)
 // Whether the function of 'tag' may stop with an error, and so takes the line
 static bool takes_line(expr_tag tag)
 {
-    return tag == e_EXP || tag == e_LOG || tag == e_SQR || tag == e_PEEK;
+    return tag == e_EXP || tag == e_LOG || tag == e_SQR || tag == e_PEEK || tag == e_USR;
 }
 
 
@@ -816,6 +818,9 @@ static void put_expr(generator* g, const ast_expr* expr)
         return;
     }
     const char* function = math_function(expr->tag);
+    if (expr->tag == e_USR) {
+        g->open_used = true;    // the machine code may use the disks
+    }
     switch (expr->tag) {
         case e_number:
             put_number(g, expr->known.number.value);
@@ -1127,11 +1132,34 @@ static void put_load(generator* g, const ast_stmt* stmt)
     const codegen_options* complex = g->complex;
     for (size_t i = 0; complex && i < complex->load_count; ++i) {
         if (complex->loads[i] == stmt) {
+            if (codegen_load_to_memory(stmt)) {
+                g->open_used = true;
+                const ast_expr* const* params = (const ast_expr* const*)stmt->param.items;
+                bool temps = open_temps(g, params, 3);
+                oprint(&g->out, "$Zrt_load_memory(", g->ind);
+                put_sexpr(g, params[0]);
+                oputz(&g->out, ", ");
+                put_expr(g, params[1]);
+                oputz(&g->out, ", ");
+                put_expr(g, params[2]);
+                oprint(&g->out, ", $L);\n", stmt->line->lineno);
+                close_temps(g, temps);
+            }
             oprint(&g->out, "    rt_load();\n    return $N;\n", complex->load_targets[i]);
             return;
         }
     }
     unsupported_stmt(g, stmt);
+}
+
+
+bool codegen_load_to_memory(const ast_stmt* stmt)
+{
+    if (stmt->tag != s_LOAD || stmt->param.count < 3) {
+        return false;
+    }
+    const ast_known_number* sa = &stmt->param.items[2]->known.number;
+    return !(sa->got_value && sa->value == 0);
 }
 
 
@@ -1639,13 +1667,14 @@ static void find_impure_def(void* user, ast_stmt* stmt)
 }
 
 
-// Whether 'expr' calls RND, directly or in the body of a DEF FN it calls
+// Whether 'expr' calls RND or USR, directly or in the body of a DEF FN it
+// calls
 static bool is_impure(generator* g, const ast_expr* expr, int depth)
 {
     if (depth > 8) {
         return true;    // FN in FN without end: to be sure
     }
-    if (expr->tag == e_RND) {
+    if (expr->tag == e_RND || expr->tag == e_USR) {
         return true;
     }
     if (expr->tag == e_FN) {
@@ -1665,10 +1694,10 @@ static bool is_impure(generator* g, const ast_expr* expr, int depth)
 
 
 // Whether 'expr' is itself a call that may give another value each time:
-// RND, or FN of a body that calls RND
+// RND, USR, or FN of a body that calls them
 static bool is_impure_call(generator* g, const ast_expr* expr)
 {
-    if (expr->tag == e_RND) {
+    if (expr->tag == e_RND || expr->tag == e_USR) {
         return true;
     }
     if (expr->tag != e_FN) {
@@ -1773,6 +1802,13 @@ static void put_stmt(generator* g, const ast_stmt* stmt, const ast_basic_block* 
             break;
         case s_WAIT:
             put_WAIT(g, stmt);
+            break;
+        case s_SYS:
+            g->end_used = true;
+            g->open_used = true;    // the machine code may use the disks
+            oprint(&g->out, "$Zif (!rt_sys(", g->ind);
+            put_expr(g, stmt->param.items[0]);
+            oprint(&g->out, ", $L)) goto b_end;\n", stmt->line->lineno);
             break;
         case s_LOAD:
             put_load(g, stmt);
@@ -2648,6 +2684,30 @@ static void put_data(generator* g)
 }
 
 
+static void put_bytes(generator* g, const char* array, const unsigned char* data, size_t size);
+
+
+// The ROMs of --roms, as arrays, if 'options' has them
+static void put_roms_data(generator* g, const codegen_options* options)
+{
+    if (options && options->roms[0]) {
+        oputz(&g->out, "\n// The ROMs of --roms\n");
+        put_bytes(g, "b_rom_basic", options->roms[0], 8192);
+        put_bytes(g, "b_rom_kernal", options->roms[1], 8192);
+        put_bytes(g, "b_rom_chargen", options->roms[2], 4096);
+    }
+}
+
+
+// The ROMs of --roms into the memory, after rt_init()
+static void put_roms_call(generator* g, const codegen_options* options)
+{
+    if (options && options->roms[0]) {
+        oputz(&g->out, "    rt_roms(b_rom_basic, b_rom_kernal, b_rom_chargen);\n");
+    }
+}
+
+
 // The disks, devices 8 to 15, as 'disks' says, or device 8 as the working
 // directory if it is NULL or has none. An embedded disk has its files from
 // put_embedded()
@@ -3173,6 +3233,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
     if (g.open_used) {
         put_embedded(&g, options ? options->disks : NULL);
     }
+    put_roms_data(&g, options);
     oputz(&g.out, "\n\nint main(int argc, char* argv[])\n{\n");
     put_local_variables(&g);
     if (g.dispatch) {
@@ -3185,6 +3246,7 @@ void generate_c(char_buffer* out, const ast_prog* prog, const codegen_options* o
         oputz(&g.out, "    floating b_value;\n");
     }
     oputz(&g.out, "    rt_init(argc, argv);\n");
+    put_roms_call(&g, options);
     if (options && options->debug) {
         oputz(&g.out, "    rt_debug();\n");
     }
@@ -3378,8 +3440,10 @@ static void generate_complex(char_buffer* out, const codegen_options* options)
     if (open_used) {
         put_embedded(&top, options->disks);
     }
+    put_roms_data(&top, options);
     oputz(&top.out, "\n\nint main(int argc, char* argv[])\n{\n    int b_prog = 0;\n");
     oputz(&top.out, "    rt_init(argc, argv);\n");
+    put_roms_call(&top, options);
     if (options->debug) {
         oputz(&top.out, "    rt_debug();\n");
     }

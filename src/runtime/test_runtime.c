@@ -41,6 +41,7 @@ int main(int argc, char* argv[])
     testing_add("input", test_input);
     testing_add("keyboard", test_keyboard);
     testing_add("memory", test_memory);
+    testing_add("cpu", test_cpu);
     testing_add("cmdline", test_cmdline);
     testing_add("error", test_error);
     testing_add("ostream", test_ostream);

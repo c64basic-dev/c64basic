@@ -69,6 +69,12 @@ RT_EXTERN bool disk_is_prg(char_range name);
 RT_EXTERN bool disk_open_program(int device, bool save, char_range name);
 
 
+// Open 'name' on device 'device' as LOAD ,8,1 does, to read its bytes on
+// channel 0, of type PRG whatever its name. Returns false if it could not
+// be opened, and the error channel says why
+RT_EXTERN bool disk_open_load(int device, char_range name);
+
+
 // CLOSE of a channel; nothing if it is not open. Closing the command channel
 // closes every file of the device, as on the 1541
 RT_EXTERN void disk_close(int device, int sa);

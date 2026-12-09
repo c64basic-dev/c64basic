@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 
 // A function the C compiler should not copy into its callers: the slow
@@ -112,6 +113,13 @@ typedef struct {
     rt_file*    printing;   // The file of PRINT#, until it is done
     int         argc;       // The arguments for the BASIC program, after
     char**      argv;       // the options of the runtime
+    int         k_in;       // The files of the KERNAL's input and output,
+    int         k_out;      // CHKIN and CHKOUT, or -1 for the keyboard and
+                            // the screen
+    size_t      k_line;     // Where CHRIN is in the line typed, or SIZE_MAX
+                            // when it is to read a new one
+    line_number sys_line;   // The line of the SYS or USR that runs machine
+    const char* sys_what;   // code, and which of them
 } rt_globals;
 
 
@@ -162,6 +170,14 @@ RT_STATIC void rt_init(int argc, char* argv[])
     }
     rt.argc = argc - arg;
     rt.argv = argv + arg;
+}
+
+
+// The ROMs of --roms, instead of ours (etc/environment.txt)
+RT_STATIC void rt_roms(const unsigned char* basic, const unsigned char* kernal,
+                       const unsigned char* chargen)
+{
+    memory_roms(basic, kernal, chargen);
 }
 
 
@@ -854,6 +870,103 @@ static size_t rt_byte_utf8(char* bytes, unsigned char code)
 }
 
 
+// The next byte of a file of bytes as a disk gives it, a character of UTF-8
+// for each byte, from 'in', and in '*last' whether it was the last, as ST
+// says with 64; -1 after the end, where ST has 2 too
+static int rt_file_byte(istream* in, bool* last)
+{
+    int lead = istream_get(in, istream_wait);
+    const unsigned char* st = &runtime.memory.ram[MEMORY_ST];
+    *last = (*st & 64) != 0;
+    if (lead < 0 || (*st & 2)) {
+        return -1;
+    }
+    if (lead < 0x80) {
+        return lead;
+    }
+    char bytes[UTF8_MAX_UNITS];
+    size_t len = 0;
+    bytes[len++] = (char)lead;
+    size_t need = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : 2;
+    while (len < need) {
+        int next = istream_get(in, istream_wait);
+        if (next < 0) {
+            break;
+        }
+        bytes[len++] = (char)next;
+    }
+    *last = (*st & 64) != 0;
+    codepoint ch;
+    utf8_decode_lenient(&ch, bytes, len);
+    return ch > 0xFFu ? 0xFF : (int)ch;
+}
+
+
+// Where a program of the C64 starts, and where LOAD without a secondary
+// address puts a file
+#define RT_BASIC_START  0x0801u
+
+
+// Where the KERNAL keeps the end of what LOAD loaded
+#define RT_LOAD_END     0xAE
+
+
+// Load the file 'name' of the disk 'device' into the memory, as LOAD of the
+// KERNAL does: at the address of its first two bytes if 'own' is set,
+// otherwise at 'at'. Gives the address after the last byte, or -1 if the
+// file could not be read. ST is 64 after it, at the end of the file
+static long rt_load_into(int device, char_range name, bool own, unsigned at)
+{
+    if (!disk_open_load(device, name)) {
+        disk_close(device, 0);
+        return -1;
+    }
+    istream* in = disk_input(device, 0);
+    bool last;
+    int low = rt_file_byte(in, &last);
+    int high = last ? -1 : rt_file_byte(in, &last);
+    if (low < 0 || high < 0) {
+        disk_close(device, 0);
+        return -1;
+    }
+    unsigned address = own ? (unsigned)(low | high << 8) : at;
+    while (!last) {
+        int byte = rt_file_byte(in, &last);
+        if (byte < 0) {
+            break;
+        }
+        memory_poke(address, (unsigned)byte);
+        address = (address + 1u) & 0xFFFFu;
+    }
+    disk_close(device, 0);
+    unsigned char* ram = runtime.memory.ram;
+    ram[RT_LOAD_END] = (unsigned char)address;
+    ram[RT_LOAD_END + 1] = (unsigned char)(address >> 8);
+    ram[MEMORY_ST] |= 64;
+    return (long)address;
+}
+
+
+// LOAD 'name', 'device', 'secondary' in 'line', of data or machine code
+// into the memory, as LOAD "NAME",8,1 does: at the address in its first
+// two bytes, or at 2049 for secondary address 0, as the C64 puts a
+// program. The program then goes on from its start with its variables, as
+// on the C64, which the code after this call does (etc/memory.txt)
+RT_STATIC void rt_load_memory(bstring name, floating device, floating secondary,
+                              line_number line)
+{
+    int dev = rt_program_device(device, "LOAD", line);
+    int sa = rt_byte(secondary, line, "a secondary address");
+    if (bstr_len(name) == 0) {
+        rt_fail(line, "Missing file name: LOAD on a disk needs the name of a file");
+    }
+    if (rt_load_into(dev, bstr_getr(name), sa != 0, RT_BASIC_START) < 0) {
+        rt_fail(line, "File not found: \"$R\" could not be read on device $N", bstr_getr(name),
+                (size_t)dev);
+    }
+}
+
+
 // SAVE 'name', 'device', 'secondary' in 'line': write 'prog', as the C64
 // saves it for a CBM name, or as LIST shows it for a native path, see
 // disk_is_prg(). As on the C64, errors of the disk are silent, in the error
@@ -1205,6 +1318,721 @@ RT_STATIC void rt_wait(floating address, floating mask, floating flip, line_numb
         }
         clock_wait_jiffy();
     }
+}
+
+
+// 'value' as 'digits' hexadecimal digits after a '$', in 'buffer'
+static const char* rt_hex(char buffer[6], unsigned value, unsigned digits)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    buffer[0] = '$';
+    for (unsigned i = 0; i < digits; ++i) {
+        buffer[digits - i] = hex[(value >> (4 * i)) & 0x0Fu];
+    }
+    buffer[digits + 1] = '\0';
+    return buffer;
+}
+
+
+//-----------------------------------------------------------------------------
+//  The KERNAL: the calls of machine code that are caught (etc/memory.txt)
+//-----------------------------------------------------------------------------
+
+// The table of jumps of the KERNAL, $FF81 to $FFF3, three bytes each, by
+// name, for messages
+static const char* const rt_kernal_names[] = {
+    "CINT", "IOINIT", "RAMTAS", "RESTOR", "VECTOR", "SETMSG", "SECOND", "TKSA",
+    "MEMTOP", "MEMBOT", "SCNKEY", "SETTMO", "ACPTR", "CIOUT", "UNTLK", "UNLSN",
+    "LISTEN", "TALK", "READST", "SETLFS", "SETNAM", "OPEN", "CLOSE", "CHKIN",
+    "CHKOUT", "CLRCHN", "CHRIN", "CHROUT", "LOAD", "SAVE", "SETTIM", "RDTIM",
+    "STOP", "GETIN", "CLALL", "UDTIM", "SCREEN", "PLOT", "IOBASE",
+};
+
+
+// Where the KERNAL keeps what SETLFS and SETNAM set, as on the C64
+#define RT_K_FNLEN  0xB7    // The length of the name
+#define RT_K_LA     0xB8    // The logical file
+#define RT_K_SA     0xB9    // The secondary address
+#define RT_K_FA     0xBA    // The device
+#define RT_K_FNADR  0xBB    // The address of the name, 2 bytes
+
+
+// The errors the KERNAL gives with the carry set, in A
+#define RT_K_FILE_OPEN          2
+#define RT_K_FILE_NOT_OPEN      3
+#define RT_K_FILE_NOT_FOUND     4
+#define RT_K_DEVICE_NOT_PRESENT 5
+#define RT_K_NOT_INPUT_FILE     6
+#define RT_K_NOT_OUTPUT_FILE    7
+#define RT_K_MISSING_NAME       8
+#define RT_K_ILLEGAL_DEVICE     9
+
+
+// The jiffies of the clock as the KERNAL counts them, which start again at
+// 0 after 24 hours
+#define RT_K_DAY    5184000u
+
+
+// Set the carry, and A to 'error', or clear the carry if 'error' is 0
+static void rt_k_result(unsigned error)
+{
+    cpu_state* cpu = &runtime.cpu;
+    if (error) {
+        cpu->a = (unsigned char)error;
+        cpu->p |= CPU_C;
+    } else {
+        cpu->p &= (unsigned char)~CPU_C;
+    }
+}
+
+
+// CHROUT: 'code' to the output of the KERNAL. On the screen it is PETSCII,
+// in the character set the screen shows, as on the C64; to a file it is the
+// byte, as PRINT# writes CHR$ of it
+static void rt_k_chrout(unsigned code)
+{
+    ostream* out = &std_output;
+    codepoint ch = (codepoint)code;
+    if (rt.k_out >= 0 && rt_on_disk(&rt.files[rt.k_out])) {
+        out = disk_output(rt.files[rt.k_out].device, rt.files[rt.k_out].secondary);
+    } else if ((code & 0x7Fu) >= 0x20u) {
+        ch = petscii_unicode((screen_peek_charset() & 2u) ? petscii_lower_upper
+                                                           : petscii_upper_graphics,
+                             (unsigned char)code);
+    }
+    char bytes[UTF8_MAX_UNITS];
+    oputr(out, range_n(bytes, utf8_encode(bytes, ch)));
+}
+
+
+// The PETSCII code of the first character of 'key', which is released: a
+// control code as it is, other characters as petscii_of() has them, and 0
+// for none
+static unsigned rt_k_petscii(bstring key)
+{
+    unsigned code = 0;
+    if (bstr_len(key) > 0) {
+        codepoint ch = bstr_at(key, 0);
+        int pet = (ch < 0x20u || (ch >= 0x80u && ch < 0xA0u)) ? (int)ch : petscii_of(ch);
+        code = pet < 0 ? 0u : (unsigned)pet;
+    }
+    bstr_release(key);
+    return code;
+}
+
+
+// The input of the KERNAL, for CHRIN and GETIN, or NULL for the keyboard
+static istream* rt_k_input(void)
+{
+    if (rt.k_in >= 0 && rt_on_disk(&rt.files[rt.k_in])) {
+        return disk_input(rt.files[rt.k_in].device, rt.files[rt.k_in].secondary);
+    }
+    return NULL;
+}
+
+
+// CHRIN: the next character of the input. From the keyboard it is a line
+// typed, as the screen editor of the C64 gives it, character by character
+// and then CR; from a file, the next byte
+static unsigned rt_k_chrin(void)
+{
+    istream* in = rt_k_input();
+    if (in) {
+        bstring key = NULL;
+        input_key(in, &key);
+        return rt_k_petscii(key);
+    }
+    if (rt.k_line == SIZE_MAX) {
+        rt_input_line("");
+        rt.k_line = 0;
+    }
+    const input_state* line = &runtime.input;
+    while (rt.k_line < line->len) {
+        codepoint ch;
+        rt.k_line += utf8_decode_lenient(&ch, line->text + rt.k_line, line->len - rt.k_line);
+        int pet = petscii_of(ch);
+        if (pet >= 0) {
+            return (unsigned)pet;
+        }
+    }
+    rt.k_line = SIZE_MAX;
+    return 13;
+}
+
+
+// GETIN: a key from the keyboard, 0 if none is waiting, or the next byte of
+// the input file
+static unsigned rt_k_getin(void)
+{
+    istream* in = rt_k_input();
+    if (in) {
+        bstring key = NULL;
+        input_key(in, &key);
+        return rt_k_petscii(key);
+    }
+    return rt_k_petscii(rt_get_string());
+}
+
+
+// The name SETNAM gives, as a string of Unicode in 'buffer'
+static char_range rt_k_name(char* buffer, size_t size)
+{
+    const unsigned char* ram = runtime.memory.ram;
+    unsigned address = ram[RT_K_FNADR] | (unsigned)ram[RT_K_FNADR + 1] << 8;
+    size_t len = 0;
+    for (unsigned i = 0; i < ram[RT_K_FNLEN]; ++i) {
+        unsigned code = memory_peek((address + i) & 0xFFFFu);
+        codepoint ch = (code & 0x7Fu) >= 0x20u
+                     ? petscii_unicode(petscii_upper_graphics, (unsigned char)code)
+                     : (codepoint)code;
+        if (len + UTF8_MAX_UNITS <= size) {
+            len += utf8_encode(buffer + len, ch);
+        }
+    }
+    return range_n(buffer, len);
+}
+
+
+// OPEN: the file of SETLFS, with the name of SETNAM. Gives an error of the
+// KERNAL, or 0
+static unsigned rt_k_open(void)
+{
+    const unsigned char* ram = runtime.memory.ram;
+    unsigned number = ram[RT_K_LA];
+    int dev = ram[RT_K_FA];
+    int sa = ram[RT_K_SA] == 0xFF ? 0 : ram[RT_K_SA] & 0x0F;
+    if (rt.files[number].open) {
+        return RT_K_FILE_OPEN;
+    }
+    if (dev >= DISK_FIRST && dev < DISK_FIRST + DISK_DEVICES) {
+        if (!disk_present(dev)) {
+            return RT_K_DEVICE_NOT_PRESENT;
+        }
+        if (ram[RT_K_FNLEN] == 0 && sa != 15) {
+            return RT_K_MISSING_NAME;
+        }
+    } else if (dev != RT_KEYBOARD && dev != RT_SCREEN && dev != RT_PRINTER) {
+        return dev == 1 || dev == 2 || dev > 30 ? RT_K_ILLEGAL_DEVICE : RT_K_DEVICE_NOT_PRESENT;
+    }
+    rt.files[number].open = true;
+    rt.files[number].device = dev;
+    rt.files[number].secondary = sa;
+    if (rt_on_disk(&rt.files[number])) {
+        char name[256 * UTF8_MAX_UNITS];
+        disk_open(dev, sa, rt_k_name(name, sizeof(name)));
+    }
+    return 0;
+}
+
+
+// LOAD: the file of SETLFS and SETNAM into the memory, at the address of
+// its first two bytes, or at X (low) and Y (high) for secondary address 0;
+// X and Y are where it ends. A not 0, a verify, is not supported. Gives an
+// error of the KERNAL, or 0
+static unsigned rt_k_load(void)
+{
+    cpu_state* cpu = &runtime.cpu;
+    const unsigned char* ram = runtime.memory.ram;
+    int dev = ram[RT_K_FA];
+    if (cpu->a != 0) {
+        char hex[6];
+        rt_fail(rt.sys_line, "Unsupported: the machine code of $Z calls LOAD of the KERNAL, at "
+                "$Z, to verify", rt.sys_what, rt_hex(hex, 0xFFD5, 4));
+    }
+    if (dev < DISK_FIRST || dev >= DISK_FIRST + DISK_DEVICES || !disk_present(dev)) {
+        return RT_K_DEVICE_NOT_PRESENT;
+    }
+    if (ram[RT_K_FNLEN] == 0) {
+        return RT_K_MISSING_NAME;
+    }
+    char name[256 * UTF8_MAX_UNITS];
+    long end = rt_load_into(dev, rt_k_name(name, sizeof(name)), ram[RT_K_SA] != 0,
+                            cpu->x | (unsigned)cpu->y << 8);
+    if (end < 0) {
+        return RT_K_FILE_NOT_FOUND;
+    }
+    cpu->x = (unsigned char)end;
+    cpu->y = (unsigned char)(end >> 8);
+    return 0;
+}
+
+
+// CLOSE file 'number', as CLOSE in BASIC, but no error
+static void rt_k_close(unsigned number)
+{
+    rt_file* file = &rt.files[number];
+    if (file->open && rt_on_disk(file)) {
+        disk_close(file->device, file->secondary);
+    }
+    file->open = false;
+    if (rt.k_in == (int)number) {
+        rt.k_in = -1;
+    }
+    if (rt.k_out == (int)number) {
+        rt.k_out = -1;
+    }
+    if (rt.cmd == (int)number) {
+        rt.cmd = -1;
+        rt_out = &std_output;
+    }
+}
+
+
+// CHKIN and CHKOUT: file 'number' for input or output. Gives an error of
+// the KERNAL, or 0
+static unsigned rt_k_channel(unsigned number, bool output)
+{
+    const rt_file* file = &rt.files[number];
+    if (!file->open) {
+        return RT_K_FILE_NOT_OPEN;
+    }
+    if (output) {
+        if (file->device == RT_KEYBOARD) {
+            return RT_K_NOT_OUTPUT_FILE;
+        }
+        rt.k_out = file->device == RT_SCREEN ? -1 : (int)number;
+    } else {
+        if (file->device == RT_SCREEN || file->device == RT_PRINTER) {
+            return RT_K_NOT_INPUT_FILE;
+        }
+        rt.k_in = file->device == RT_KEYBOARD ? -1 : (int)number;
+    }
+    return 0;
+}
+
+
+// FAC1, where BASIC keeps a number it works on, as on the C64: the
+// exponent at 97, four bytes of mantissa at 98 to 101, the highest first
+// with its top bit set, and the sign at 102; a number in the memory, as in a
+// variable, is five bytes, with the sign in the top bit of the mantissa
+#define RT_FAC          0x61
+#define RT_FAC_SIGN     0x66
+#define RT_FAC_ROUND    0x70
+
+
+// The address of USR's machine code, after the JMP at 784
+#define RT_USR_VECTOR   0x311
+
+
+// Where FOUT writes a number as text, as the C64 does
+#define RT_FOUT_TEXT    0x100
+
+
+// The errors of BASIC on the C64, by number, for machine code that jumps to
+// the error routine at $A437 with the number in X
+static const char* const rt_basic_errors[] = {
+    "Break", "Too many files", "File open", "File not open", "File not found",
+    "Device not present", "Not input file", "Not output file", "Missing file name",
+    "Illegal device number", "Next without for", "Syntax error", "Return without gosub",
+    "Out of data", "Illegal quantity", "Overflow", "Out of memory", "Undefined statement",
+    "Bad subscript", "Redim'd array", "Division by zero", "Illegal direct",
+    "Type mismatch", "String too long", "File data", "Formula too complex",
+    "Can't continue", "Undefined function", "Verify", "Load", "Break",
+};
+
+
+// 'num' as a number of the C64 in five bytes at 'bytes': the exponent, 128
+// more than the power of 2, or 0 for 0, and the mantissa, the highest bit
+// first. A number too large for the C64 is an error in 'line', and one too
+// small is 0
+static void rt_c64_float(floating num, unsigned char bytes[5], bool* negative,
+                         line_number line)
+{
+    *negative = num < 0;
+    memset(bytes, 0, 5);
+    if (num == 0) {
+        return;
+    }
+    int power;
+    floating mantissa = frexp(fabs(num), &power);
+    uint64_t bits = (uint64_t)floor(ldexp(mantissa, 32) + 0.5);
+    if (bits >> 32) {
+        bits >>= 1;
+        ++power;
+    }
+    if (power + 128 > 255) {
+        rt_fail(line, "Overflow: $F is too large for a number of the C64, which USR and the "
+                "machine code take", num);
+    }
+    if (power + 128 < 1) {
+        return;
+    }
+    bytes[0] = (unsigned char)(power + 128);
+    for (int i = 0; i < 4; ++i) {
+        bytes[1 + i] = (unsigned char)(bits >> (24 - 8 * i));
+    }
+}
+
+
+// The number of five bytes at 'bytes', of the C64, and its sign
+static floating rt_c64_value(const unsigned char bytes[5], bool negative)
+{
+    if (bytes[0] == 0) {
+        return 0;
+    }
+    uint32_t bits = (uint32_t)bytes[1] << 24 | (uint32_t)bytes[2] << 16
+                  | (uint32_t)bytes[3] << 8 | bytes[4];
+    floating value = ldexp((floating)bits, bytes[0] - 128 - 32);
+    return negative ? -value : value;
+}
+
+
+// Set FAC1 to 'num'
+static void rt_fac_set(floating num, line_number line)
+{
+    unsigned char bytes[5];
+    bool negative;
+    rt_c64_float(num, bytes, &negative, line);
+    unsigned char* ram = runtime.memory.ram;
+    memcpy(ram + RT_FAC, bytes, 5);
+    ram[RT_FAC_SIGN] = negative ? 0xFF : 0x00;
+    ram[RT_FAC_ROUND] = 0;
+}
+
+
+// The number in FAC1
+static floating rt_fac_get(void)
+{
+    const unsigned char* ram = runtime.memory.ram;
+    return rt_c64_value(ram + RT_FAC, (ram[RT_FAC_SIGN] & 0x80u) != 0);
+}
+
+
+// The number of five bytes at 'address', as in a variable, with the sign in
+// the top bit of the mantissa
+static floating rt_c64_load(unsigned address)
+{
+    unsigned char bytes[5];
+    for (unsigned i = 0; i < 5; ++i) {
+        bytes[i] = (unsigned char)memory_peek((address + i) & 0xFFFFu);
+    }
+    bool negative = (bytes[1] & 0x80u) != 0;
+    bytes[1] |= 0x80u;
+    return rt_c64_value(bytes, negative);
+}
+
+
+// FAC1 into five bytes at 'address', as in a variable
+static void rt_c64_store(unsigned address)
+{
+    const unsigned char* ram = runtime.memory.ram;
+    unsigned char bytes[5];
+    memcpy(bytes, ram + RT_FAC, 5);
+    bytes[1] = (unsigned char)((bytes[1] & 0x7Fu) | (ram[RT_FAC_SIGN] & 0x80u));
+    for (unsigned i = 0; i < 5; ++i) {
+        memory_poke((address + i) & 0xFFFFu, bytes[i]);
+    }
+}
+
+
+// FAC1 as a whole number from 'low' to 'high', rounded down, as BASIC's
+// routines take it, or an error of the machine code
+static integer rt_fac_whole(integer low, integer high)
+{
+    floating num = floor(rt_fac_get());
+    if (!(num >= (floating)low && num <= (floating)high)) {
+        rt_fail(rt.sys_line, "Illegal quantity: the machine code of $Z gives BASIC $F, which "
+                "is not $I to $I", rt.sys_what, num, low, high);
+    }
+    return (integer)num;
+}
+
+
+// Write 'text', ASCII, as CHROUT does
+static void rt_k_write(const char* text)
+{
+    for (; *text; ++text) {
+        rt_k_chrout((unsigned char)*text);
+    }
+}
+
+
+// A call of machine code at 'address' into the routines of BASIC that are
+// caught; cpu_trap_none if it is not one
+static cpu_trap_result rt_basic_trap(unsigned address)
+{
+    cpu_state* cpu = &runtime.cpu;
+    unsigned char* ram = runtime.memory.ram;
+    integer whole;
+    char text[32];
+    switch (address) {
+        case 0xB1AA:                                    // FAC1 to A (high), Y
+            whole = rt_fac_whole(-32768, 32767);
+            ram[0x64] = (unsigned char)((uint64_t)whole >> 8);
+            ram[0x65] = (unsigned char)whole;
+            cpu->a = ram[0x64];
+            cpu->y = ram[0x65];
+            return cpu_trap_return;
+        case 0xB7F7:                                    // FAC1 to an address
+            whole = rt_fac_whole(0, 65535);
+            ram[0x14] = (unsigned char)whole;
+            ram[0x15] = (unsigned char)(whole >> 8);
+            cpu->y = ram[0x14];
+            cpu->a = ram[0x15];
+            return cpu_trap_return;
+        case 0xB391:                                    // A (high), Y to FAC1
+            rt_fac_set((floating)(int16_t)(uint16_t)(cpu->a << 8 | cpu->y), rt.sys_line);
+            return cpu_trap_return;
+        case 0xB3A2:                                    // Y to FAC1
+            rt_fac_set((floating)cpu->y, rt.sys_line);
+            return cpu_trap_return;
+        case 0xBBA2:                                    // FAC1 from A, Y
+            rt_fac_set(rt_c64_load(cpu->a | (unsigned)cpu->y << 8), rt.sys_line);
+            return cpu_trap_return;
+        case 0xBBD4:                                    // FAC1 to X, Y
+            rt_c64_store(cpu->x | (unsigned)cpu->y << 8);
+            return cpu_trap_return;
+        case 0xAB1E:                                    // The text at A, Y
+            for (unsigned at = cpu->a | (unsigned)cpu->y << 8, code;
+                 (code = memory_peek(at)) != 0; at = (at + 1u) & 0xFFFFu) {
+                rt_k_chrout(code);
+            }
+            return cpu_trap_return;
+        case 0xBDCD:                                    // The number A, X
+            snprintf(text, sizeof(text), "%u", (unsigned)(cpu->a << 8 | cpu->x));
+            rt_k_write(text);
+            return cpu_trap_return;
+        case 0xBDDD: {                                  // FAC1 as text
+            bstring str = bstr_str(rt_fac_get());
+            char_range digits = bstr_getr(str);
+            for (size_t i = 0; i < digits.len && i < 31; ++i) {
+                ram[RT_FOUT_TEXT + i] = (unsigned char)digits.str[i];
+            }
+            ram[RT_FOUT_TEXT + (digits.len < 31 ? digits.len : 31)] = 0;
+            bstr_release(str);
+            cpu->a = RT_FOUT_TEXT & 0xFF;
+            cpu->y = RT_FOUT_TEXT >> 8;
+            return cpu_trap_return;
+        }
+        case 0xB248:                                    // Illegal quantity
+            rt_fail(rt.sys_line, "Illegal quantity: the machine code of $Z says so", rt.sys_what);
+            return cpu_trap_end;
+        case 0xAF08:                                    // Syntax error
+            rt_fail(rt.sys_line, "Syntax error: the machine code of $Z says so", rt.sys_what);
+            return cpu_trap_end;
+        case 0xA437:                                    // The error X
+            if (cpu->x >= 1 && cpu->x <= 30) {
+                rt_fail(rt.sys_line, "$Z: the machine code of $Z says so",
+                        rt_basic_errors[cpu->x], rt.sys_what);
+            }
+            rt_fail(rt.sys_line, "Error $N of BASIC: the machine code of $Z says so",
+                    (size_t)cpu->x, rt.sys_what);
+            return cpu_trap_end;
+        default:
+            return cpu_trap_none;
+    }
+}
+
+
+// A call of machine code at 'address' into the KERNAL or BASIC that is
+// caught: the table of jumps of the KERNAL and some well known routines,
+// done here whatever the ROM holds (etc/memory.txt)
+static cpu_trap_result rt_kernal_trap(unsigned address)
+{
+    cpu_state* cpu = &runtime.cpu;
+    unsigned char* ram = runtime.memory.ram;
+    uint64_t jiffies;
+    switch (address) {
+        case 0xFFD2:                                    // CHROUT
+        case 0xE716:                                    // Its screen output
+            rt_k_chrout(cpu->a);
+            cpu->p &= (unsigned char)~CPU_C;
+            return cpu_trap_return;
+        case 0xFFCF:                                    // CHRIN
+            cpu->a = (unsigned char)rt_k_chrin();
+            cpu->p &= (unsigned char)~CPU_C;
+            break;
+        case 0xFFE4:                                    // GETIN
+            cpu->a = (unsigned char)rt_k_getin();
+            cpu->p &= (unsigned char)~CPU_C;
+            break;
+        case 0xFFBA:                                    // SETLFS
+            ram[RT_K_LA] = cpu->a;
+            ram[RT_K_FA] = cpu->x;
+            ram[RT_K_SA] = cpu->y;
+            return cpu_trap_return;
+        case 0xFFBD:                                    // SETNAM
+            ram[RT_K_FNLEN] = cpu->a;
+            ram[RT_K_FNADR] = cpu->x;
+            ram[RT_K_FNADR + 1] = cpu->y;
+            return cpu_trap_return;
+        case 0xFFC0:                                    // OPEN
+            rt_k_result(rt_k_open());
+            return cpu_trap_return;
+        case 0xFFD5:                                    // LOAD
+            rt_k_result(rt_k_load());
+            return cpu_trap_return;
+        case 0xFFC3:                                    // CLOSE
+            rt_k_close(cpu->a);
+            rt_k_result(0);
+            return cpu_trap_return;
+        case 0xFFC6:                                    // CHKIN
+            rt_k_result(rt_k_channel(cpu->x, false));
+            return cpu_trap_return;
+        case 0xFFC9:                                    // CHKOUT
+            rt_k_result(rt_k_channel(cpu->x, true));
+            return cpu_trap_return;
+        case 0xFFCC:                                    // CLRCHN
+            rt.k_in = -1;
+            rt.k_out = -1;
+            return cpu_trap_return;
+        case 0xFFE7:                                    // CLALL
+            for (unsigned number = 0; number < 256; ++number) {
+                rt_k_close(number);
+            }
+            return cpu_trap_return;
+        case 0xFFB7:                                    // READST
+            cpu->a = ram[MEMORY_ST];
+            break;
+        case 0xFFDE:                                    // RDTIM
+            jiffies = clock_jiffies() % RT_K_DAY;
+            cpu->a = (unsigned char)jiffies;
+            cpu->x = (unsigned char)(jiffies >> 8);
+            cpu->y = (unsigned char)(jiffies >> 16);
+            return cpu_trap_return;
+        case 0xFFDB:                                    // SETTIM
+            clock_set(((uint64_t)cpu->y << 16 | (uint64_t)cpu->x << 8 | cpu->a) % RT_K_DAY);
+            return cpu_trap_return;
+        case 0xFFE1:                                    // STOP: not pressed
+            cpu->p &= (unsigned char)~CPU_Z;
+            return cpu_trap_return;
+        case 0xFF9F:                                    // SCNKEY
+        case 0xFFEA:                                    // UDTIM
+            keyboard_tick();
+            return cpu_trap_return;
+        case 0xFFF0:                                    // PLOT
+            if (cpu->p & CPU_C) {
+                cpu->x = ram[MEMORY_CURSOR_ROW];
+                cpu->y = ram[MEMORY_CURSOR_COLUMN];
+            } else {
+                memory_poke(MEMORY_CURSOR_ROW, cpu->x);
+                memory_poke(MEMORY_CURSOR_COLUMN, cpu->y);
+            }
+            return cpu_trap_return;
+        case 0xFFED:                                    // SCREEN
+            cpu->x = SCREEN_COLUMNS;
+            cpu->y = SCREEN_ROWS;
+            return cpu_trap_return;
+        case 0xFFF3:                                    // IOBASE
+            cpu->x = 0x00;
+            cpu->y = 0xDC;
+            return cpu_trap_return;
+        case 0xFF99:                                    // MEMTOP
+            cpu->x = 0x00;
+            cpu->y = 0xA0;
+            return cpu_trap_return;
+        case 0xFF9C:                                    // MEMBOT
+            cpu->x = 0x00;
+            cpu->y = 0x08;
+            return cpu_trap_return;
+        case 0xFF81:                                    // CINT
+        case 0xE544:                                    // Clear the screen
+            rt_k_chrout(147);
+            return cpu_trap_return;
+        case 0xE566:                                    // Home the cursor
+            rt_k_chrout(19);
+            return cpu_trap_return;
+        case 0xFF84:                                    // IOINIT
+        case 0xFF87:                                    // RAMTAS
+        case 0xFF8A:                                    // RESTOR
+        case 0xFF8D:                                    // VECTOR
+        case 0xFF90:                                    // SETMSG
+        case 0xFFA2:                                    // SETTMO
+            return cpu_trap_return;
+        case 0xFCE2:                                    // Reset, SYS 64738
+        case 0xE394:                                    // Cold start of BASIC
+        case 0xE37B:                                    // Warm start of BASIC
+        case 0xA474:                                    // READY.
+            return cpu_trap_end;
+        default:
+            if (address < 0xE000u) {
+                return rt_basic_trap(address);
+            }
+            if (address >= 0xFF81u && address <= 0xFFF3u && (address - 0xFF81u) % 3 == 0) {
+                char hex[6];
+                rt_fail(rt.sys_line, "Unsupported: the machine code of SYS calls $Z of the "
+                        "KERNAL, at $Z", rt_kernal_names[(address - 0xFF81u) / 3],
+                        rt_hex(hex, address, 4));
+            }
+            return cpu_trap_none;
+    }
+    // The calls that set N and Z by A, as LDA does
+    cpu->p = (unsigned char)((cpu->p & ~(CPU_N | CPU_Z)) | (cpu->a & CPU_N) | (cpu->a ? 0u : CPU_Z));
+    return cpu_trap_return;
+}
+
+
+// Run the machine code at 'at' for 'what', SYS or USR, in 'line', with the
+// registers as they are and the calls into the ROM caught. BRK stops the
+// program, as STOP does, and says where; an instruction that MOS did not
+// document is an error (etc/memory.txt)
+static cpu_stop rt_machine(unsigned at, const char* what, line_number line)
+{
+    cpu_state* cpu = &runtime.cpu;
+    cpu->s = CPU_STACK;
+    cpu->trap = rt_kernal_trap;
+    rt.k_in = -1;
+    rt.k_out = -1;
+    rt.k_line = SIZE_MAX;
+    rt.sys_line = line;
+    rt.sys_what = what;
+    char hex[2][6];
+    fflush(stdout);
+    cpu_stop stop = cpu_call(at);
+    if (stop == cpu_break) {
+        print_finish(&std_output);
+        oprint(&std_output, "BRK at $Z in line $L\n", rt_hex(hex[0], cpu->pc, 4), line);
+    } else if (stop == cpu_illegal) {
+        rt_fail(line, "Illegal instruction: the machine code of $Z has $Z at $Z, which MOS "
+                "did not document", what, rt_hex(hex[0], memory_peek(cpu->pc), 2),
+                rt_hex(hex[1], cpu->pc, 4));
+    }
+    return stop;
+}
+
+
+// SYS 'address' in 'line': call the machine code there with the registers
+// that SYS keeps at 780 to 783, as on the C64, and keep them there again
+// when it returns. Gives false if the program is to end, after BRK or a
+// reset
+RT_STATIC bool rt_sys(floating address, line_number line)
+{
+    unsigned at = rt_address(address, line, "the address of SYS");
+    cpu_state* cpu = &runtime.cpu;
+    unsigned char* ram = runtime.memory.ram;
+    cpu->a = ram[CPU_SAVE_A];
+    cpu->x = ram[CPU_SAVE_X];
+    cpu->y = ram[CPU_SAVE_Y];
+    cpu->p = (unsigned char)((ram[CPU_SAVE_P] & ~CPU_B) | CPU_U);
+    if (rt_machine(at, "SYS", line) != cpu_returned) {
+        return false;
+    }
+    memory_poke(CPU_SAVE_A, cpu->a);
+    memory_poke(CPU_SAVE_X, cpu->x);
+    memory_poke(CPU_SAVE_Y, cpu->y);
+    memory_poke(CPU_SAVE_P, cpu->p);
+    return true;
+}
+
+
+// USR('num') in 'line': as on the C64, 'num' goes into FAC1, the machine
+// code at the address at 785 and 786 is called, and what it leaves in FAC1
+// is the value. On the C64 the address is that of the error "Illegal
+// quantity" until a program sets it; here it is 0, which is the same error.
+// After BRK or a reset the program ends here
+RT_STATIC floating rt_usr(floating num, line_number line)
+{
+    const unsigned char* ram = runtime.memory.ram;
+    unsigned at = ram[RT_USR_VECTOR] | (unsigned)ram[RT_USR_VECTOR + 1] << 8;
+    if (at == 0) {
+        rt_fail(line, "Illegal quantity: USR has no machine code to call; its address goes "
+                "at 785 (low) and 786 (high)");
+    }
+    rt_fac_set(num, line);
+    if (rt_machine(at, "USR", line) != cpu_returned) {
+        exit(rt_end());
+    }
+    return rt_fac_get();
 }
 
 

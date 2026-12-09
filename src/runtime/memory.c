@@ -129,7 +129,7 @@ static void memory_map(void)
             mem->poke_banks[BANK_IO].data = NULL;
             mem->poke_banks[BANK_IO].poke = memory_poke_io;
         } else {
-            mem->peek_banks[BANK_IO].data = chargen_rom_data;
+            mem->peek_banks[BANK_IO].data = mem->chargen;
         }
     }
 }
@@ -142,8 +142,20 @@ RT_STATIC void memory_init(void)
     memset(mem->io, 0, sizeof(mem->io));
     memset(mem->basic, MEMORY_BRK, sizeof(mem->basic));
     memset(mem->kernal, MEMORY_BRK, sizeof(mem->kernal));
+    mem->chargen = chargen_rom_data;
     mem->ram[MEMORY_PORT_DIRECTION] = PORT_DIRECTION_START;
     mem->ram[MEMORY_PORT] = PORT_START;
+    memory_map();
+}
+
+
+RT_STATIC void memory_roms(const unsigned char* basic, const unsigned char* kernal,
+                           const unsigned char* chargen)
+{
+    memory_state* mem = &runtime.memory;
+    memcpy(mem->basic, basic, sizeof(mem->basic));
+    memcpy(mem->kernal, kernal, sizeof(mem->kernal));
+    mem->chargen = chargen;
     memory_map();
 }
 
@@ -165,4 +177,13 @@ RT_STATIC unsigned memory_peek(unsigned address)
 {
     const memory_peek_bank* bank = &runtime.memory.peek_banks[BANK_OF(address)];
     return bank->data ? bank->data[OFFSET_OF(address)] : bank->peek(address);
+}
+
+
+RT_STATIC bool memory_rom_at(unsigned address)
+{
+    const unsigned char* data = runtime.memory.peek_banks[BANK_OF(address)].data;
+    const memory_state* mem = &runtime.memory;
+    return data == mem->basic || data == mem->basic + MEMORY_BANK_SIZE
+        || data == mem->kernal || data == mem->kernal + MEMORY_BANK_SIZE;
 }

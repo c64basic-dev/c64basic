@@ -96,6 +96,162 @@ joysticks and the rest are not there. The same holds for the rest of the
 RAM that the KERNAL and BASIC use on the C64: it is plain RAM here, as
 BASIC and the KERNAL are not run.
 
+Machine code
+------------
+
+SYS address calls the machine code at the address, as on the C64, with a
+6510 of its own: the instructions of the 6502 that MOS documented, in
+decimal mode too, as the chip has them. It reads and writes the memory
+above, so a store into the screen memory shows on the screen, as a POKE
+does:
+
+    10 FOR I=0 TO 5:READ B:POKE 49152+I,B:NEXT
+    20 SYS 49152
+    30 DATA 169,1,141,0,4,96
+
+puts an A in the top left corner (LDA #1, STA $0400, RTS).
+
+- The registers go in and come back as on the C64: SYS loads A, X, Y and
+  the status from 780 to 783 before it calls, and keeps them there when
+  the machine code returns with its last RTS.
+- The stack is page 1, 256 to 511, as on the C64.
+- BRK stops the program, as STOP does, and says where:
+
+      BRK at $C001 in line 20
+
+  BASIC and the KERNAL are all BRK (etc/environment.txt), so machine code
+  that calls them stops there too, unless the call is one that is caught.
+- An instruction that MOS did not document, such as LAX, is an error, at
+  its address:
+
+      Error in line 20: Illegal instruction: the machine code of SYS has $A7 at $C000, which MOS did not document
+
+- Calls to the KERNAL are caught and done by the runtime (below).
+- There are no interrupts (etc/environment.txt): SEI and CLI only set and
+  clear the I flag, and machine code that waits for an interrupt, a timer
+  or the raster line waits for ever, until the program is stopped with
+  Ctrl-C. The time an instruction takes is not counted.
+- Parameters after the address, as in SYS 49152,1,2, are ignored with a
+  warning, and so is anything else of BASIC that machine code on the C64
+  reads: the variables, which are C variables here, and the program,
+  which is not in the memory, so the pointers at 43 to 56 are 0.
+
+
+USR
+---
+
+USR(X) calls machine code as on the C64: X goes into FAC1, where BASIC
+keeps a number it works on, the machine code at the address at 785 (low)
+and 786 (high) is called, and what it leaves in FAC1 is the value of USR:
+
+    10 POKE 785,0:POKE 786,192:PRINT USR(21)
+
+FAC1 is as on the C64: the exponent at 97, 128 more than the power of 2,
+or 0 for the number 0; four bytes of mantissa at 98 to 101, the highest
+first; and the sign at 102. A number too large for the C64, above about
+1.7E38, is an error as it goes into FAC1. On the C64 the address at 785
+is that of the error ILLEGAL QUANTITY until a program sets it; here the
+memory starts as 0, which gives the same error:
+
+    Error in line 10: Illegal quantity: USR has no machine code to call; its address goes at 785 (low) and 786 (high)
+
+BRK in the machine code, or a reset, ends the program in the middle of the
+expression, as STOP and END would.
+
+
+The KERNAL
+----------
+
+BASIC and the KERNAL are all BRK, but machine code that calls the KERNAL
+through its table of jumps, with JSR or JMP, is caught: the runtime does
+what the call does, as on the C64, and the machine code goes on as after
+the RTS of the call. This is so whatever the ROMs hold, but only where the
+processor port shows the ROM there, not the RAM below it:
+
+    $FFD2   CHROUT  A to the output: the screen, or the file of CHKOUT. On
+                    the screen A is PETSCII, in the character set shown
+    $FFCF   CHRIN   A from the input: a line typed on the keyboard, one
+                    character at a time and then CR, or the file of CHKIN
+    $FFE4   GETIN   A key from the keyboard, 0 if there is none, or the next
+                    byte of the file of CHKIN
+    $FFBA   SETLFS  The file A, the device X and the secondary address Y
+    $FFBD   SETNAM  The name, A characters at X (low) and Y (high)
+    $FFC0   OPEN    The file of SETLFS and SETNAM, as OPEN in BASIC
+    $FFC3   CLOSE   The file A
+    $FFC6   CHKIN   The file X for CHRIN and GETIN
+    $FFC9   CHKOUT  The file X for CHROUT
+    $FFCC   CLRCHN  The keyboard and the screen again
+    $FFE7   CLALL   Close all files
+    $FFB7   READST  A is ST
+    $FFDE   RDTIM   The clock in jiffies: A (low), X, Y (high)
+    $FFDB   SETTIM  Set the clock, as RDTIM gives it
+    $FFF0   PLOT    With the carry set, the row of the cursor to X and its
+                    column to Y; with it clear, move the cursor there
+    $FFE1   STOP    The STOP key is never down: Z clear
+    $FF9F   SCNKEY  Move the keys typed to the keyboard buffer, as WAIT does
+    $FFEA   UDTIM   The same
+    $FFED   SCREEN  40 columns in X, 25 rows in Y
+    $FFF3   IOBASE  $DC00, the first CIA, in X and Y
+    $FF99   MEMTOP  $A000 in X and Y
+    $FF9C   MEMBOT  $0800 in X and Y
+    $FF81   CINT    Clear the screen
+    $FF84, $FF87, $FF8A, $FF8D, $FF90, $FFA2: IOINIT, RAMTAS, RESTOR,
+                    VECTOR, SETMSG and SETTMO do nothing
+
+As on the C64, OPEN, CLOSE, CHKIN and CHKOUT clear the carry when all went
+well, and set it with the error in A when not: 2 the file is open, 3 it is
+not, 5 the device is not present, 6 it is not an input file, 7 not an
+output file, 8 the name is missing, 9 the device is illegal. Files that
+machine code opens are files of BASIC too, by their number, and the other
+way round. SETLFS and SETNAM keep what they are given at 183 to 188, as
+the KERNAL does.
+
+LOAD ($FFD5) with A 0 loads the file of SETNAM from the disk of the device
+of SETLFS into the memory: to the address in its first two bytes, or, with
+secondary address 0, to the address in X and Y. X and Y come back as the
+address after its last byte, as does 174/175, and the carry is clear; with
+error 4 in A and the carry set if the file is not there, 5 if the device
+is not, and 8 if the name is missing. Loading from BASIC is in
+etc/filenames.txt.
+
+The other calls of the table, those of the serial bus (SECOND, TKSA,
+ACPTR, CIOUT, UNTLK, UNLSN, LISTEN and TALK) and, for now, SAVE and LOAD
+with A not 0, to verify, are an error that says which:
+
+    Error in line 20: Unsupported: the machine code of SYS calls CIOUT of the KERNAL, at $FFA8
+
+Some routines inside the KERNAL that programs often call are caught too:
+$E544 clears the screen and $E566 homes the cursor, $E716 writes A to the
+screen as CHROUT does, and a reset or a start of BASIC ends the program,
+as it ends the BASIC program on the C64: $FCE2 (SYS 64738, the reset),
+$E394, $E37B and $A474 (READY.).
+
+So are some routines of BASIC that machine code, above all that of USR,
+calls to take its number and give one back, or to write:
+
+    $B1AA   FAC1 as a whole number, -32768 to 32767, in A (high) and Y
+            (low), and at 100 and 101
+    $B7F7   FAC1 as an address, 0 to 65535, in Y (low) and A (high), and
+            at 20 and 21
+    $B391   The whole number in A (high) and Y (low), -32768 to 32767, to
+            FAC1
+    $B3A2   Y, 0 to 255, to FAC1
+    $BBA2   FAC1 from the five bytes of a number, as in a variable, at A
+            (low) and Y (high)
+    $BBD4   FAC1 into five bytes at X (low) and Y (high)
+    $BDDD   FAC1 as text, as STR$ makes it, at 256, ended by 0; A and Y
+            point at it
+    $AB1E   Write the text at A (low) and Y (high), ended by 0
+    $BDCD   Write the whole number in A (high) and X (low), 0 to 65535
+    $A437   Stop with the error of BASIC with the number X, such as 14
+            for ILLEGAL QUANTITY; $B248 is that error and $AF08 SYNTAX
+
+As on the C64, FAC1 is rounded down to a whole number, and one that does
+not fit is the error ILLEGAL QUANTITY. Any other address in the ROMs is
+BRK; the routines of BASIC that work on numbers in FAC1, such as adding
+and multiplying, are not caught.
+
+
 WAIT
 ----
 
@@ -128,8 +284,8 @@ RAM is 0 when the program starts; on the C64 it holds a pattern of 0 and
 Open points
 -----------
 
-- SYS and USR, and with them machine code; the memory is laid out for
-  them.
+- SAVE of the KERNAL, and LOAD to verify.
+- More routines of BASIC, such as those that work on FAC1.
 - The registers of the I/O that a BASIC program uses most, such as the
   joysticks, the raster line and the sound chip, may come one at a time.
 - Other addresses of the KERNAL and BASIC that programs use, such as 197

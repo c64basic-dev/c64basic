@@ -35,16 +35,14 @@ Not yet
 
 These are to come.
 
-- More of the memory of the C64: SYS and USR, and addresses that do
-  something on the C64 beyond the screen and ST, such as the position of
-  the cursor, the keyboard buffer and the sound chip (etc/memory.txt).
+- More of the memory of the C64: the calls of machine code to SAVE and
+  VERIFY of the KERNAL, and addresses that do something on the C64 beyond the
+  screen, the cursor, the keyboard buffer and ST, such as the sound chip
+  (etc/memory.txt).
 - A disk in the memory that starts empty (etc/disk.txt).
-- LOAD with a disk while the program runs; the compiler builds in the
-  programs that are loaded (etc/filenames.txt).
-- LOAD of machine code or data into the memory, as LOAD "SPRITES",8,1
-  does in games. It is a matter for the runtime and its memory, not for
-  the BASIC program, and is to be taken up again; for now a file that is
-  not a BASIC program is an error when compiling.
+- LOAD of a BASIC program with a disk while the program runs; the
+  compiler builds in the programs that are loaded (etc/filenames.txt).
+  LOAD "NAME",8,1 into the memory is done while the program runs.
 - A command in the editor that shows the directory of a disk, as @$ of
   the DOS wedge does; a program can read it as a file, "$" (etc/disk.txt).
 - Reading from the screen (device 3) with INPUT# and GET# (see

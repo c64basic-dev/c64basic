@@ -143,7 +143,9 @@ void compile_load(const char* name, bool optimize)
         ast_visit_stmts(compiler.complex.progs[k], add_load, NULL);
         size_t last = compiler.complex.load_count;
         for (size_t i = first; i < last; ++i) {
-            compiler.complex.targets[i] = load_target(compiler.complex.progs[k],
+            compiler.complex.targets[i] = codegen_load_to_memory(compiler.complex.loads[i])
+                                        ? k
+                                        : load_target(compiler.complex.progs[k],
                                                       compiler.complex.loads[i]);
         }
     }
@@ -240,6 +242,7 @@ void compile_default_options(compile_options* options)
     options->args = "AR";
     options->args_given = false;
     options->optimize = true;
+    options->roms = NULL;
 }
 
 
@@ -356,6 +359,27 @@ void compile_write_c(const char* c_path, const compile_options* options)
     codegen.debug = options->debug;
     codegen.args = options->args;
     codegen.args_given = options->args_given;
+    char_buffer roms[3];
+    static const char* const rom_files[3] = { "basic.rom", "kernal.rom", "chargen.rom" };
+    static const size_t rom_sizes[3] = { 8192, 8192, 4096 };
+    for (size_t i = 0; i < 3; ++i) {
+        codegen.roms[i] = NULL;
+        cbuf_init(&roms[i], 0);
+        if (options->roms) {
+            char_buffer path;
+            cbuf_init(&path, 0);
+            cbuf_putz(&path, options->roms);
+            cbuf_putc(&path, '/');
+            cbuf_putz(&path, rom_files[i]);
+            cbuf_load_bin(&roms[i], cbuf_getz(&path));
+            if (roms[i].len != rom_sizes[i]) {
+                msg_error("--roms: $Z has $N bytes, but must have $N", cbuf_getz(&path),
+                          roms[i].len, rom_sizes[i]);
+            }
+            cbuf_free(&path);
+            codegen.roms[i] = (const unsigned char*)roms[i].str;
+        }
+    }
     codegen.progs = NULL;
     codegen.prog_count = 0;
     codegen.bas_files = NULL;
@@ -389,6 +413,9 @@ void compile_write_c(const char* c_path, const compile_options* options)
     io_write(&file, text.str, text.len);
     io_close(&file);
     cbuf_free(&code);
+    for (size_t i = 0; i < 3; ++i) {
+        cbuf_free(&roms[i]);
+    }
     xfree((void*)bas_files);
 }
 

@@ -20,7 +20,8 @@
 
 // The options
 enum {
-    opt_o, opt_g, opt_O0, opt_S, opt_save_temps, opt_run, opt_cc, opt_disk, opt_args, opt_no_args
+    opt_o, opt_g, opt_O0, opt_S, opt_save_temps, opt_run, opt_cc, opt_disk, opt_args, opt_no_args,
+    opt_roms
 };
 
 static const cmdline_opt opts[] = {
@@ -34,6 +35,7 @@ static const cmdline_opt opts[] = {
     { "--disk",      NULL,           "DEV:PATH[,MODE]", "Device 8-15 is PATH, by default 8:.; MODE embed, ro, rw" },
     { "--args",      NULL,           "[NAME]", "The arguments in NAME$(1) on, their number in NAME%; AR" },
     { "--no-args",   NULL,           NULL,   "The arguments are not given to the program" },
+    { "--roms",      NULL,           "DIR",  "The ROMs basic.rom, kernal.rom and chargen.rom in DIR" },
 };
 
 static const cmdline_spec spec = {
@@ -104,6 +106,7 @@ int main(int argc, char* argv[])
             case opt_disk:       compile_disk_option(&options, arg); break;
             case opt_args:       compile_args_option(&options, arg); break;
             case opt_no_args:    options.args = NULL; break;
+            case opt_roms:       options.roms = arg; break;
             default:             break;
         }
     }

@@ -812,6 +812,15 @@ RT_STATIC bool disk_open_program(int device, bool save, char_range name)
 }
 
 
+RT_STATIC bool disk_open_load(int device, char_range name)
+{
+    disk_device* dev = disk_device_of(device);
+    runtime.memory.ram[MEMORY_ST] = 0;
+    disk_open_file(dev, 0, name, 'P', 'R');
+    return dev->code == DOS_OK;
+}
+
+
 // Open in 'mode' the first file in the directory that the pattern in 'spec'
 // matches, as a 1541 does, in '*file': to read it, to append to it, or to
 // replace it with "@". Gives a code of the 1541: if none matches, "62,FILE

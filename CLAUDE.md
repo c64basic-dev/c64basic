@@ -101,7 +101,8 @@ files in `etc/`, not in this file, which is about working on the project.
 Some of it may later move into a README.
 
 - `etc/filenames.txt` - how `LOAD` understands and finds file names: CBM names
-  and native paths, suffixes, extensions and the search order.
+  and native paths, suffixes, extensions and the search order, and LOAD
+  into the memory (`LOAD "NAME",8,1`).
 - `etc/petscii.txt` - how control codes are written in strings (`{CLR}` and
   so on) and what they become.
 - `etc/devices.txt` - the devices (keyboard, screen, printer) and how OPEN,
@@ -472,6 +473,32 @@ The modules:
   reverse at 199, the colour of text at 646, the rows of the logical lines
   at 217-241 and the keyboard buffer at 198/631. Writes there go through
   the handler of $0000-$0FFF, which tells the screen or the keyboard.
+  SYS (`rt_sys`) runs machine code on the 6510 of `cpu.c` (the documented
+  NMOS instructions, decimal mode, no interrupts, no cycles), which goes
+  through the same banks; `cpu_call()` pushes a return to `CPU_RETURN`
+  ($E14F, where SYS returns to BASIC on the C64) and runs until the PC is
+  there, BRK or an undocumented opcode. Before an instruction where a ROM
+  is seen at $A000-$FFFF (`memory_rom_at()`), it asks `cpu_state.trap`,
+  which `rt_sys()` sets to `rt_kernal_trap()` in the support code: the
+  KERNAL's jump table and some routines are done in C and return as RTS
+  does (`cpu_trap_return`), or end the program (`cpu_trap_end`); the
+  KERNAL's channels are `rt.k_in`/`rt.k_out`, files of `rt.files`.
+  `--roms` reads the three ROMs in `compile_write_c()`, `put_roms_data()`
+  puts them in the program and `rt_roms()` into the memory
+  (`memory_roms()`); `bas/tests/machine-roms` has ROMs of its own, as the
+  tests must not need the original ones.
+  LOAD with a secondary address that is not the constant 0
+  (`codegen_load_to_memory()`) loads into the memory while the program
+  runs: `rt_load_memory()` reads the file from the disk with
+  `rt_load_into()`, which LOAD of the KERNAL (`rt_k_load()`) uses too, and
+  the program complex then starts the program itself again. SYS and USR
+  set up the disks, as OPEN does, since machine code may use them.
+  `rt_basic_trap()` does some routines of BASIC on FAC1 ($61-$66), which
+  USR (`rt_usr`) fills with its argument and reads back. The
+  BASIC tests list their machine code as REM lines above the DATA. Tests list the machine code as a
+  monitor does (`cpu.test.c`). It was checked once, outside the tests,
+  with Klaus Dormann's 6502 functional test, and decimal mode against
+  VICE with all ADC and SBC operands.
   WAIT (`rt_wait`) looks at the memory once a jiffy, and in between
   `keyboard_tick()` moves keys typed into the buffer at 631, as the
   KERNAL does 60 times a second. `terminal.c` sets back the keyboard and the screen at exit

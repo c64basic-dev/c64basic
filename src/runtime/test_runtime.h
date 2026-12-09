@@ -19,6 +19,7 @@ void test_dirdrive(void);
 void test_init(void);
 void test_input(void);
 void test_memory(void);
+void test_cpu(void);
 void test_keyboard(void);
 void test_ostream(void);
 void test_pool(void);

@@ -45,6 +45,8 @@ typedef struct {
                             // have them is an error, not a warning
     bool        optimize;   // Use what the analysis finds; not with -O0,
                             // which keeps every check, for comparing
+    const char* roms;       // --roms: the directory of basic.rom,
+                            // kernal.rom and chargen.rom, or NULL
 } compile_options;
 
 

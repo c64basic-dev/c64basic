@@ -14,6 +14,7 @@
 #include "runtime/char.h"
 #include "runtime/chars.h"
 #include "runtime/clock.h"
+#include "runtime/cpu.h"
 #include "runtime/cmdline.h"
 #include "runtime/disk.h"
 #include "runtime/drive.h"
