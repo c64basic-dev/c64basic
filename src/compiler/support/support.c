@@ -1051,6 +1051,10 @@ RT_STATIC void rt_verify(const rt_program* prog, bstring name, floating device,
         rt_fail(line, "Verify error: \"$R\" on device $N is not the program", bstr_getr(name),
                 (size_t)dev);
     }
+    // As BASIC on the C64, also in a program, and where CMD sends PRINT
+    print_newline(rt_out);
+    oputz(rt_out, "OK");
+    print_newline(rt_out);
 }
 
 

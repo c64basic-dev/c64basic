@@ -62,9 +62,11 @@ def wedge(base):
     L('out')                                               # CHROUT
     emit(0x48, 0xA5, 0x9A, 0xC9, 0x03, 0xD0); ref('r', 'skip')   # to the screen?
     emit(0xA5, 0xFC, 0xF0); ref('r', 'skip')                      # buffer full?
-    emit(0x68, 0x48, 0x8C); ref('w', 'savey')
+    # Y is kept at $02A7, unused RAM, not in the wedge, which follows the
+    # program and so is saved with it: VERIFY would see it change
+    emit(0x68, 0x48, 0x8C, 0xA7, 0x02)
     emit(0xA0, 0x00, 0x91, 0xFB, 0xE6, 0xFB, 0xD0, 0x02, 0xE6, 0xFC)
-    emit(0xAC); ref('w', 'savey')
+    emit(0xAC, 0xA7, 0x02)
     L('skip')
     emit(0x68, 0x6C); ref('w', 'old')
     L('endh')                                              # back at READY
@@ -88,7 +90,7 @@ def wedge(base):
     emit(0xA9, 0x00, 0x8D, 0xFF, 0xD7)                            # end VICE
     L('hang')
     emit(0x4C); ref('w', 'hang')
-    L('old'); emit(0); L('old1'); emit(0); L('savey'); emit(0)
+    L('old'); emit(0); L('old1'); emit(0)
     for pos, kind, name in fix:
         a = labels[name]
         if kind == 'w':

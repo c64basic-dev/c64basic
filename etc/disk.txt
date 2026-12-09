@@ -418,8 +418,10 @@ one that runs, as LIST shows it; after LOAD, it is the one that was loaded.
 - SAVE is silent about errors on the disk, as OPEN is: a file that is
   there already gives "63,FILE EXISTS" in the error channel, and
   "@0:GAME" replaces it, also for a native path. SAVE uses channel 1.
-- VERIFY compares the file with what SAVE would write. If they differ, the
-  program stops, as with ?VERIFY ERROR on the C64:
+- VERIFY compares the file with what SAVE would write. If they are the
+  same, it prints OK on a line of its own after an empty line, as the C64
+  does, also in a program. If they differ, the program stops, as with
+  ?VERIFY ERROR on the C64:
 
       Error in line 30: Verify error: "game.bas" on device 8 is not the program
 
@@ -465,7 +467,9 @@ so programs that read it work unchanged:
   separated by ",", and "=" and a type, P, S, U or R: "$0:SCORE*,DATA?=S".
   In a pattern "?" is any character and "*" the rest of the name, as on a
   1541, so "*" is only of use at the end. A drive other than 0 is "74,DRIVE
-  NOT READY".
+  NOT READY". A 1541 also gives "74,DRIVE NOT READY" for patterns separated
+  by "," once it has read the directory before, a fault of its DOS that is
+  not copied here.
 - The directory is read when it is opened; a file written after that is
   not in it.
 
