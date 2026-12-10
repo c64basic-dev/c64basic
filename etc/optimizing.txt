@@ -13,6 +13,21 @@ they can be left out. It leaves to the C compiler what that does anyway,
 such as keeping values in registers, computing constants and removing
 code without effect.
 
+An element of an array is found without a check where the compiler can
+show that the array exists and every index is within it: after DIM, in a
+loop such as FOR I=1 TO N with N no more than the bound, or after
+IF I+I>N THEN ... as the sieve of Eratosthenes has it. This makes a loop
+over a matrix several times as fast. Where it cannot show it, as for
+A(J-G), which is within A only because J is more than G, the check stays.
+
+A LET of + - * that needs more than one check of overflow, as
+S=S+A(I,K)*B(K,J), is computed without them and checked once at the end:
+the program never has infinity or NaN, so a result that is infinite or
+NaN can only come from an overflow. Then it is computed again with every
+check, which stops the program with the error of the first overflow, as
+it would be without this. It is only done where nothing in the LET can
+stop the program or have an effect before that.
+
 Optimizing never changes what a program does. A check is only left out
 where the compiler can show that it cannot fail, so errors such as
 ?DIVISION BY ZERO come as they would without it, with their line, and

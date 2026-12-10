@@ -20,7 +20,8 @@
 // It follows the control flow graph of build_cfg(), which each program must
 // have: the ranges of the variables at the start of each block. A variable
 // is 0 at the start, and after CLR and RUN. IF narrows the variables it
-// compares on each of its edges, as IF K<1000 gives K at most 999; NEXT adds
+// compares on each of its edges, as IF K<1000 gives K at most 999, also
+// through X+C, X-C, C*X and X+X, as IF I+I>N gives I at most N/2; NEXT adds
 // the step of each FOR it may belong to, and narrows by its limit; RETURN
 // goes on after each GOSUB from whose subroutine it can be reached; LOAD
 // starts every program of the complex with the variables it has; FN computes
@@ -30,6 +31,14 @@
 // negative, that of LOG greater than 0, and an index not negative.
 // INT(A/B) of whole numbers, where B has one sign, is whole with bounds:
 // within 2^53 it is exactly A divided by B rounded down.
+//
+// It also follows the shape of each array used with the same number of
+// indices in all the programs: whether it exists, and the bound of each
+// index. It does not at the start and after CLR and RUN, where a use makes
+// it with the bound 10; DIM makes it with its bounds. An element where the
+// array surely exists, and each index is from 0 to the smallest bound it
+// can have there, gets 'analysis.in_bounds', at all places it is reached,
+// so it can be found without a check.
 //
 // Numbers that are not whole get bounds too, widened by more than the
 // rounding of each operation and kept only within 1E300: they tell that a

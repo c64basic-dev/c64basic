@@ -542,12 +542,13 @@ static void test_print_spacing(void)
 
 // Arrays are rt_array, with the number of dimensions of their first use; DIM
 // is rt_dim() and an element rt_elem(), whose pointer LET takes before the
-// value is computed. A simple variable in DIM does nothing. CLR frees them
+// value is computed, which checks it: A(6) and B(I,4) are beyond the
+// arrays. A simple variable in DIM does nothing. CLR frees them
 static void test_arrays(void)
 {
     TEST(generates(
         "10 DIM A(5),B(2,3),C\n"
-        "20 A(1)=B(I,2)+C:CLR\n",
+        "20 A(6)=B(I,4)+C:CLR\n",
 
         "\n"
         "\n"
@@ -574,14 +575,124 @@ static void test_arrays(void)
         "    // 10 DIM A(5),B(2,3),C\n"
         "    rt_dim(&b_a_A, (const floating[]){5.0}, 10);\n"
         "    rt_dim(&b_a_B, (const floating[]){2.0, 3.0}, 10);\n"
-        "    // 20 A(1)=B(I,2)+C:CLR\n"
+        "    // 20 A(6)=B(I,4)+C:CLR\n"
         "    {\n"
-        "        floating* b_element = rt_elemi1(&b_a_A, 1, 20);\n"
-        "        *b_element = ((*rt_elemi2(&b_a_B, b_f_I, 2, 20)) + (floating)b_f_C);\n"
+        "        floating* b_element = rt_elemi1(&b_a_A, 6, 20);\n"
+        "        *b_element = ((*rt_elemi2(&b_a_B, b_f_I, 4, 20)) + (floating)b_f_C);\n"
         "    }\n"
         "    b_clr();\n"
         "    b_f_C = 0.0;\n"
         "    b_f_I = 0.0;\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+// An element that the analysis finds always within its array, which then
+// exists, is found here, with no check: in the loop, A(I+3), B(I,3) and
+// A(I). A(6) is beyond A, and keeps the check, which stops the program
+static void test_arrays_within(void)
+{
+    TEST(generates(
+        "10 DIM A(5),B(2,3)\n"
+        "20 FOR I=0 TO 2:A(I+3)=B(I,3)+A(I):NEXT\n"
+        "30 PRINT A(6)\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "static rt_array b_a_A = { \"A\", 1, rt_floats, NULL, 0, NULL };\n"
+        "static rt_array b_a_B = { \"B\", 2, rt_floats, NULL, 0, NULL };\n"
+        "\n"
+        "static integer b_limit_0;\n"
+        "static integer b_step_0;\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    integer b_f_I = 0; (void)b_f_I;\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 DIM A(5),B(2,3)\n"
+        "    rt_dim(&b_a_A, (const floating[]){5.0}, 10);\n"
+        "    rt_dim(&b_a_B, (const floating[]){2.0, 3.0}, 10);\n"
+        "    // 20 FOR I=0 TO 2:A(I+3)=B(I,3)+A(I):NEXT\n"
+        "    b_f_I = 0;\n"
+        "    {\n"
+        "        integer b_limit = 2;\n"
+        "        integer b_step = 1;\n"
+        "        b_limit_0 = b_limit;\n"
+        "        b_step_0 = b_step;\n"
+        "    }\n"
+        "    // on to the next block\n"
+        "\n"
+        "b_B1:\n"
+        "    // 20 FOR I=0 TO 2:A(I+3)=B(I,3)+A(I):NEXT\n"
+        "    {\n"
+        "        floating* b_element = ((floating*)b_a_A.data + (size_t)((b_f_I + 3)));\n"
+        "        *b_element = ((*((floating*)b_a_B.data + ((size_t)(b_f_I) * b_a_B.sizes[1] + (size_t)(3)))) + (*((floating*)b_a_A.data + (size_t)(b_f_I))));\n"
+        "    }\n"
+        "    b_f_I += b_step_0;\n"
+        "    if (b_f_I <= b_limit_0) goto b_B1;\n"
+        "    // on to the next block\n"
+        "\n"
+        "    // 30 PRINT A(6)\n"
+        "    print_number(rt_out, (*rt_elemi1(&b_a_A, 6, 30)));\n"
+        "    print_newline(rt_out);\n"
+        "    goto b_end;\n"
+        "\n"
+        "b_end:\n"
+        "    return rt_end();\n"
+        "}\n"));
+}
+
+// + - * in a LET with more than one check are computed without them, and
+// checked once at the end: if the result is not finite, they overflowed,
+// and are computed again with the checks, which stop the program. One
+// check, as in D=A+B, is as it is
+static void test_chain(void)
+{
+    TEST(generates(
+        "10 INPUT A,B:C=A*B+A:D=A+B\n",
+
+        "\n"
+        "\n"
+        "// The program prog.bas\n"
+        "\n"
+        "\n"
+        "\n"
+        "int main(int argc, char* argv[])\n"
+        "{\n"
+        "    floating b_f_A = 0.0; (void)b_f_A;\n"
+        "    floating b_f_B = 0.0; (void)b_f_B;\n"
+        "    floating b_f_C = 0.0; (void)b_f_C;\n"
+        "    floating b_f_D = 0.0; (void)b_f_D;\n"
+        "    rt_init(argc, argv);\n"
+        "\n"
+        "    // 10 INPUT A,B:C=A*B+A:D=A+B\n"
+        "    while (rt_input(NULL)) {\n"
+        "        floating b_n;\n"
+        "        if (!rt_input_number(&b_n, 10)) {\n"
+        "            continue;\n"
+        "        }\n"
+        "        b_f_A = b_n;\n"
+        "        if (!rt_input_number(&b_n, 10)) {\n"
+        "            continue;\n"
+        "        }\n"
+        "        b_f_B = b_n;\n"
+        "        rt_input_end();\n"
+        "    }\n"
+        "    {\n"
+        "        floating b_chain = ((b_f_A * b_f_B) + b_f_A);\n"
+        "        if (!isfinite(b_chain)) {\n"
+        "            b_chain = rt_add(rt_mul(b_f_A, b_f_B, 10), b_f_A, 10);\n"
+        "        }\n"
+        "        b_f_C = b_chain;\n"
+        "    }\n"
+        "    b_f_D = rt_add(b_f_A, b_f_B, 10);\n"
         "    goto b_end;\n"
         "\n"
         "b_end:\n"
@@ -1274,6 +1385,8 @@ void test_codegen(void)
     test_math();
     test_print_spacing();
     test_arrays();
+    test_arrays_within();
+    test_chain();
     test_strings();
     test_append();
     test_integers();

@@ -102,6 +102,8 @@ typedef struct {
 typedef struct {
     ast_prog*               prog;
     size_t*                 slot_of;
+    size_t*                 shape_of;   // Arrays: the first slot of the shape,
+                                        // NO_SHAPE if none
     def_fn*                 defs;
     size_t                  def_count;
     size_t                  def_cap;
@@ -109,6 +111,14 @@ typedef struct {
     size_t                  for_count;
     block_info*             blocks;
 } program;
+
+
+// The shape of an array is in slots of its own: whether it exists, 0 or 1,
+// then the bound of each index, the largest it can be. At the start and
+// after CLR, an array does not exist, and its bounds are those that a use
+// gives it then: IMPLICIT_BOUND
+#define NO_SHAPE        SIZE_MAX
+#define IMPLICIT_BOUND  10
 
 
 // What the analysis is doing
@@ -731,8 +741,75 @@ static void narrow_var(state* s, size_t slot, expr_tag tag, range r)
 }
 
 
+// A whole constant: its value in '*value'
+static bool whole_constant(const ast_expr* expr, double* value)
+{
+    if (expr->tag != e_number) {
+        return false;
+    }
+    range r = literal(&expr->known.number);
+    *value = r.lo;
+    return r.whole && r.lo == r.hi;
+}
+
+
+// Narrow the variable of 'expr' where 'expr' compares by 'tag' to a value
+// in 'r': as narrow_var() for a variable, and through X+C, X-C, C*X and X+X,
+// with C whole and, to multiply, more than 0, as IF I+I>N narrows I. Only
+// for whole 'r', where each step is exact
+static void narrow_linear(state* s, const program* p, const ast_expr* expr, expr_tag tag,
+                          range r)
+{
+    for (int depth = 0; depth < 8; ++depth) {
+        if (is_scalar(expr)) {
+            narrow_var(s, slot_of(p, expr), tag, r);
+            return;
+        }
+        if (!r.whole) {
+            return;
+        }
+        const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+        double c;
+        switch (expr->tag) {
+            case e_unary_plus:
+                expr = arg[0];
+                break;
+            case e_add:
+                if (whole_constant(arg[1], &c) || whole_constant(arg[0], &c)) {
+                    expr = whole_constant(arg[1], &c) ? arg[0] : arg[1];
+                    r = add(r, whole(-c, -c));
+                } else if (is_scalar(arg[0]) && is_scalar(arg[1])
+                           && arg[0]->analysis.symbol == arg[1]->analysis.symbol) {
+                    // X+X is 2*X
+                    narrow_var(s, slot_of(p, arg[0]), tag, real(r.lo / 2, r.hi / 2));
+                    return;
+                } else {
+                    return;
+                }
+                break;
+            case e_sub:
+                if (!whole_constant(arg[1], &c)) {
+                    return;
+                }
+                expr = arg[0];
+                r = add(r, whole(c, c));
+                break;
+            case e_mul:
+                if (whole_constant(arg[1], &c) && c > 0 && is_scalar(arg[0])) {
+                    narrow_var(s, slot_of(p, arg[0]), tag, real(r.lo / c, r.hi / c));
+                } else if (whole_constant(arg[0], &c) && c > 0 && is_scalar(arg[1])) {
+                    narrow_var(s, slot_of(p, arg[1]), tag, real(r.lo / c, r.hi / c));
+                }
+                return;
+            default:
+                return;
+        }
+    }
+}
+
+
 // The variables 's' where the condition 'cond' is 'truth': narrowed by
-// comparisons of a variable, as in IF K<1000
+// comparisons of a variable, as in IF K<1000, or of X+C, X-C, C*X or X+X
 static void narrow(analysis* a, const program* p, state* s, const ast_expr* cond, bool truth)
 {
     const ast_expr* const* arg = (const ast_expr* const*)cond->arguments.items;
@@ -749,12 +826,8 @@ static void narrow(analysis* a, const program* p, state* s, const ast_expr* cond
             expr_tag tag = truth ? cond->tag : negated(cond->tag);
             range left = eval(a, p, s, arg[0]);
             range right = eval(a, p, s, arg[1]);
-            if (is_scalar(arg[0])) {
-                narrow_var(s, slot_of(p, arg[0]), tag, right);
-            }
-            if (is_scalar(arg[1])) {
-                narrow_var(s, slot_of(p, arg[1]), mirrored(tag), left);
-            }
+            narrow_linear(s, p, arg[0], tag, right);
+            narrow_linear(s, p, arg[1], mirrored(tag), left);
             return;
         }
         case e_AND:
@@ -810,8 +883,38 @@ static ast_known_real real_of(range r)
 }
 
 
+// Whether the element of an array 'expr', an e_varref with indices, is
+// always within it in the variables 's': the array exists, and each index is
+// from 0 to its bound. An index that is not whole counts as it is rounded
+// down, as it is used
+static bool within_bounds(analysis* a, const program* p, state* s, const ast_expr* expr)
+{
+    size_t base = p->shape_of[expr->analysis.symbol->index];
+    if (base == NO_SHAPE) {
+        return false;
+    }
+    range made = s->values[base];
+    if (!made.whole || made.lo < 1) {
+        return false;
+    }
+    // FN in an index is not added to the context of its DEF FN again
+    bool recording = a->recording;
+    a->recording = false;
+    bool within = true;
+    for (size_t i = 0; within && i < expr->arguments.count; ++i) {
+        range index = eval(a, p, s, expr->arguments.items[i]);
+        range bound = s->values[base + 1 + i];
+        within = bound.whole && bound.lo != -HUGE_VAL && index.lo >= 0
+                 && (index.whole ? index.hi <= bound.lo : index.hi < bound.lo + 1);
+    }
+    a->recording = recording;
+    return within;
+}
+
+
 // In writing: what is known about each numeric expression in 'expr' and
-// below, in the variables 's'
+// below, in the variables 's', and whether each element of an array is
+// within it, at all places where it is reached
 static void write_expr(analysis* a, const program* p, state* s, ast_expr* expr)
 {
     if (a->phase != writing) {
@@ -819,6 +922,12 @@ static void write_expr(analysis* a, const program* p, state* s, ast_expr* expr)
     }
     for (size_t i = 0; i < expr->arguments.count; ++i) {
         write_expr(a, p, s, expr->arguments.items[i]);
+    }
+    if (expr->tag == e_varref && expr->arguments.count > 0 && expr->analysis.symbol) {
+        bool within = within_bounds(a, p, s, expr);
+        expr->analysis.in_bounds = expr->analysis.bounds_seen ? expr->analysis.in_bounds && within
+                                                              : within;
+        expr->analysis.bounds_seen = true;
     }
     if (expr->result == r_number && expr->tag != e_number) {
         range r = eval(a, p, s, expr);
@@ -880,6 +989,11 @@ static void learn_checks(analysis* a, const program* p, state* s, const ast_expr
                 if (is_scalar(arg[i])) {
                     narrow_var(s, slot_of(p, arg[i]), e_ge, whole(0, 0));
                 }
+            }
+            // An array exists after a use of it, which made it if it did not
+            if (expr->arguments.count > 0 && expr->analysis.symbol
+                && p->shape_of[expr->analysis.symbol->index] != NO_SHAPE) {
+                s->values[p->shape_of[expr->analysis.symbol->index]] = whole(1, 1);
             }
             break;
         default:
@@ -995,6 +1109,24 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
                 if (param[i]->tag == e_varref && param[i]->result == r_number) {
                     assign(a, p, s, param[i], not_whole());
                 }
+            }
+            break;
+        case s_DIM:
+            // The array exists after it, with the bounds of its indices,
+            // rounded down; one that existed stops the program
+            for (size_t i = 0; i < count; ++i) {
+                const ast_expr* dim = param[i];
+                if (dim->tag != e_varref || dim->arguments.count == 0 || !dim->analysis.symbol) {
+                    continue;
+                }
+                size_t base = p->shape_of[dim->analysis.symbol->index];
+                if (base == NO_SHAPE) {
+                    continue;
+                }
+                for (size_t d = 0; d < dim->arguments.count; ++d) {
+                    s->values[base + 1 + d] = as_integer(eval(a, p, s, dim->arguments.items[d]));
+                }
+                s->values[base] = whole(1, 1);
             }
             break;
         case s_CLR:
@@ -1222,6 +1354,8 @@ static void collect_def(void* user, ast_stmt* stmt)
 static void forget_expr(void* user, ast_expr* expr)
 {
     (void)user;
+    expr->analysis.in_bounds = false;
+    expr->analysis.bounds_seen = false;
     if (expr->result == r_number && expr->tag != e_number) {
         expr->known.number.int_val = known_of(not_whole());
         expr->known.number.real = real_of(not_whole());
@@ -1568,11 +1702,69 @@ void analyse_integers(ast_prog* const* progs, size_t count)
     }
     symtab_free(&keys);
 
+    // The shapes of arrays: for each key of an array with the same number
+    // of indices in all the programs, after the slots of the variables.
+    // First the number for each key, plus 1, or SIZE_MAX if they differ
+    symtab ranks;
+    symtab_init(&ranks);
+    for (size_t k = 0; k < count; ++k) {
+        const ast_symbol_table* symbols = &progs[k]->analysis.symbols;
+        for (const ast_symbol* symbol = symbols->first; symbol; symbol = symbol->next) {
+            if (!ast_is_array(symbol->type) || symbol->dimensions == 0) {
+                continue;
+            }
+            void** value = symtab_find_or_insert(&ranks, symbol->key);
+            size_t rank = symbol->dimensions + 1;
+            if (!*value) {
+                *value = (void*)(uintptr_t)rank;
+            } else if ((size_t)(uintptr_t)*value != rank) {
+                *value = (void*)(uintptr_t)SIZE_MAX;
+            }
+        }
+    }
+    symtab bases;
+    symtab_init(&bases);
+    size_t first_shape = a.slot_count;
+    for (size_t k = 0; k < count; ++k) {
+        program* p = &a.programs[k];
+        const ast_symbol_table* symbols = &progs[k]->analysis.symbols;
+        p->shape_of = xmalloc_array(size_t, symbols->count + 1);
+        for (const ast_symbol* symbol = symbols->first; symbol; symbol = symbol->next) {
+            p->shape_of[symbol->index] = NO_SHAPE;
+            if (!ast_is_array(symbol->type) || symbol->dimensions == 0) {
+                continue;
+            }
+            void** rank = symtab_find_or_insert(&ranks, symbol->key);
+            if ((size_t)(uintptr_t)*rank == SIZE_MAX) {
+                continue;
+            }
+            void** base = symtab_find_or_insert(&bases, symbol->key);
+            if (!*base) {
+                *base = (void*)(uintptr_t)(a.slot_count + 1);
+                a.slot_count += symbol->dimensions + 1;
+            }
+            p->shape_of[symbol->index] = (size_t)(uintptr_t)*base - 1;
+        }
+    }
+    symtab_free(&bases);
+
     a.zeros = new_state(&a);
     a.zeros.reached = true;
     for (size_t i = 0; i < a.slot_count; ++i) {
-        a.zeros.values[i] = whole(0, 0);
+        // A bound of an array is that of its first use; whether it exists, 0
+        a.zeros.values[i] = whole(i < first_shape ? 0 : IMPLICIT_BOUND,
+                                  i < first_shape ? 0 : IMPLICIT_BOUND);
     }
+    for (size_t k = 0; k < count; ++k) {
+        program* p = &a.programs[k];
+        const ast_symbol_table* symbols = &progs[k]->analysis.symbols;
+        for (const ast_symbol* symbol = symbols->first; symbol; symbol = symbol->next) {
+            if (p->shape_of[symbol->index] != NO_SHAPE) {
+                a.zeros.values[p->shape_of[symbol->index]] = whole(0, 0);
+            }
+        }
+    }
+    symtab_free(&ranks);
     a.summary = new_state(&a);
     a.work = new_state(&a);
     a.temp = new_state(&a);
@@ -1625,6 +1817,7 @@ void analyse_integers(ast_prog* const* progs, size_t count)
             xfree(p->blocks[i].hi_moves);
         }
         xfree(p->slot_of);
+        xfree(p->shape_of);
         xfree(p->defs);
         for (size_t i = 0; i < p->prog->analysis.cfg.count; ++i) {
             xfree((void*)p->blocks[i].returns);

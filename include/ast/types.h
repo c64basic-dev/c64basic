@@ -266,6 +266,10 @@ struct ast_expr_array {
 struct ast_expr_analysis {
     ast_line*   target;     // e_lineno: the line it refers to, NULL if none
     ast_symbol* symbol;     // e_varref, e_FN: the variable or function
+    bool        in_bounds;  // An element of an array: analyse_integers()
+                            // found that the array always exists here, with
+                            // every index within its bounds
+    bool        bounds_seen;// It was reached, and 'in_bounds' set
 };
 
 

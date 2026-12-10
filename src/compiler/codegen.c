@@ -40,6 +40,10 @@ typedef struct {
     bool            save_used;  // SAVE or VERIFY: b_program holds the program
     bool            truth_used; // b_true holds a condition, see put_if()
     bool            value_used; // b_value holds a number, see put_on()
+    bool            unchecked;  // + - * are written without a check, in a
+                                // chain that put_chain() checks at its end
+    const ast_expr* chained;    // The value of LET that put_chain() has in
+                                // b_chain, written as that
     const ast_symbol* arg_count;    // --args: NAME%, if the program uses it
     const ast_symbol* arg_strings;  // --args: NAME$(), if the program uses it
     const char*     ind;        // Indentation of the code: deeper in a block
@@ -111,6 +115,39 @@ static bool int_expr(const ast_expr* expr);
 static void put_int_expr(generator* g, const ast_expr* expr);
 
 
+// A pointer to the element of 'expr', an e_varref with indices, of the
+// array 'prefix' and its name, where the analysis found that the array
+// exists and every index is within its bounds: no check, and the offset
+// computed here, row by row, as the runtime has the elements. An index that
+// is not a C integer is rounded down by the conversion, as the runtime does
+static void put_element_within(generator* g, const ast_expr* expr, const char* prefix)
+{
+    varref_type type = expr->src.varref.type;
+    char_range name = expr->analysis.symbol->normalized->text;
+    size_t count = expr->arguments.count;
+    oprint(&g->out, "(($Z*)$Z$R.data + ", type == v_string_array ? "bstring"
+                                          : type == v_integer_array ? "integer" : "floating",
+           prefix, name);
+    for (size_t i = 1; i < count; ++i) {
+        oputc(&g->out, '(');
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const ast_expr* index = expr->arguments.items[i];
+        if (i > 0) {
+            oprint(&g->out, " * $Z$R.sizes[$N] + ", prefix, name, i);
+        }
+        oputz(&g->out, "(size_t)(");
+        if (int_expr(index)) {
+            put_int_expr(g, index);
+        } else {
+            put_expr(g, index);
+        }
+        oputz(&g->out, i > 0 ? "))" : ")");
+    }
+    oputc(&g->out, ')');
+}
+
+
 static void put_array_call(generator* g, const ast_expr* expr, const char* function)
 {
     const ast_symbol* symbol = expr->analysis.symbol;
@@ -131,6 +168,10 @@ static void put_array_call(generator* g, const ast_expr* expr, const char* funct
     const char* prefix = type == v_string_array ? "b_as_" : type == v_integer_array ? "b_ai_"
                                                                                   : "b_a_";
     size_t count = expr->arguments.count;
+    if (strcmp(function, "rt_dim") != 0 && expr->analysis.in_bounds) {
+        put_element_within(g, expr, prefix);
+        return;
+    }
     bool element = strcmp(function, "rt_dim") != 0 && (count == 1 || count == 2);
     // Indices that are all C integers are passed as such: "i" after the name
     bool ints = element;
@@ -805,6 +846,10 @@ static void put_expr(generator* g, const ast_expr* expr)
     if (expr->result != r_number) {
         unsupported_expr(g, expr);
     }
+    if (expr == g->chained) {
+        oputz(&g->out, "b_chain");
+        return;
+    }
     // A call computed first, see put_calls()
     for (size_t i = 0; i < g->call_count; ++i) {
         if (g->calls[i] == expr) {
@@ -852,8 +897,9 @@ static void put_expr(generator* g, const ast_expr* expr)
                 put_int_expr(g, expr);
                 break;
             }
-            if (no_check(expr)) {
-                // It cannot overflow or divide by zero, as the analysis found
+            if (no_check(expr) || g->unchecked) {
+                // It cannot overflow or divide by zero, as the analysis
+                // found, or the chain it is in is checked at its end
                 oputc(&g->out, '(');
                 put_expr(g, expr->arguments.items[0]);
                 oprint(&g->out, " $Z ", expr->tag == e_add ? "+" : expr->tag == e_sub ? "-"
@@ -1432,9 +1478,116 @@ static bool put_append(generator* g, const ast_expr* target, const ast_expr* val
 }
 
 
+static void put_LET(generator* g, const ast_expr* target, const ast_expr* value);
+
+
+// Whether 'expr' can neither stop the program nor have an effect: a number,
+// a variable, an element that the analysis found within its array, with
+// such indices, a C integer, or arithmetic of such without a check
+static bool errorless(const ast_expr* expr)
+{
+    if (expr->result != r_number) {
+        return false;
+    }
+    if (int_expr(expr)) {
+        return true;
+    }
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    switch (expr->tag) {
+        case e_number:
+            return true;
+        case e_varref:
+            if (expr->arguments.count == 0) {
+                return true;
+            }
+            if (!expr->analysis.in_bounds) {
+                return false;
+            }
+            for (size_t i = 0; i < expr->arguments.count; ++i) {
+                if (!errorless(arg[i])) {
+                    return false;
+                }
+            }
+            return true;
+        case e_unary_plus:
+        case e_unary_minus:
+            return errorless(arg[0]);
+        case e_add:
+        case e_sub:
+        case e_mul:
+        case e_div:
+            return no_check(expr) && errorless(arg[0]) && errorless(arg[1]);
+        default:
+            return false;
+    }
+}
+
+
+// Whether 'expr' is a chain of + - * and minus, checked or not, of what is
+// errorless(), and how many of its + - * need a check, in '*checks'. Without
+// them, nothing in it can stop the program or have an effect, and as the
+// program never has infinity or NaN, the result is infinite or NaN only if
+// one of them overflowed
+static bool is_chain(const ast_expr* expr, size_t* checks)
+{
+    if (errorless(expr)) {
+        return true;
+    }
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    switch (expr->tag) {
+        case e_unary_plus:
+        case e_unary_minus:
+            return is_chain(arg[0], checks);
+        case e_add:
+        case e_sub:
+        case e_mul:
+            *checks += no_check(expr) ? 0 : 1;
+            return is_chain(arg[0], checks) && is_chain(arg[1], checks);
+        default:
+            return false;
+    }
+}
+
+
+// LET of a number 'value' that is a chain of + - * with at least two
+// checks, to 'target', a variable or an element that the analysis found
+// within its array: computed without the checks, and then checked once,
+// which is cheaper. If it overflowed, it is computed again with them, which
+// stops the program with the error of the first overflow, as without the
+// chain: the same operations in the same order, with nothing between them
+// that could stop the program first or have an effect. Otherwise the result
+// is the same to the last bit. Returns false for any other LET
+static bool put_chain(generator* g, const ast_expr* target, const ast_expr* value)
+{
+    size_t checks = 0;
+    if (value->result != r_number || !is_chain(value, &checks) || checks < 2
+        || (target->arguments.count > 0 && !target->analysis.in_bounds)) {
+        return false;
+    }
+    const char* ind = g->ind;
+    oprint(&g->out, "$Z{\n$Z    floating b_chain = ", ind, ind);
+    g->unchecked = true;
+    put_expr(g, value);
+    g->unchecked = false;
+    oprint(&g->out, ";\n$Z    if (!isfinite(b_chain)) {\n$Z        b_chain = ", ind, ind);
+    put_expr(g, value);
+    oprint(&g->out, ";\n$Z    }\n", ind);
+    g->ind = strcmp(ind, "    ") == 0 ? "        " : "            ";
+    g->chained = value;
+    put_LET(g, target, value);
+    g->chained = NULL;
+    g->ind = ind;
+    oprint(&g->out, "$Z}\n", ind);
+    return true;
+}
+
+
 static void put_LET(generator* g, const ast_expr* target, const ast_expr* value)
 {
     if (put_append(g, target, value)) {
+        return;
+    }
+    if (!g->chained && put_chain(g, target, value)) {
         return;
     }
     if (target->tag == e_TI_dollar) {
@@ -3099,6 +3252,8 @@ static void begin_generator(generator* g, const ast_prog* prog, const char* sfx,
         g->labelled[n] = false;
     }
     g->end_used = false;
+    g->unchecked = false;
+    g->chained = NULL;
     g->locals = false;
     g->dispatch = false;
     g->end_point = false;

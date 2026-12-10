@@ -363,8 +363,22 @@ The modules:
   known, whose subroutines reach it (`find_returns()`); NEXT likewise
   matches its FOR. Bounds are widened
   to thresholds (whole numbers in the program, one off) and then narrowed
-  in rounds. The checks of a statement narrow what follows it
-  (`learn_checks()`): a divisor is not 0, an index not negative. INT(A/B)
+  in rounds. IF narrows a variable compared alone or through X+C, X-C,
+  C*X and X+X (`narrow_linear()`). The checks of a statement narrow what
+  follows it (`learn_checks()`): a divisor is not 0, an index not
+  negative. The shape of each array (whether it exists, and the bound of
+  each index) has slots of its own after those of the variables
+  (`shape_of`), for an array with the same number of indices in all the
+  programs: none at the start and after CLR and RUN, where a use gives the
+  bound 10, and DIM its bounds. An element where the array surely exists
+  and each index is from 0 to its smallest bound gets
+  `analysis.in_bounds` (`within_bounds()`), and codegen finds it without a
+  check (`put_element_within()`). A LET of a chain of + - * with more
+  than one check of overflow, of what cannot fail (`errorless()`:
+  numbers, variables, elements within their arrays, C integers), to a
+  variable or an element within its array, is computed unchecked into a
+  local `b_chain`, then `isfinite()`, and if not, computed again with
+  every check (`put_chain()`, `generator.unchecked`). INT(A/B)
   of whole numbers is whole with bounds (`int_div()`). Where the program
   never comes, nothing is known. Numbers that are not whole get bounds
   too, widened by the rounding (`real()`) and kept within 1E300, which

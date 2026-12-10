@@ -178,6 +178,18 @@ static void test_complex(void)
     analyse_integers(progs, prog_count);
     TEST(holds("A", 0, 5));
     TEST(symbol_of(1, "B") && is_range(&symbol_of(1, "B")->known, 0, 10));
+    // An array is kept by LOAD, with its bounds, but not if the programs
+    // use it with other numbers of indices
+    free_progs();
+    add_prog("10 DIM A(20):LOAD \"TWO\"\n");
+    add_prog("10 A(15)=1\n");
+    analyse_integers(progs, prog_count);
+    TEST(progs[1]->lines.items[0]->stmts.first->param.items[0]->analysis.in_bounds);
+    free_progs();
+    add_prog("10 DIM A(20):LOAD \"TWO\"\n");
+    add_prog("10 CLR:DIM A(20,20):A(15,15)=1\n");
+    analyse_integers(progs, prog_count);
+    TEST(!progs[1]->lines.items[0]->stmts.first->next->next->param.items[0]->analysis.in_bounds);
 }
 
 
@@ -197,6 +209,13 @@ static void test_flow(void)
     TEST(not_whole("B"));       // A may be a fraction
     analyse("10 READ A:IF A>2 AND A<10 THEN B=A\n20 DATA 1,5,20\n");
     TEST(holds("B", 0, 9));
+    // X+C, X-C, C*X and X+X narrow X
+    analyse("10 READ A:IF A+A>20 THEN END\n20 B=A:IF A-3<0 THEN C=A\n30 IF 4*A>=8 THEN D=A\n"
+            "40 IF A+5<=7 THEN E=A\n50 DATA 1,30\n");
+    TEST(holds("B", 0, 10));
+    TEST(holds("C", 0, 2));
+    TEST(holds("D", 0, 10));        // 0 before it is set
+    TEST(holds("E", 0, 2));
     analyse("10 FOR I=1 TO 10:FOR J=1 TO I:NEXT J,I\n");
     TEST(holds("I", 0, 11));
     TEST(holds("J", 0, 11));
@@ -241,6 +260,46 @@ static void test_division(void)
 }
 
 
+// The element of 'n'th statement of line 'line', counted from 0, as its
+// first parameter
+static const ast_expr* element_of(size_t line, size_t n)
+{
+    const ast_stmt* stmt = progs[0]->lines.items[line]->stmts.first;
+    for (size_t i = 0; i < n; ++i) {
+        stmt = stmt->next;
+    }
+    return stmt->param.items[0];
+}
+
+
+// An element is within its array where the array surely exists and each
+// index is from 0 to its bound: after DIM, with its bounds, or after a use,
+// with 10; CLR and RUN take away an array
+static void test_bounds(void)
+{
+    analyse("10 DIM A(20):FOR I=0 TO 20:A(I)=1:NEXT\n");
+    TEST(element_of(0, 2)->analysis.in_bounds);
+    analyse("10 DIM A(20):FOR I=0 TO 21:A(I)=1:NEXT\n");
+    TEST(!element_of(0, 2)->analysis.in_bounds);     // 21 is beyond
+    analyse("10 DIM A(20):FOR I=-1 TO 20:A(I)=1:NEXT\n");
+    TEST(!element_of(0, 2)->analysis.in_bounds);     // -1 is below
+    // The first use makes the array, with 10, so a later one is within it
+    analyse("10 A(1)=1:A(10)=2:A(11)=3\n");
+    TEST(!element_of(0, 0)->analysis.in_bounds);
+    TEST(element_of(0, 1)->analysis.in_bounds);
+    TEST(!element_of(0, 2)->analysis.in_bounds);
+    // CLR takes it away
+    analyse("10 DIM A(20):A(5)=1:CLR:A(5)=2\n");
+    TEST(element_of(0, 1)->analysis.in_bounds);
+    TEST(!element_of(0, 3)->analysis.in_bounds);
+    // Two DIM give the smaller bounds
+    analyse("10 READ X:IF X THEN DIM A(5,30):GOTO 30\n20 DIM A(9,20)\n30 A(5,20)=1:A(6,20)=2\n"
+            "40 DATA 0,1\n");
+    TEST(progs[0]->lines.items[2]->stmts.first->param.items[0]->analysis.in_bounds);
+    TEST(!progs[0]->lines.items[2]->stmts.first->next->param.items[0]->analysis.in_bounds);
+}
+
+
 // Bounds of numbers that are not whole, which only tell that a value is
 // far from an overflow, and so are widened by the rounding
 static void test_real(void)
@@ -273,6 +332,7 @@ void test_integers(void)
     test_complex();
     test_flow();
     test_division();
+    test_bounds();
     test_real();
     free_progs();
 }
