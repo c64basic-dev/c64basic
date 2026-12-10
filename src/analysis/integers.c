@@ -78,6 +78,8 @@ typedef struct {
     bool                    next_reached;   // The same, in a round of narrowing
     range                   next_limit;
     range                   next_step;
+    size_t                  limit_slot;     // The slot of its limit, NO_PAIR if none
+    bool                    in_sub;         // It may be done in a subroutine
 } for_loop;
 
 
@@ -110,6 +112,9 @@ typedef struct {
     for_loop*               fors;
     size_t                  for_count;
     block_info*             blocks;
+    const ast_stmt**        limit_fors;     // FOR with a slot of its limit
+    size_t*                 limit_slots;
+    size_t                  limit_count;
 } program;
 
 
@@ -119,6 +124,21 @@ typedef struct {
 // gives it then: IMPLICIT_BOUND
 #define NO_SHAPE        SIZE_MAX
 #define IMPLICIT_BOUND  10
+
+
+// The difference X-Y of a pair of variables is in a slot of its own, after
+// those of the shapes, so IF J<=G tells that J-G is at least 1. The pairs are
+// those that the programs compare or subtract, at most MAX_PAIRS. A FOR
+// with a limit Y+C has a slot of its own for the limit, L, after the shapes,
+// with the pairs of its variable and L, and of L and Y: NEXT tells that the
+// variable is at most L, so in FOR J=1 TO I, J-I is at most 0
+typedef struct {
+    size_t  x;
+    size_t  y;
+} pair;
+
+#define MAX_PAIRS   64
+#define NO_PAIR     SIZE_MAX
 
 
 // What the analysis is doing
@@ -150,6 +170,10 @@ typedef struct {
     double*     thresholds; // Whole numbers in the program, and one off
     size_t      threshold_count;
     size_t      threshold_cap;
+    pair        pairs[MAX_PAIRS];
+    size_t      pair_count;
+    size_t      first_pair; // The slot of the difference of the first pair
+    size_t      first_limit;    // The slot of the first limit of a FOR
 } analysis;
 
 
@@ -467,12 +491,52 @@ static bool widen_into(const analysis* a, block_info* b, const state* from)
 //-----------------------------------------------------------------------------
 
 static range eval(analysis* a, const program* p, state* s, const ast_expr* expr);
+static bool is_scalar(const ast_expr* expr);
 
 
 // The slot of the variable of the e_varref 'expr' in 'p'
 static size_t slot_of(const program* p, const ast_expr* expr)
 {
     return p->slot_of[expr->analysis.symbol->index];
+}
+
+
+// The slot of the difference of the variables of the slots 'x' and 'y',
+// NO_PAIR if none; '*negated' if it is Y-X
+static size_t find_pair(const analysis* a, size_t x, size_t y, bool* negated)
+{
+    for (size_t i = 0; i < a->pair_count; ++i) {
+        if ((a->pairs[i].x == x && a->pairs[i].y == y)
+                || (a->pairs[i].x == y && a->pairs[i].y == x)) {
+            *negated = a->pairs[i].x != x;
+            return a->first_pair + i;
+        }
+    }
+    return NO_PAIR;
+}
+
+
+// What is known of X-Y in 's' from the slot of the pair, if there is one,
+// and both are whole, so X-Y is exact; else any number
+static range known_difference(const analysis* a, const state* s, size_t x, size_t y)
+{
+    bool negated;
+    size_t k = find_pair(a, x, y, &negated);
+    if (k == NO_PAIR || !s->values[x].whole || !s->values[y].whole) {
+        return not_whole();
+    }
+    range d = s->values[k];
+    return negated ? neg(d) : d;
+}
+
+
+// 'r', with the bounds of 'known' where they are closer. Both hold, so
+// they meet, unless the place is never reached
+static range meet(range r, range known)
+{
+    double lo = known.lo > r.lo ? known.lo : r.lo;
+    double hi = known.hi < r.hi ? known.hi : r.hi;
+    return lo <= hi ? exactly(r.whole, lo, hi) : r;
 }
 
 
@@ -536,8 +600,13 @@ static range eval(analysis* a, const program* p, state* s, const ast_expr* expr)
             return neg(eval(a, p, s, arg[0]));
         case e_add:
             return add(eval(a, p, s, arg[0]), eval(a, p, s, arg[1]));
-        case e_sub:
-            return add(eval(a, p, s, arg[0]), neg(eval(a, p, s, arg[1])));
+        case e_sub: {
+            range r = add(eval(a, p, s, arg[0]), neg(eval(a, p, s, arg[1])));
+            if (is_scalar(arg[0]) && is_scalar(arg[1]) && r.whole) {
+                r = meet(r, known_difference(a, s, slot_of(p, arg[0]), slot_of(p, arg[1])));
+            }
+            return r;
+        }
         case e_mul:
             return mul(eval(a, p, s, arg[0]), eval(a, p, s, arg[1]));
         case e_NOT: {
@@ -808,8 +877,96 @@ static void narrow_linear(state* s, const program* p, const ast_expr* expr, expr
 }
 
 
+// Whether 'expr' is a variable plus a whole constant: X, X+C, C+X or X-C.
+// The slot of X in '*slot', and C in '*c'
+static bool var_plus_constant(const program* p, const ast_expr* expr, size_t* slot, double* c)
+{
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    *c = 0;
+    if (expr->tag == e_unary_plus) {
+        return var_plus_constant(p, arg[0], slot, c);
+    }
+    if (expr->tag == e_add && is_scalar(arg[0]) && whole_constant(arg[1], c)) {
+        expr = arg[0];
+    } else if (expr->tag == e_add && is_scalar(arg[1]) && whole_constant(arg[0], c)) {
+        expr = arg[1];
+    } else if (expr->tag == e_sub && is_scalar(arg[0]) && whole_constant(arg[1], c)) {
+        *c = -*c;
+        expr = arg[0];
+    }
+    if (!is_scalar(expr)) {
+        return false;
+    }
+    *slot = slot_of(p, expr);
+    return true;
+}
+
+
+// X-Y 'tag' 'c', where X and Y are whole, narrows the difference of the
+// pair of X and Y, if they are one
+static void narrow_difference(analysis* a, state* s, size_t x, size_t y, expr_tag tag, double c)
+{
+    bool negated;
+    size_t k = find_pair(a, x, y, &negated);
+    if (k == NO_PAIR || !s->values[x].whole || !s->values[y].whole) {
+        return;
+    }
+    // The difference of whole numbers is whole
+    range* d = &s->values[k];
+    if (!d->whole) {
+        *d = whole(-round_down(-d->lo), round_down(d->hi));
+    }
+    narrow_var(s, k, negated ? mirrored(tag) : tag, whole(negated ? -c : c, negated ? -c : c));
+}
+
+
+// What the differences X-V and V-Y tell of X-Y, for each pair of X and Y
+// where X-V and V-Y are known
+static void close_through(analysis* a, state* s, size_t x, size_t v)
+{
+    if (!s->reached) {
+        return;
+    }
+    range xv = known_difference(a, s, x, v);
+    if (!xv.whole) {
+        return;
+    }
+    for (size_t i = 0; i < a->pair_count; ++i) {
+        const pair* q = &a->pairs[i];
+        if (q->x != x && q->y != x) {
+            continue;
+        }
+        size_t y = q->x == x ? q->y : q->x;
+        range vy = known_difference(a, s, v, y);
+        if (y == v || !vy.whole) {
+            continue;
+        }
+        range d = add(xv, vy);
+        range* slot = &s->values[a->first_pair + i];
+        *slot = meet(*slot, q->x == x ? d : neg(d));
+    }
+}
+
+
+// X+C1 'tag' Y+C2 narrows X-Y, if they are a pair and whole: X-Y 'tag'
+// C2-C1
+static void narrow_pair(analysis* a, const program* p, state* s, const ast_expr* left,
+                        const ast_expr* right, expr_tag tag)
+{
+    size_t x, y;
+    double c1, c2;
+    if (!var_plus_constant(p, left, &x, &c1) || !var_plus_constant(p, right, &y, &c2) || x == y) {
+        return;
+    }
+    if (exact(c2 - c1)) {
+        narrow_difference(a, s, x, y, tag, c2 - c1);
+    }
+}
+
+
 // The variables 's' where the condition 'cond' is 'truth': narrowed by
-// comparisons of a variable, as in IF K<1000, or of X+C, X-C, C*X or X+X
+// comparisons of a variable, as in IF K<1000, or of X+C, X-C, C*X or X+X,
+// and the difference of a pair, as in IF J<=G
 static void narrow(analysis* a, const program* p, state* s, const ast_expr* cond, bool truth)
 {
     const ast_expr* const* arg = (const ast_expr* const*)cond->arguments.items;
@@ -828,6 +985,9 @@ static void narrow(analysis* a, const program* p, state* s, const ast_expr* cond
             range right = eval(a, p, s, arg[1]);
             narrow_linear(s, p, arg[0], tag, right);
             narrow_linear(s, p, arg[1], mirrored(tag), left);
+            if (s->reached) {
+                narrow_pair(a, p, s, arg[0], arg[1], tag);
+            }
             return;
         }
         case e_AND:
@@ -937,9 +1097,90 @@ static void write_expr(analysis* a, const program* p, state* s, ast_expr* expr)
 }
 
 
-// A value 'r' is put into the variable of 'target', an e_varref. A variable
-// then holds it; an array holds it besides what it did, in another element
-static void assign(analysis* a, const program* p, state* s, const ast_expr* target, range r)
+// What 'expr' minus the variable of the slot 'other' is in 's', from what is
+// known of differences: Y+T minus Y is T, and X+T minus Y is X-Y plus T, if
+// X and Y are a pair. Not whole if not known
+static range minus_var(analysis* a, const program* p, state* s, const ast_expr* expr,
+                       size_t other, int depth)
+{
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    if (depth > 8 || !s->values[other].whole) {
+        return not_whole();
+    }
+    switch (expr->tag) {
+        case e_unary_plus:
+            return minus_var(a, p, s, arg[0], other, depth + 1);
+        case e_varref:
+            if (!is_scalar(expr)) {
+                return not_whole();
+            }
+            if (slot_of(p, expr) == other) {
+                return whole(0, 0);
+            }
+            return known_difference(a, s, slot_of(p, expr), other);
+        case e_add: {
+            range d = minus_var(a, p, s, arg[0], other, depth + 1);
+            if (d.whole) {
+                return add(d, eval(a, p, s, arg[1]));
+            }
+            d = minus_var(a, p, s, arg[1], other, depth + 1);
+            return d.whole ? add(eval(a, p, s, arg[0]), d) : d;
+        }
+        case e_sub: {
+            range d = minus_var(a, p, s, arg[0], other, depth + 1);
+            return d.whole ? add(d, neg(eval(a, p, s, arg[1]))) : d;
+        }
+        default:
+            return not_whole();
+    }
+}
+
+
+// The variable of the slot 'k' gets the values 'r' in 's', and each pair
+// of it the difference: from the variables, and what 'found' tells of it,
+// for each pair, if it is whole
+static void set_var(analysis* a, state* s, size_t k, range r, const range* found)
+{
+    s->values[k] = r;
+    for (size_t i = 0; i < a->pair_count; ++i) {
+        const pair* q = &a->pairs[i];
+        if (q->x != k && q->y != k) {
+            continue;
+        }
+        size_t other = q->x == k ? q->y : q->x;
+        range d = add(r, neg(s->values[other]));
+        if (found[i].whole) {
+            d = meet(found[i], d);
+        }
+        s->values[a->first_pair + i] = q->x == k ? d : neg(d);
+    }
+}
+
+
+// The slot 'k' gets 'r', from 'value', or NULL if not from an expression,
+// with what the value tells of the differences of its pairs
+static void set_from(analysis* a, const program* p, state* s, size_t k, range r,
+                     const ast_expr* value)
+{
+    // What the value minus the other of each pair is, before it is set.
+    // Whole, so it is exact, also as an integer
+    range found[MAX_PAIRS];
+    for (size_t i = 0; i < a->pair_count; ++i) {
+        const pair* q = &a->pairs[i];
+        found[i] = not_whole();
+        if (value && (q->x == k || q->y == k)) {
+            found[i] = minus_var(a, p, s, value, q->x == k ? q->y : q->x, 0);
+        }
+    }
+    set_var(a, s, k, r, found);
+}
+
+
+// A value 'r' is put into the variable of 'target', an e_varref, from
+// 'value', or NULL if it is not from an expression. A variable then holds
+// it; an array holds it besides what it did, in another element
+static void assign(analysis* a, const program* p, state* s, const ast_expr* target, range r,
+                   const ast_expr* value)
 {
     varref_type type = target->src.varref.type;
     if (type == v_integer || type == v_integer_array) {
@@ -949,7 +1190,11 @@ static void assign(analysis* a, const program* p, state* s, const ast_expr* targ
     if (a->phase == writing) {
         a->summary.values[k] = join(a->summary.values[k], r);
     }
-    s->values[k] = target->arguments.count > 0 ? join(s->values[k], r) : r;
+    if (target->arguments.count > 0) {
+        s->values[k] = join(s->values[k], r);
+        return;
+    }
+    set_from(a, p, s, k, r, value);
 }
 
 
@@ -1066,7 +1311,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
     switch (stmt->tag) {
         case s_LET:
             if (param[0]->tag == e_varref && param[0]->result == r_number) {
-                assign(a, p, s, param[0], eval(a, p, s, param[1]));
+                assign(a, p, s, param[0], eval(a, p, s, param[1]), param[1]);
             }
             break;
         case s_FOR: {
@@ -1075,7 +1320,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
             write_expr(a, p, s, param[1]);
             range start = eval(a, p, s, param[1]);
             learn_checks(a, p, s, param[1]);
-            assign(a, p, s, param[0], start);
+            assign(a, p, s, param[0], start, param[1]);
             for (size_t i = 2; i < count; ++i) {
                 write_expr(a, p, s, param[i]);
             }
@@ -1084,13 +1329,17 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
             }
             range limit = eval(a, p, s, param[2]);
             range step = count > 3 ? eval(a, p, s, param[3]) : whole(1, 1);
-            record_for(a, for_of(p, stmt->analysis.block->index), limit, step);
+            for_loop* f = for_of(p, stmt->analysis.block->index);
+            if (f->limit_slot != NO_PAIR) {
+                set_from(a, p, s, f->limit_slot, limit, param[2]);
+            }
+            record_for(a, f, limit, step);
             break;
         }
         case s_READ:
             for (size_t i = 0; i < count; ++i) {
                 if (param[i]->result == r_number) {
-                    assign(a, p, s, param[i], a->data);
+                    assign(a, p, s, param[i], a->data, NULL);
                 }
             }
             break;
@@ -1099,7 +1348,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
             // A digit is its value, and other keys 0, or an error
             for (size_t i = stmt->tag == s_GET_hash ? 1 : 0; i < count; ++i) {
                 if (param[i]->result == r_number) {
-                    assign(a, p, s, param[i], whole(0, 9));
+                    assign(a, p, s, param[i], whole(0, 9), NULL);
                 }
             }
             break;
@@ -1107,7 +1356,7 @@ static void run_stmt(analysis* a, program* p, state* s, ast_stmt* stmt)
         case s_INPUT_hash:
             for (size_t i = stmt->tag == s_INPUT_hash ? 1 : 0; i < count; ++i) {
                 if (param[i]->tag == e_varref && param[i]->result == r_number) {
-                    assign(a, p, s, param[i], not_whole());
+                    assign(a, p, s, param[i], not_whole(), NULL);
                 }
             }
             break;
@@ -1176,13 +1425,23 @@ static void push_edges(analysis* a, program* p, const ast_basic_block* block, ed
 
 
 // NEXT of the FOR 'f' in 's': the loop goes on if the variable has not
-// passed the limit in the direction of the step, else it is done
-static void narrow_loop(state* s, const for_loop* f, bool goes_on)
+// passed the limit in the direction of the step, else it is done. With a
+// slot of the limit, its difference from the variable narrows too, and
+// what that tells of the differences of the variable from others
+static void narrow_loop(analysis* a, state* s, const for_loop* f, bool goes_on)
 {
+    expr_tag tag;
     if (f->step.lo > 0) {
-        narrow_var(s, f->slot, goes_on ? e_le : e_gt, f->limit);
+        tag = goes_on ? e_le : e_gt;
     } else if (f->step.hi < 0) {
-        narrow_var(s, f->slot, goes_on ? e_ge : e_lt, f->limit);
+        tag = goes_on ? e_ge : e_lt;
+    } else {
+        return;
+    }
+    narrow_var(s, f->slot, tag, f->limit);
+    if (f->limit_slot != NO_PAIR && s->reached) {
+        narrow_difference(a, s, f->slot, f->limit_slot, tag, 0);
+        close_through(a, s, f->slot, f->limit_slot);
     }
 }
 
@@ -1222,15 +1481,25 @@ static void run_next(analysis* a, program* p, const ast_basic_block* block, cons
             state* t = &a->temp;
             copy_state(a, t, s);
             range value = add(t->values[f->slot], f->step);
-            t->values[f->slot] = f->integer ? as_integer(value) : value;
+            // The differences of its pairs move by the step
+            range found[MAX_PAIRS];
+            for (size_t j = 0; j < a->pair_count; ++j) {
+                const pair* q = &a->pairs[j];
+                found[j] = not_whole();
+                if (q->x == f->slot || q->y == f->slot) {
+                    size_t other = q->x == f->slot ? q->y : q->x;
+                    found[j] = add(known_difference(a, t, f->slot, other), f->step);
+                }
+            }
+            set_var(a, t, f->slot, f->integer ? as_integer(value) : value, found);
             if (a->phase == writing) {
                 a->summary.values[f->slot] = join(a->summary.values[f->slot],
                                                   t->values[f->slot]);
             }
             copy_state(a, &a->edge, t);
-            narrow_loop(&a->edge, f, false);
+            narrow_loop(a, &a->edge, f, false);
             join_into(a, &a->done, &a->edge);
-            narrow_loop(t, f, true);
+            narrow_loop(a, t, f, true);
             if (f->loop) {
                 push(a, p, f->loop->index, t);
             }
@@ -1285,6 +1554,14 @@ static void run_block(analysis* a, program* p, size_t k)
             push_edges(a, p, block, edge_resume, s);
             break;
         case s_RETURN: {
+            // A FOR in the subroutine may have set its limit, and RETURN
+            // took it away, so an earlier one of the same FOR may go on
+            // with another limit: what NEXT knows of the limit is gone
+            for (size_t i = 0; i < p->for_count; ++i) {
+                if (p->fors[i].in_sub && p->fors[i].limit_slot != NO_PAIR) {
+                    set_from(a, p, s, p->fors[i].limit_slot, not_whole(), NULL);
+                }
+            }
             // After the GOSUB that analyse_stack() found it may go back to,
             // or if the stack is not known, those that find_returns() found
             const ast_matches* m = last->analysis.matches;
@@ -1458,6 +1735,9 @@ static void find_returns(program* p)
 }
 
 
+static size_t limit_slot_of(const program* p, const ast_stmt* stmt);
+
+
 // The blocks, FOR and return points of 'p'
 static void collect_blocks(analysis* a, program* p)
 {
@@ -1491,9 +1771,50 @@ static void collect_blocks(analysis* a, program* p)
             }
             f->reached = false;
             f->next_reached = false;
+            f->limit_slot = limit_slot_of(p, last);
         }
     }
     find_returns(p);
+    // Which FOR may be done in a subroutine: all that can be reached from
+    // where a GOSUB goes
+    bool* in_sub = xcalloc_array(bool, cfg->count + 1);
+    size_t* todo = xmalloc_array(size_t, cfg->count + 1);
+    size_t count = 0;
+    for (size_t k = 0; k < cfg->count; ++k) {
+        const ast_basic_block* block = cfg->blocks[k];
+        for (size_t e = 0; e < block->edge_count; ++e) {
+            const ast_basic_block* target = block->edges[e].target;
+            if (block->edges[e].kind == edge_call && target && !in_sub[target->index]) {
+                in_sub[target->index] = true;
+                todo[count++] = target->index;
+            }
+        }
+    }
+    while (count > 0) {
+        const ast_basic_block* block = cfg->blocks[todo[--count]];
+        for (size_t e = 0; e < block->edge_count; ++e) {
+            const ast_basic_block* target = block->edges[e].target;
+            if (target && !in_sub[target->index]) {
+                in_sub[target->index] = true;
+                todo[count++] = target->index;
+            }
+        }
+        // NEXT may go on in the loop of any FOR, as in find_returns()
+        if (block->stmts[block->count - 1]->tag == s_NEXT) {
+            for (size_t i = 0; i < p->for_count; ++i) {
+                const ast_basic_block* loop = p->fors[i].loop;
+                if (loop && !in_sub[loop->index]) {
+                    in_sub[loop->index] = true;
+                    todo[count++] = loop->index;
+                }
+            }
+        }
+    }
+    for (size_t i = 0; i < p->for_count; ++i) {
+        p->fors[i].in_sub = in_sub[p->fors[i].block];
+    }
+    xfree(todo);
+    xfree(in_sub);
 }
 
 
@@ -1529,6 +1850,110 @@ static void collect_thresholds(void* user, ast_stmt* stmt)
 {
     for (size_t i = 0; i < stmt->param.count; ++i) {
         ast_visit_expr(stmt->param.items[i], collect_threshold, NULL, user);
+    }
+}
+
+
+// The search for pairs: the analysis, the program, and which slots are
+// parameters of DEF FN, which FN sets without its pairs
+typedef struct {
+    analysis*       a;
+    const program*  p;
+    bool*           is_param;
+} pair_search;
+
+
+static void collect_param(void* user, ast_stmt* stmt)
+{
+    pair_search* search = (pair_search*)user;
+    if (stmt->tag == s_DEF) {
+        const ast_expr* fn = stmt->param.items[0];
+        if (fn->arguments.count > 0) {
+            search->is_param[slot_of(search->p, fn->arguments.items[0])] = true;
+        }
+    }
+}
+
+
+static void add_pair(pair_search* search, size_t x, size_t y)
+{
+    analysis* a = search->a;
+    bool negated;
+    if (x == y || search->is_param[x] || search->is_param[y] || a->pair_count == MAX_PAIRS
+            || find_pair(a, x, y, &negated) != NO_PAIR) {
+        return;
+    }
+    a->pairs[a->pair_count].x = x;
+    a->pairs[a->pair_count].y = y;
+    ++a->pair_count;
+}
+
+
+// The pairs of 'expr': X+C1 compared to Y+C2, and X-Y
+static void collect_pair(void* user, ast_expr* expr)
+{
+    pair_search* search = (pair_search*)user;
+    const program* p = search->p;
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    size_t x, y;
+    double c;
+    if (is_comparison(expr->tag) && arg[0]->result == r_number
+            && var_plus_constant(p, arg[0], &x, &c) && var_plus_constant(p, arg[1], &y, &c)) {
+        add_pair(search, x, y);
+    } else if (expr->tag == e_sub && is_scalar(arg[0]) && is_scalar(arg[1])) {
+        add_pair(search, slot_of(p, arg[0]), slot_of(p, arg[1]));
+    }
+}
+
+
+// The slot of the limit of the FOR 'stmt' of 'p', NO_PAIR if none
+static size_t limit_slot_of(const program* p, const ast_stmt* stmt)
+{
+    for (size_t i = 0; i < p->limit_count; ++i) {
+        if (p->limit_fors[i] == stmt) {
+            return p->limit_slots[i];
+        }
+    }
+    return NO_PAIR;
+}
+
+
+// A FOR with a limit Y+C of a variable gets a slot of the limit
+static void collect_limit(void* user, ast_stmt* stmt)
+{
+    pair_search* search = (pair_search*)user;
+    program* p = (program*)search->p;
+    size_t y;
+    double c;
+    if (stmt->tag != s_FOR || !is_scalar(stmt->param.items[0])
+            || !var_plus_constant(p, stmt->param.items[2], &y, &c)) {
+        return;
+    }
+    p->limit_fors = (const ast_stmt**)xrealloc((void*)p->limit_fors,
+                                               alloc_mul(p->limit_count + 1, sizeof(ast_stmt*)));
+    p->limit_slots = (size_t*)xrealloc(p->limit_slots,
+                                       alloc_mul(p->limit_count + 1, sizeof(size_t)));
+    p->limit_fors[p->limit_count] = stmt;
+    p->limit_slots[p->limit_count] = search->a->slot_count++;
+    ++p->limit_count;
+}
+
+
+static void collect_pairs(void* user, ast_stmt* stmt)
+{
+    pair_search* search = (pair_search*)user;
+    size_t limit = limit_slot_of(search->p, stmt);
+    if (limit != NO_PAIR) {
+        // The variable and its limit, then the limit and Y
+        size_t y;
+        double c;
+        add_pair(search, slot_of(search->p, stmt->param.items[0]), limit);
+        if (var_plus_constant(search->p, stmt->param.items[2], &y, &c)) {
+            add_pair(search, limit, y);
+        }
+    }
+    for (size_t i = 0; i < stmt->param.count; ++i) {
+        ast_visit_expr(stmt->param.items[i], collect_pair, NULL, user);
     }
 }
 
@@ -1748,12 +2173,33 @@ void analyse_integers(ast_prog* const* progs, size_t count)
     }
     symtab_free(&bases);
 
+    // The limits of FOR, then the pairs, of variables that are not
+    // parameters
+    a.first_limit = a.slot_count;
+    for (size_t k = 0; k < count; ++k) {
+        pair_search search = { &a, &a.programs[k], NULL };
+        ast_visit_stmts(progs[k], collect_limit, &search);
+    }
+    bool* is_param = xcalloc_array(bool, a.slot_count + 1);
+    for (size_t k = 0; k < count; ++k) {
+        pair_search search = { &a, &a.programs[k], is_param };
+        ast_visit_stmts(progs[k], collect_param, &search);
+    }
+    for (size_t k = 0; k < count; ++k) {
+        pair_search search = { &a, &a.programs[k], is_param };
+        ast_visit_stmts(progs[k], collect_pairs, &search);
+    }
+    xfree(is_param);
+    a.first_pair = a.slot_count;
+    a.slot_count += a.pair_count;
+
     a.zeros = new_state(&a);
     a.zeros.reached = true;
     for (size_t i = 0; i < a.slot_count; ++i) {
-        // A bound of an array is that of its first use; whether it exists, 0
-        a.zeros.values[i] = whole(i < first_shape ? 0 : IMPLICIT_BOUND,
-                                  i < first_shape ? 0 : IMPLICIT_BOUND);
+        // A bound of an array is that of its first use; whether it exists,
+        // 0, as are the variables and their differences
+        bool bound = i >= first_shape && i < a.first_limit;
+        a.zeros.values[i] = whole(bound ? IMPLICIT_BOUND : 0, bound ? IMPLICIT_BOUND : 0);
     }
     for (size_t k = 0; k < count; ++k) {
         program* p = &a.programs[k];
@@ -1789,6 +2235,14 @@ void analyse_integers(ast_prog* const* progs, size_t count)
             range r = literal(&item->number);
             a.data = any_data ? join(a.data, r) : r;
             any_data = true;
+            // A whole number of DATA is a threshold, as READ N gives a
+            // limit of FOR such as N: else a loop of FOR in a loop, which
+            // keeps its variable, keeps it widened to no bound
+            if (r.whole && r.lo == r.hi) {
+                add_threshold(&a, r.lo - 1);
+                add_threshold(&a, r.lo);
+                add_threshold(&a, r.lo + 1);
+            }
         }
     }
 
@@ -1818,6 +2272,8 @@ void analyse_integers(ast_prog* const* progs, size_t count)
         }
         xfree(p->slot_of);
         xfree(p->shape_of);
+        xfree((void*)p->limit_fors);
+        xfree(p->limit_slots);
         xfree(p->defs);
         for (size_t i = 0; i < p->prog->analysis.cfg.count; ++i) {
             xfree((void*)p->blocks[i].returns);

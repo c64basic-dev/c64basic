@@ -299,6 +299,94 @@ static void test_bounds(void)
     TEST(!progs[0]->lines.items[2]->stmts.first->next->param.items[0]->analysis.in_bounds);
 }
 
+// The value of the LET that is the 'n'th statement of line 'line' of
+// program 'k', counted from 0
+static const ast_known_int* value_of(size_t k, size_t line, size_t n)
+{
+    const ast_stmt* stmt = progs[k]->lines.items[line]->stmts.first;
+    for (size_t i = 0; i < n; ++i) {
+        stmt = stmt->next;
+    }
+    return &stmt->param.items[1]->known.number.int_val;
+}
+
+
+// The difference of two variables that are compared or subtracted is known:
+// IF narrows it, and each way of setting either of them changes it
+static void test_pairs(void)
+{
+    const char* data = "90 DATA 1,9,5,2,8\n";
+    char source[200];
+    // J>G is J-G from 1, and then J=J-G is from 1
+    snprintf(source, sizeof source, "10 READ J,G:IF J<=G THEN END\n20 D=J-G:J=J-G:E=J\n%s", data);
+    analyse(source);
+    TEST(is_range(value_of(0, 1, 0), 1, 8));
+    TEST(is_range(value_of(0, 1, 2), 1, 8));
+    // With constants on both sides; and with an integer variable
+    snprintf(source, sizeof source, "10 READ J%%,G:IF J%%+1>G-2 THEN END\n20 D=J%%-G\n%s", data);
+    analyse(source);
+    TEST(is_range(value_of(0, 1, 0), -8, -3));
+    // G=G+5 moves the difference by 5
+    snprintf(source, sizeof source, "10 READ J,G:IF J<=G THEN END\n20 G=G+5:D=J-G\n%s", data);
+    analyse(source);
+    TEST(is_range(value_of(0, 1, 1), -4, 3));
+    // READ, INPUT, GET and CLR set G without the difference
+    snprintf(source, sizeof source, "10 READ J,G:IF J<=G THEN END\n20 READ G:D=J-G\n%s", data);
+    analyse(source);
+    TEST(is_range(value_of(0, 1, 1), -7, 8));
+    analyse("10 READ J,G:IF J<=G THEN END\n20 GET G:D=J-G\n90 DATA 1,9,5,2,8\n");
+    TEST(is_range(value_of(0, 1, 1), -7, 9));
+    analyse("10 READ J,G:IF J<=G THEN END\n20 INPUT G:D=J-G\n90 DATA 1,9,5,2,8\n");
+    TEST(!value_of(0, 1, 1)->good);
+    analyse("10 READ J,G:IF J<=G THEN END\n20 CLR:D=J-G\n90 DATA 1,9,5,2,8\n");
+    TEST(is_range(value_of(0, 1, 1), 0, 0));
+    // FOR sets it, and NEXT adds the step
+    analyse("10 FOR I=1 TO 10:FOR J=I TO 10:D=J-I:NEXT J,I\n");
+    TEST(is_range(value_of(0, 0, 2), 0, 9));
+    // Not of a parameter of DEF FN, which FN sets
+    analyse("10 DEF FN F(X)=X-G:READ G:X=G+1:D=FN F(G)\n20 DATA 1,5\n");
+    TEST(is_range(value_of(0, 0, 3), -4, 4));
+    // Numbers that are not whole have no exact difference
+    analyse("10 INPUT J,G:IF J<=G THEN END\n20 D=J-G\n");
+    TEST(!value_of(0, 1, 0)->good);
+    // The programs of a complex share the differences
+    free_progs();
+    add_prog("10 READ J,G:J=G+1:LOAD \"TWO\"\n20 DATA 1,5\n");
+    add_prog("10 D=J-G\n");
+    analyse_integers(progs, prog_count);
+    TEST(is_range(value_of(1, 0, 0), 1, 1));
+    // An index from the difference is within the array, as in a Shell sort
+    analyse("10 N=100:DIM A(N):READ G:IF G<1 THEN END\n20 FOR I=G+1 TO N:J=I\n"
+            "30 IF J<=G THEN 50\n40 A(J-G)=1:J=J-G:GOTO 30\n50 A(J)=1:NEXT\n60 DATA 1,50\n");
+    TEST(element_of(3, 0)->analysis.in_bounds);
+    TEST(element_of(4, 0)->analysis.in_bounds);
+}
+
+// FOR with a limit Y+C keeps the limit, so NEXT tells that the variable is
+// at most the limit, and so how far it is from Y
+static void test_limits(void)
+{
+    analyse("10 READ N:FOR I=1 TO N:FOR J=1 TO I:D=I-J:NEXT J,I\n20 DATA 1,9\n");
+    TEST(is_range(value_of(0, 0, 3), 0, 8));
+    // The loop is done once also when the limit is less than the start
+    analyse("10 READ K:FOR J=1 TO K:D=K-J:NEXT\n20 DATA 0,5\n");
+    TEST(is_range(value_of(0, 0, 2), -1, 4));
+    // Y may change in the loop; the limit stays
+    analyse("10 READ K:FOR J=1 TO K:K=K-3:D=K-J:NEXT\n20 DATA 10\n");
+    TEST(value_of(0, 0, 3)->min_value < -2);
+    // A GOSUB in the loop keeps it; RETURN in a subroutine with the loop
+    // takes it away, as an earlier FOR of it may go on, with another limit
+    analyse("10 READ K:FOR J=1 TO K:GOSUB 200:D=K-J:NEXT:END\n200 RETURN\n300 DATA 3,9\n");
+    TEST(is_range(value_of(0, 0, 3), 0, 8));
+    analyse("10 GOSUB 100:END\n100 READ K:FOR J=1 TO K:GOSUB 200:D=K-J:NEXT:RETURN\n"
+            "200 RETURN\n300 DATA 3,9\n");
+    TEST(value_of(0, 1, 3)->min_value < 0);
+    // A number of DATA stops the widening, so the outer variable of two
+    // loops, with a limit from READ, gets its bound back
+    analyse("10 READ N:FOR I=1 TO N:FOR J=1 TO 3:E=I:NEXT J,I\n20 DATA 1,9\n");
+    TEST(holds("E", 0, 9));
+}
+
 
 // Bounds of numbers that are not whole, which only tell that a value is
 // far from an overflow, and so are widened by the rounding
@@ -333,6 +421,8 @@ void test_integers(void)
     test_flow();
     test_division();
     test_bounds();
+    test_pairs();
+    test_limits();
     test_real();
     free_progs();
 }

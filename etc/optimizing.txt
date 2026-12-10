@@ -17,8 +17,13 @@ An element of an array is found without a check where the compiler can
 show that the array exists and every index is within it: after DIM, in a
 loop such as FOR I=1 TO N with N no more than the bound, or after
 IF I+I>N THEN ... as the sieve of Eratosthenes has it. This makes a loop
-over a matrix several times as fast. Where it cannot show it, as for
-A(J-G), which is within A only because J is more than G, the check stays.
+over a matrix several times as fast. The compiler also follows the
+difference of two variables that the program compares or subtracts, so
+after IF J<=G THEN ... it knows that J-G is at least 1, and A(J-G) in a
+Shell sort needs no check either. It keeps the limit of a FOR such as
+FOR J=1 TO I, so in the loop, I-J is not negative, and A(I-J) needs no
+check. Where it cannot show it, the check
+stays.
 
 A LET of + - * that needs more than one check of overflow, as
 S=S+A(I,K)*B(K,J), is computed without them and checked once at the end:

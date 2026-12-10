@@ -40,15 +40,25 @@
 // can have there, gets 'analysis.in_bounds', at all places it is reached,
 // so it can be found without a check.
 //
+// It also follows the difference X-Y of each pair of numeric variables
+// that the programs compare, also as X+C1 to Y+C2, or subtract, but not of
+// a parameter of DEF FN. IF narrows it, as IF J<=G tells that J-G is at
+// least 1 where it is false, and X-Y has the bounds of it where X and Y
+// are whole. Setting X or Y changes it, by what the value tells: X=X-G
+// moves it by -G, X=Y+5 makes it 5, and NEXT moves it by the step. A FOR
+// with a limit Y+C keeps the limit, so NEXT tells that its variable is at
+// most it, as in FOR J=1 TO I, J-I is at most 0 when the loop goes on. A
+// RETURN forgets the limits of the FOR a subroutine may reach.
+//
 // Numbers that are not whole get bounds too, widened by more than the
 // rounding of each operation and kept only within 1E300: they tell that a
 // value is far from an overflow, and that a divisor is never 0.
 //
 // The analysis first finds a fixed point, where a bound that keeps moving is
-// widened to the next whole number in the program, or one off it, and else
-// to no bound, so it ends; then rounds without widening narrow it again. A
-// bound is only kept within 2^53, where every whole number is exact as a
-// floating point number; beyond that, it is no bound.
+// widened to the next whole number in the program or its DATA, or one off
+// it, and else to no bound, so it ends; then rounds without widening narrow
+// it again. A bound is only kept within 2^53, where every whole number is
+// exact as a floating point number; beyond that, it is no bound.
 //
 // The results are what is known about each numeric expression where it is,
 // 'known.number.int_val' and 'known.number.real',
