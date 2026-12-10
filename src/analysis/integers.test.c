@@ -387,6 +387,24 @@ static void test_limits(void)
     TEST(holds("E", 0, 9));
 }
 
+// The sum of two variables that are added is known too: IF narrows it, a
+// value such as 10-X tells it, and a limit such as N-I in FOR J=0 TO N-I
+// tells that I+J is at most N
+static void test_sums(void)
+{
+    analyse("10 READ X,Y:IF X+Y>10 THEN END\n20 D=X+Y\n90 DATA 1,9\n");
+    TEST(is_range(value_of(0, 1, 0), 2, 10));
+    analyse("10 READ X:Y=10-X:D=X+Y:Y=Y+2:E=X+Y:READ Y:F=X+Y\n90 DATA 1,9\n");
+    TEST(is_range(value_of(0, 0, 2), 10, 10));
+    TEST(is_range(value_of(0, 0, 4), 12, 12));
+    TEST(is_range(value_of(0, 0, 6), 2, 18));
+    analyse("10 READ N:FOR I=0 TO N:FOR J=0 TO N-I:D=I+J:NEXT J,I\n90 DATA 1,9\n");
+    TEST(is_range(value_of(0, 0, 3), 0, 9));
+    // I may change in the loop; the limit stays
+    analyse("10 READ N:FOR I=0 TO N:FOR J=0 TO N-I:I=I+1:D=I+J:NEXT J,I\n90 DATA 1,9\n");
+    TEST(value_of(0, 0, 4)->max_value > 10);
+}
+
 
 // Bounds of numbers that are not whole, which only tell that a value is
 // far from an overflow, and so are widened by the rounding
@@ -423,6 +441,7 @@ void test_integers(void)
     test_bounds();
     test_pairs();
     test_limits();
+    test_sums();
     test_real();
     free_progs();
 }

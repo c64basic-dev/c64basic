@@ -127,11 +127,13 @@ typedef struct {
 
 
 // The difference X-Y of a pair of variables is in a slot of its own, after
-// those of the shapes, so IF J<=G tells that J-G is at least 1. The pairs are
-// those that the programs compare or subtract, at most MAX_PAIRS. A FOR
-// with a limit Y+C has a slot of its own for the limit, L, after the shapes,
-// with the pairs of its variable and L, and of L and Y: NEXT tells that the
-// variable is at most L, so in FOR J=1 TO I, J-I is at most 0
+// those of the shapes, so IF J<=G tells that J-G is at least 1, and the sum
+// X+Y in another, after all the differences. The pairs are those that the
+// programs compare, add or subtract, at most MAX_PAIRS. A FOR with a limit
+// of variables, as Y+C or N-I, has a slot of its own for the limit, L,
+// after the shapes, with the pairs of its variable and L, and of L and each
+// variable of the limit: NEXT tells that the variable is at most L, so in
+// FOR J=1 TO I, J-I is at most 0, and in FOR J=0 TO N-I, I+J at most N
 typedef struct {
     size_t  x;
     size_t  y;
@@ -173,6 +175,7 @@ typedef struct {
     pair        pairs[MAX_PAIRS];
     size_t      pair_count;
     size_t      first_pair; // The slot of the difference of the first pair
+    size_t      first_sum;  // The slot of the sum of the first pair
     size_t      first_limit;    // The slot of the first limit of a FOR
 } analysis;
 
@@ -530,6 +533,18 @@ static range known_difference(const analysis* a, const state* s, size_t x, size_
 }
 
 
+// What is known of X+Y in 's', as known_difference()
+static range known_sum(const analysis* a, const state* s, size_t x, size_t y)
+{
+    bool negated;
+    size_t k = find_pair(a, x, y, &negated);
+    if (k == NO_PAIR || !s->values[x].whole || !s->values[y].whole) {
+        return not_whole();
+    }
+    return s->values[k - a->first_pair + a->first_sum];
+}
+
+
 // 'r', with the bounds of 'known' where they are closer. Both hold, so
 // they meet, unless the place is never reached
 static range meet(range r, range known)
@@ -598,8 +613,13 @@ static range eval(analysis* a, const program* p, state* s, const ast_expr* expr)
             return eval(a, p, s, arg[0]);
         case e_unary_minus:
             return neg(eval(a, p, s, arg[0]));
-        case e_add:
-            return add(eval(a, p, s, arg[0]), eval(a, p, s, arg[1]));
+        case e_add: {
+            range r = add(eval(a, p, s, arg[0]), eval(a, p, s, arg[1]));
+            if (is_scalar(arg[0]) && is_scalar(arg[1]) && r.whole) {
+                r = meet(r, known_sum(a, s, slot_of(p, arg[0]), slot_of(p, arg[1])));
+            }
+            return r;
+        }
         case e_sub: {
             range r = add(eval(a, p, s, arg[0]), neg(eval(a, p, s, arg[1])));
             if (is_scalar(arg[0]) && is_scalar(arg[1]) && r.whole) {
@@ -920,8 +940,8 @@ static void narrow_difference(analysis* a, state* s, size_t x, size_t y, expr_ta
 }
 
 
-// What the differences X-V and V-Y tell of X-Y, for each pair of X and Y
-// where X-V and V-Y are known
+// What the differences X-V and V-Y tell of X-Y, and X-V and the sum V+Y of
+// X+Y, for each pair of X and Y where they are known
 static void close_through(analysis* a, state* s, size_t x, size_t v)
 {
     if (!s->reached) {
@@ -937,13 +957,22 @@ static void close_through(analysis* a, state* s, size_t x, size_t v)
             continue;
         }
         size_t y = q->x == x ? q->y : q->x;
-        range vy = known_difference(a, s, v, y);
-        if (y == v || !vy.whole) {
+        if (y == v) {
             continue;
         }
-        range d = add(xv, vy);
-        range* slot = &s->values[a->first_pair + i];
-        *slot = meet(*slot, q->x == x ? d : neg(d));
+        range vy = known_difference(a, s, v, y);
+        range* slot;
+        if (vy.whole) {
+            range d = add(xv, vy);
+            slot = &s->values[a->first_pair + i];
+            *slot = meet(*slot, q->x == x ? d : neg(d));
+        }
+        // X+Y is X-V plus V+Y
+        range sum = add(xv, known_sum(a, s, v, y));
+        if (sum.whole) {
+            slot = &s->values[a->first_sum + i];
+            *slot = meet(*slot, sum);
+        }
     }
 }
 
@@ -961,6 +990,30 @@ static void narrow_pair(analysis* a, const program* p, state* s, const ast_expr*
     if (exact(c2 - c1)) {
         narrow_difference(a, s, x, y, tag, c2 - c1);
     }
+}
+
+
+// X+Y 'tag' a value in 'r' narrows X+Y, if they are a pair and whole
+static void narrow_sum(analysis* a, const program* p, state* s, const ast_expr* expr,
+                       expr_tag tag, range r)
+{
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    if (expr->tag != e_add || !is_scalar(arg[0]) || !is_scalar(arg[1]) || !r.whole) {
+        return;
+    }
+    size_t x = slot_of(p, arg[0]);
+    size_t y = slot_of(p, arg[1]);
+    bool negated;
+    size_t k = find_pair(a, x, y, &negated);
+    if (x == y || k == NO_PAIR || !s->values[x].whole || !s->values[y].whole) {
+        return;
+    }
+    k = k - a->first_pair + a->first_sum;
+    range* sum = &s->values[k];
+    if (!sum->whole) {
+        *sum = whole(-round_down(-sum->lo), round_down(sum->hi));
+    }
+    narrow_var(s, k, tag, r);
 }
 
 
@@ -987,6 +1040,12 @@ static void narrow(analysis* a, const program* p, state* s, const ast_expr* cond
             narrow_linear(s, p, arg[1], mirrored(tag), left);
             if (s->reached) {
                 narrow_pair(a, p, s, arg[0], arg[1], tag);
+            }
+            if (s->reached) {
+                narrow_sum(a, p, s, arg[0], tag, right);
+            }
+            if (s->reached) {
+                narrow_sum(a, p, s, arg[1], mirrored(tag), left);
             }
             return;
         }
@@ -1097,6 +1156,21 @@ static void write_expr(analysis* a, const program* p, state* s, ast_expr* expr)
 }
 
 
+static range plus_var(analysis* a, const program* p, state* s, const ast_expr* expr,
+                      size_t other, int depth);
+
+
+// Two ways of computing the same value: what both tell, of those that are
+// whole, as only they are known; not whole if neither is
+static range either(range x, range y)
+{
+    if (!x.whole) {
+        return y;
+    }
+    return y.whole ? meet(x, y) : x;
+}
+
+
 // What 'expr' minus the variable of the slot 'other' is in 's', from what is
 // known of differences: Y+T minus Y is T, and X+T minus Y is X-Y plus T, if
 // X and Y are a pair. Not whole if not known
@@ -1118,28 +1192,74 @@ static range minus_var(analysis* a, const program* p, state* s, const ast_expr* 
                 return whole(0, 0);
             }
             return known_difference(a, s, slot_of(p, expr), other);
-        case e_add: {
-            range d = minus_var(a, p, s, arg[0], other, depth + 1);
-            if (d.whole) {
-                return add(d, eval(a, p, s, arg[1]));
-            }
-            d = minus_var(a, p, s, arg[1], other, depth + 1);
-            return d.whole ? add(eval(a, p, s, arg[0]), d) : d;
-        }
-        case e_sub: {
-            range d = minus_var(a, p, s, arg[0], other, depth + 1);
-            return d.whole ? add(d, neg(eval(a, p, s, arg[1]))) : d;
-        }
+        case e_add:
+            return either(add(minus_var(a, p, s, arg[0], other, depth + 1), eval(a, p, s, arg[1])),
+                          add(eval(a, p, s, arg[0]), minus_var(a, p, s, arg[1], other, depth + 1)));
+        case e_sub:
+            // A-B minus Y is also A minus B+Y
+            return either(add(minus_var(a, p, s, arg[0], other, depth + 1),
+                              neg(eval(a, p, s, arg[1]))),
+                          add(eval(a, p, s, arg[0]),
+                              neg(plus_var(a, p, s, arg[1], other, depth + 1))));
         default:
             return not_whole();
     }
 }
 
 
+// What 'expr' plus the variable of the slot 'other' is in 's', as
+// minus_var(): N-I plus I is N, and X+T plus Y is X+Y plus T
+static range plus_var(analysis* a, const program* p, state* s, const ast_expr* expr,
+                      size_t other, int depth)
+{
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    if (depth > 8 || !s->values[other].whole) {
+        return not_whole();
+    }
+    switch (expr->tag) {
+        case e_unary_plus:
+            return plus_var(a, p, s, arg[0], other, depth + 1);
+        case e_varref:
+            if (!is_scalar(expr) || slot_of(p, expr) == other) {
+                return not_whole();
+            }
+            return known_sum(a, s, slot_of(p, expr), other);
+        case e_add:
+            return either(add(plus_var(a, p, s, arg[0], other, depth + 1), eval(a, p, s, arg[1])),
+                          add(eval(a, p, s, arg[0]), plus_var(a, p, s, arg[1], other, depth + 1)));
+        case e_sub:
+            // A-B plus Y is also A minus B-Y
+            return either(add(plus_var(a, p, s, arg[0], other, depth + 1),
+                              neg(eval(a, p, s, arg[1]))),
+                          add(eval(a, p, s, arg[0]),
+                              neg(minus_var(a, p, s, arg[1], other, depth + 1))));
+        default:
+            return not_whole();
+    }
+}
+
+
+// What is known of the variable of a slot minus, and plus, the other of each
+// pair of it, if it is whole
+typedef struct {
+    range   minus[MAX_PAIRS];
+    range   plus[MAX_PAIRS];
+} found_pairs;
+
+
+// Nothing known of any pair
+static void found_nothing(found_pairs* found)
+{
+    for (size_t i = 0; i < MAX_PAIRS; ++i) {
+        found->minus[i] = not_whole();
+        found->plus[i] = not_whole();
+    }
+}
+
+
 // The variable of the slot 'k' gets the values 'r' in 's', and each pair
-// of it the difference: from the variables, and what 'found' tells of it,
-// for each pair, if it is whole
-static void set_var(analysis* a, state* s, size_t k, range r, const range* found)
+// of it the difference and sum: from the variables, and what 'found' tells
+static void set_var(analysis* a, state* s, size_t k, range r, const found_pairs* found)
 {
     s->values[k] = r;
     for (size_t i = 0; i < a->pair_count; ++i) {
@@ -1149,10 +1269,15 @@ static void set_var(analysis* a, state* s, size_t k, range r, const range* found
         }
         size_t other = q->x == k ? q->y : q->x;
         range d = add(r, neg(s->values[other]));
-        if (found[i].whole) {
-            d = meet(found[i], d);
+        if (found->minus[i].whole) {
+            d = meet(found->minus[i], d);
         }
         s->values[a->first_pair + i] = q->x == k ? d : neg(d);
+        range sum = add(r, s->values[other]);
+        if (found->plus[i].whole) {
+            sum = meet(found->plus[i], sum);
+        }
+        s->values[a->first_sum + i] = sum;
     }
 }
 
@@ -1162,17 +1287,19 @@ static void set_var(analysis* a, state* s, size_t k, range r, const range* found
 static void set_from(analysis* a, const program* p, state* s, size_t k, range r,
                      const ast_expr* value)
 {
-    // What the value minus the other of each pair is, before it is set.
-    // Whole, so it is exact, also as an integer
-    range found[MAX_PAIRS];
-    for (size_t i = 0; i < a->pair_count; ++i) {
+    // What the value minus and plus the other of each pair is, before it
+    // is set. Whole, so it is exact, also as an integer
+    found_pairs found;
+    found_nothing(&found);
+    for (size_t i = 0; value && i < a->pair_count; ++i) {
         const pair* q = &a->pairs[i];
-        found[i] = not_whole();
-        if (value && (q->x == k || q->y == k)) {
-            found[i] = minus_var(a, p, s, value, q->x == k ? q->y : q->x, 0);
+        if (q->x == k || q->y == k) {
+            size_t other = q->x == k ? q->y : q->x;
+            found.minus[i] = minus_var(a, p, s, value, other, 0);
+            found.plus[i] = plus_var(a, p, s, value, other, 0);
         }
     }
-    set_var(a, s, k, r, found);
+    set_var(a, s, k, r, &found);
 }
 
 
@@ -1481,14 +1608,16 @@ static void run_next(analysis* a, program* p, const ast_basic_block* block, cons
             state* t = &a->temp;
             copy_state(a, t, s);
             range value = add(t->values[f->slot], f->step);
-            // The differences of its pairs move by the step
-            range found[MAX_PAIRS];
+            // The differences and sums of its pairs move by the step
+            found_pairs found_here;
+            found_pairs* found = &found_here;
+            found_nothing(found);
             for (size_t j = 0; j < a->pair_count; ++j) {
                 const pair* q = &a->pairs[j];
-                found[j] = not_whole();
                 if (q->x == f->slot || q->y == f->slot) {
                     size_t other = q->x == f->slot ? q->y : q->x;
-                    found[j] = add(known_difference(a, t, f->slot, other), f->step);
+                    found->minus[j] = add(known_difference(a, t, f->slot, other), f->step);
+                    found->plus[j] = add(known_sum(a, t, f->slot, other), f->step);
                 }
             }
             set_var(a, t, f->slot, f->integer ? as_integer(value) : value, found);
@@ -1889,7 +2018,7 @@ static void add_pair(pair_search* search, size_t x, size_t y)
 }
 
 
-// The pairs of 'expr': X+C1 compared to Y+C2, and X-Y
+// The pairs of 'expr': X+C1 compared to Y+C2, X-Y and X+Y
 static void collect_pair(void* user, ast_expr* expr)
 {
     pair_search* search = (pair_search*)user;
@@ -1900,7 +2029,8 @@ static void collect_pair(void* user, ast_expr* expr)
     if (is_comparison(expr->tag) && arg[0]->result == r_number
             && var_plus_constant(p, arg[0], &x, &c) && var_plus_constant(p, arg[1], &y, &c)) {
         add_pair(search, x, y);
-    } else if (expr->tag == e_sub && is_scalar(arg[0]) && is_scalar(arg[1])) {
+    } else if ((expr->tag == e_sub || expr->tag == e_add) && is_scalar(arg[0])
+               && is_scalar(arg[1])) {
         add_pair(search, slot_of(p, arg[0]), slot_of(p, arg[1]));
     }
 }
@@ -1918,15 +2048,43 @@ static size_t limit_slot_of(const program* p, const ast_stmt* stmt)
 }
 
 
-// A FOR with a limit Y+C of a variable gets a slot of the limit
+// The slots of the variables that 'expr' adds and subtracts, as N and I
+// of N-I+1, in 'slots', at most 'max'. Returns how many
+static size_t added_vars(const program* p, const ast_expr* expr, size_t* slots, size_t max)
+{
+    const ast_expr* const* arg = (const ast_expr* const*)expr->arguments.items;
+    switch (expr->tag) {
+        case e_varref:
+            if (is_scalar(expr) && max > 0) {
+                slots[0] = slot_of(p, expr);
+                return 1;
+            }
+            return 0;
+        case e_unary_plus:
+        case e_unary_minus:
+            return added_vars(p, arg[0], slots, max);
+        case e_add:
+        case e_sub: {
+            size_t n = added_vars(p, arg[0], slots, max);
+            return n + added_vars(p, arg[1], slots + n, max - n);
+        }
+        default:
+            return 0;
+    }
+}
+
+
+#define MAX_LIMIT_VARS  4
+
+
+// A FOR with a limit of variables, as Y+C or N-I, gets a slot of the limit
 static void collect_limit(void* user, ast_stmt* stmt)
 {
     pair_search* search = (pair_search*)user;
     program* p = (program*)search->p;
-    size_t y;
-    double c;
+    size_t vars[MAX_LIMIT_VARS];
     if (stmt->tag != s_FOR || !is_scalar(stmt->param.items[0])
-            || !var_plus_constant(p, stmt->param.items[2], &y, &c)) {
+            || added_vars(p, stmt->param.items[2], vars, MAX_LIMIT_VARS) == 0) {
         return;
     }
     p->limit_fors = (const ast_stmt**)xrealloc((void*)p->limit_fors,
@@ -1944,12 +2102,12 @@ static void collect_pairs(void* user, ast_stmt* stmt)
     pair_search* search = (pair_search*)user;
     size_t limit = limit_slot_of(search->p, stmt);
     if (limit != NO_PAIR) {
-        // The variable and its limit, then the limit and Y
-        size_t y;
-        double c;
+        // The variable and its limit, then the limit and each variable of it
+        size_t vars[MAX_LIMIT_VARS];
+        size_t n = added_vars(search->p, stmt->param.items[2], vars, MAX_LIMIT_VARS);
         add_pair(search, slot_of(search->p, stmt->param.items[0]), limit);
-        if (var_plus_constant(search->p, stmt->param.items[2], &y, &c)) {
-            add_pair(search, limit, y);
+        for (size_t i = 0; i < n; ++i) {
+            add_pair(search, limit, vars[i]);
         }
     }
     for (size_t i = 0; i < stmt->param.count; ++i) {
@@ -2191,7 +2349,8 @@ void analyse_integers(ast_prog* const* progs, size_t count)
     }
     xfree(is_param);
     a.first_pair = a.slot_count;
-    a.slot_count += a.pair_count;
+    a.first_sum = a.first_pair + a.pair_count;
+    a.slot_count += 2 * a.pair_count;
 
     a.zeros = new_state(&a);
     a.zeros.reached = true;

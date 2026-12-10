@@ -371,22 +371,27 @@ The modules:
   (`shape_of`), for an array with the same number of indices in all the
   programs: none at the start and after CLR and RUN, where a use gives the
   bound 10, and DIM its bounds. The difference X-Y of each pair of
-  scalars that the programs compare (as X+C1 to Y+C2) or subtract has a
-  slot after the shapes (`pairs`, at most `MAX_PAIRS`, none with a DEF FN
-  parameter, which FN sets alone): IF narrows it (`narrow_pair()`), X-Y
-  meets it (`known_difference()`, only of whole X and Y), and each write
-  of X or Y sets it from the new ranges, met with what the value tells
-  (`minus_var()`: X=X-G is the old X-Y minus G); NEXT adds the step
-  (`set_var()`). Every write of a scalar must go through `set_var()`, or a
-  difference is wrong and a check is left out. A FOR with a limit Y+C has
-  a slot of the limit (`limit_slot`, after the shapes, before the pairs),
-  set by FOR, with the pairs of its variable and the limit, and of the
-  limit and Y; NEXT narrows the variable minus the limit and goes through
-  it to the other pairs of the variable (`close_through()`). RETURN
-  forgets the limit of each FOR that a subroutine may reach (`in_sub`),
-  as an earlier entry of the same FOR, with another limit, may then be
-  on the stack. Whole numbers of DATA are thresholds too, so a limit from
-  READ stops widening. An element where the array surely exists
+  scalars that the programs compare (as X+C1 to Y+C2), add or subtract
+  has a slot after the shapes (`pairs`, at most `MAX_PAIRS`, none with a
+  DEF FN parameter, which FN sets alone), and the sum X+Y one after all
+  differences (`first_sum`): IF narrows them (`narrow_pair()`,
+  `narrow_sum()`), X-Y and X+Y meet them (`known_difference()`,
+  `known_sum()`, only of whole X and Y), and each write of X or Y sets
+  them from the new ranges, met with what the value tells (`minus_var()`,
+  `plus_var()`: X=X-G is the old X-Y minus G, Y=N-X makes X+Y N; both
+  ways of A+B and A-B are tried, and what both tell kept, `either()`);
+  NEXT adds the step (`set_var()`). Every write of a scalar must go
+  through `set_var()`, or a difference or sum is wrong and a check is
+  left out. A FOR with a limit of variables (Y+C, N-I: `added_vars()`)
+  has a slot of the limit (`limit_slot`, after the shapes, before the
+  pairs), set by FOR, with the pairs of its variable and the limit, and
+  of the limit and each variable of it; NEXT narrows the variable minus
+  the limit and goes through it to the differences and sums of the other
+  pairs of the variable (`close_through()`). RETURN forgets the limit of
+  each FOR that a subroutine may reach (`in_sub`), as an earlier entry of
+  the same FOR, with another limit, may then be on the stack. Whole
+  numbers of DATA are thresholds too, so a limit from READ stops
+  widening. An element where the array surely exists
   and each index is from 0 to its smallest bound gets
   `analysis.in_bounds` (`within_bounds()`), and codegen finds it without a
   check (`put_element_within()`). A LET of a chain of + - * with more
