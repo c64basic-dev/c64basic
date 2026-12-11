@@ -1,0 +1,7 @@
+20 GOSUB 99:GOTO 15
+         ^
+bas/renum/missing.bas:20: warning: There is no line 99
+20 GOSUB 99:GOTO 15
+                 ^
+bas/renum/missing.bas:20: warning: There is no line 15
+error: Not renumbered: 2 references to lines that do not exist

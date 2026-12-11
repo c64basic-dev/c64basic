@@ -4,17 +4,33 @@ This project
 "1 million"
 
 The goal from the start of this project was to run BASIC programs
-1 million times faster than the original. This goal has been reached, and
-then some.
-
-This C64 BASIC compiler is a tool that allows a programmer to
-write programs in Commodore 64 BASIC and create modern, fast, and
-useful programs.
+1 million times faster than the original. This goal has been reached,
+and then some.
 
 This is not an emulator. If you want an authentic experience with
 eg. action games that use the Commodore 64 far beyond BASIC
 itself, this project is not for you. Then VICE is a much better
 choice.
+
+This C64 BASIC compiler is a tool that allows a programmer to
+write programs in Commodore 64 BASIC and create modern, fast, and
+useful programs.
+
+On my machine, an Intel Core Ultra 7 255H, comparisons between
+BASIC and hand-written C code show:
+
+            BASIC                C/C++          
+matrix     0.019 s  23.8M       0.010 s  46.3M
+queens     0.025 s   7.5M       0.019 s   9.8M
+sieve      0.236 s   6.3M       0.146 s  10.3M
+sort       0.237 s   4.2M       0.187 s   5.3M
+strings    0.171 s   1.9M       0.119 s   2.8M
+
+The last one is compared with hand-written C++ because C has no
+comparable string type. The columns with n.nM shows the speed
+increase compared with the original Commodore 64. The programs
+produced is not as fast as with hand-written C code, but is in
+the same ball park.
 
 
 Useful
@@ -26,7 +42,7 @@ Unicode strings only limited by virtual memory (swap). The
 programs have access to the native file system, command line
 arguments, environment, and can call other programs. This is
 what makes it useful on a modern PC. Many of the command line
-tools you find in Linux and other UNIX-like systems can
+tools you find in Linux, other UNIX-like systems and Windows can
 actually be implemented in Commodore 64 BASIC now.
 
 
@@ -40,8 +56,9 @@ This emulation includes text mode, CPU, BASIC- and KERNAL-calls,
 so PEEK, POKE, SYS and USR() work. There are no graphics, sound,
 or interrupts. A limited set of BASIC- and KERNAL-calls are
 caught and handled by the run-time. Neither the BASIC-program
-itself, nor the ROMs are present in the emulated C64 memory. The
-ROMs cannot be found anywhere in the project.
+itself, nor the ROMs are present in the emulated C64 memory. You
+can supply ROMs at compile-time, if you miss them, but they are
+not needed, and it does not matter, what they contain.
 
 
 Why?
@@ -65,11 +82,43 @@ because it has been well-understood since the 80's.
 Architecture
 ------------
 
+This compiler is devided into different  parts or phases:
 
-Structure
----------
+  LEXER -> PARSER -> ANALYSER -> CODEGEN -> C-compiler
 
+This chain takes .bas-files in one end and produces native
+executables in the other. CODEGEN generates one big .c-file
+with the translated program and a run-time. The run-time is
+also part of this compiler. The .c-file created for the C
+is not intended to be readable by humans.
+
+.bas-files are in plural because the compiler supports
+chain-loading, where all the BASIC programs is compiled
+into one.
 
 
 Process
 -------
+
+I started by myself, setting up the development
+envonmenent devided into modules. Implemented the runtime,
+lexer, parser, and the some of AST, which is part of the
+analyzer, and some common code. The parser was almost 
+complete but missing some of the functions. I also
+created a simple but sufficient adacate test framework.
+I believed it was essential to keep control of the project
+when AI was introduced. If you browse the project, you
+will find tests, tests, and more tests.
+
+Then I introduced Git and Claude. Claude was very good
+at adapting to, what was already there. As the project
+progressed, changes and additions continued to appear
+in the code I had already done. I continued working with 
+the code, but now with Claude. Gradually, I gained
+trust into the work of Claude and let it do more
+and more of the code. In the end, my role was more
+like a project manager than a programmer. Almost all
+of the analyzer and all of the code generator was created
+by Claude, but I kept discussing solutions with Claude.
+
+I am happy with the result.

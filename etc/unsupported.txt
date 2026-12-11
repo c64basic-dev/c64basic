@@ -34,6 +34,7 @@ typed, run, stopped and changed, and no interpreter. A program is written
 in any text editor and compiled. So there are no immediate commands, such
 as RUN, LIST, STOP and CONT at the keyboard, or @$ of the DOS wedge; a
 program can read the directory of a disk as a file, "$" (etc/disk.txt).
+Instead of RENUMBER, there is a tool, c64renum (etc/tools.txt).
 
 On Windows:
 - GET takes only keys in ASCII, and the cursor and function keys have not

@@ -118,7 +118,7 @@ USES.parser      := ast common runtime
 USES.analysis    := ast common runtime
 USES.compiler    := analysis ast common runtime
 USES.standalone  :=
-USES.tools       := common
+USES.tools       := parser ast common runtime
 
 TEST_USES.analysis := parser
 PROGRAM_USES.analysis := parser
@@ -467,6 +467,27 @@ $(BASTEST.DIR)/%.O0.ok: $(BASTEST.DIR)/%.O0$X bas/tests/%.out $$(BASTEST.ERR) $$
 
 bastests: $(BASTEST.OK) $(BASTEST.O0) $(SCREEN.OK)
 
+# Every test in bas/renum/, a program with what c64renum is to write (.out),
+# is renumbered with the arguments of its .args file, if any, and the
+# output compared. A program that it is not to renumber also has what it is
+# to write to stderr (.err): it must then fail, and that is compared too
+RENUMTEST.DIR   := $(OUT)/test/renum
+RENUMTEST.NAMES := $(notdir $(basename $(wildcard bas/renum/*.out)))
+RENUMTEST.OK    := $(RENUMTEST.NAMES:%=$(RENUMTEST.DIR)/%.ok)
+RENUMTEST.ERR    = $(wildcard bas/renum/$*.err)
+RENUMTEST.ARGS   = $(if $(wildcard bas/renum/$*.args),$(strip $(file <bas/renum/$*.args)))
+RENUMTEST.RUN    = $(OUT)/bin/c64renum$X bas/renum/$*.bas $(RENUMTEST.ARGS)
+
+$(RENUMTEST.DIR)/%.ok: bas/renum/%.bas bas/renum/%.out $(OUT)/bin/c64renum$X \
+                       $$(RENUMTEST.ERR) $$(wildcard bas/renum/$$*.args)
+	$(MKDIR)
+	$(if $(RENUMTEST.ERR),! $(RENUMTEST.RUN) > $(RENUMTEST.DIR)/$*.got 2> $(RENUMTEST.DIR)/$*.errgot,$(RENUMTEST.RUN) > $(RENUMTEST.DIR)/$*.got)
+	cmp $(RENUMTEST.DIR)/$*.got bas/renum/$*.out
+	$(if $(RENUMTEST.ERR),cmp $(RENUMTEST.DIR)/$*.errgot $(RENUMTEST.ERR))
+	touch $@
+
+renumtests: $(RENUMTEST.OK)
+
 
 # -----------------------------------------------------------------------------
 #	Testing
@@ -499,7 +520,7 @@ MATRIX.BUILD := $(if $(IF_WINDOWS),,msc msc++)
 MANUAL.FILES := $(addprefix etc/,project.txt limits.txt environment.txt unsupported.txt \
                   optimizing.txt arguments.txt system.txt pipes.txt screen.txt \
                   keyboard.txt devices.txt disk.txt filenames.txt petscii.txt \
-                  memory.txt copyright.txt development.txt)
+                  memory.txt tools.txt copyright.txt development.txt)
 MANUAL.DIR   := out/manual
 TXT2HTML     := out/$(HOST)/bin/txt2html$(HOST.X)
 
@@ -514,7 +535,7 @@ $(MANUAL.DIR)/index.html: $(MANUAL.FILES) $(TXT2HTML)
 #	Primary targets
 # -----------------------------------------------------------------------------
 
-.PHONY: all again clean C++ test bastests matrix manual zip umount nothing $(TESTS)
+.PHONY: all again clean C++ test bastests renumtests matrix manual zip umount nothing $(TESTS)
 
 all: $(MODULES) manual
 
@@ -526,7 +547,7 @@ clean: $(wildcard $(CLEAN))
 C++:
 	$(if $(filter $(COMPILER),clang gcc msc),$(MAKE) COMPILER=$(COMPILER)++,)
 
-test: $(TESTS) bastests
+test: $(TESTS) bastests renumtests
 
 # Needs a POSIX shell (etc/development.txt)
 matrix:

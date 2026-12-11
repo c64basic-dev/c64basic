@@ -68,7 +68,8 @@ the reference.
   source or purpose, each with an `about.txt` saying what the programs are and
   where they come from: `ahl/` (BASIC Computer Games), `rugg-feldman/`
   (speed benchmarks with Commodore 64 times), `bench/` (benchmarks that print
-  their results) and `tests/` (whole programs that test the compiler, with
+  their results), `renum/` (tests of `c64renum`: a program, its `.out`,
+  `.args` and `.err`) and `tests/` (whole programs that test the compiler, with
   expected output, named after what they test, the area first, as
   `flow-for.bas` or `opt-stack.bas`; they began as milestones). Each test
   starts with REM lines numbered from 1 that say what it tests, the last
@@ -132,6 +133,7 @@ Some of it may later move into a README.
   how to read lines, and output to a file or pipe.
 - `etc/arguments.txt` - how a program gets the
   arguments of its command line in AR% and AR$().
+- `etc/tools.txt` - the tools for users besides the compiler: `c64renum`.
 - `etc/system.txt` - our own SYSTEM and ENV$: a command for the shell of
   the system, its exit status in ST, and the variables of the environment.
 - `etc/unsupported.txt` - what this BASIC does not do, by choice or not yet:
@@ -680,7 +682,12 @@ The modules:
   while developing. As they
   need nothing else, they can be built and run before any library, also by
   `HOST`.
-- `tools` holds small programs, one per `.c` file, that use `common`.
+- `tools` holds small programs for users, one per `.c` file, that use
+  `parser`, `ast` and `common`: `c64renum` renumbers a program, rewriting
+  the line numbers that the lexer takes as such (`t_line_number`, after
+  GOTO, GOSUB, THEN, RUN and LIST) in the text of each line, so the rest
+  is kept as it is (etc/tools.txt). Its tests are in `bas/renum/`
+  (`make renumtests`).
 - The `runtime` library must stay usable on its own, without any other module.
   Only its test driver uses `testing`; `runtime` does not use `common`.
 - Test code (`*.test.c`) is linked into test drivers only, never into a
@@ -702,7 +709,7 @@ The modules:
   a C64-like environment for typing, running and debugging programs was
   planned, and some of the design still shows it, such as
   `common.interactive` and `msg_source()`, but it is not to come. A tool
-  such as a `c64renum` for RENUM may.
+  such as `c64renum` for RENUMBER does.
 - The compiler takes the direct way: a BASIC number becomes a C variable,
   and an expression a C expression, with `runtime` called only for what
   cannot be written directly, often through `static inline` functions.

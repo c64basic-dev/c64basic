@@ -1,0 +1,32 @@
+Tools
+=====
+
+Programs that help with BASIC programs, besides the compiler.
+
+
+c64renum: renumbering a program
+-------------------------------
+
+    c64renum [-o FILE] NAME [FIRST [STEP]]
+
+The lines of the program NAME, found as by LOAD, get the numbers FIRST,
+FIRST+STEP and so on, by default 10, 20 and so on, and every line number
+that refers to a line gets the new number of that line. The program is
+written as text to standard output, or to FILE with -o, which may be NAME
+itself, as the program has been read when it is written.
+
+Line numbers are found where the C64 takes them: after GOTO, GO TO, GOSUB,
+THEN, RUN and LIST, to the end of the statement, so the lists of
+ON ... GOTO and ON ... GOSUB are found too. Numbers in strings, REM, DATA
+and expressions stay as they are, and so does the rest of the text,
+spaces and all; a line number written with spaces in it, as GOTO 1 00,
+gets the new number without them.
+
+A line number that refers to no line stops it: each is reported, and
+nothing is written, as it could come to refer to another line. LIST takes
+a range, not lines, so a number of LIST that is no line becomes that of
+the first line after it, or at the end of a range, the last line before
+it, so the range keeps the lines it had.
+
+Line numbers above 63999, which the C64 does not take, are reported, but
+written.

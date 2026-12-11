@@ -1,0 +1,14 @@
+Tests of c64renum, which renumbers a program (etc/tools.txt).
+
+Each test, checked by 'make renumtests', part of 'make test', is a
+program with what c64renum is to write for it (.out), and
+the arguments after the program in a file of their own (.args), if there
+are any. A program that it is not to renumber also has what it is to write
+to stderr (.err), and it must then fail.
+
+- default.bas: the numbers 10, 20 and so on.
+- jumps.bas: every place a line number is taken, and those that are not
+  line numbers: REM, a string, DATA, PRINT after THEN, spaces in a line
+  number, ON ... GOTO, GO TO, RUN, and LIST with ranges whose ends are
+  not lines.
+- missing.bas: references to lines that do not exist.
