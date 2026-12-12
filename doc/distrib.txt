@@ -1,0 +1,32 @@
+C64 BASIC
+=========
+
+A compiler of Commodore 64 BASIC to native programs for modern machines,
+through C. Original, correct BASIC programs run unchanged, more than a
+million times as fast as on a Commodore 64, with 64-bit numbers, Unicode
+strings without small limits, and access to files, the command line and
+the shell.
+
+    bin/        the compiler, c64basicc, and the tool c64renum
+    doc/        the manual; open doc/index.html in a browser
+    bas/        BASIC programs to try: examples such as a sort tool
+                (bas/examples), games from "BASIC Computer Games"
+                (bas/ahl), the Rugg/Feldman benchmarks (bas/rugg-feldman)
+                and the benchmarks of the manual (bas/bench)
+
+c64basicc needs a C compiler to make programs, cc unless --cc gives
+another. Nothing else is needed, and the programs it makes need nothing
+but themselves.
+
+    bin/c64basicc bas/ahl/hammurabi.bas
+                compiles the program to the program hammurabi
+    bin/c64basicc -run bas/ahl/hammurabi.bas
+                compiles and runs it, and removes it again
+
+Every program tells more with --help. The first chapter of the manual,
+"This project", is the place to start.
+
+C64 BASIC is free software under the GNU General Public License, version 3
+or later, in COPYING.txt. The programs that it makes may be distributed
+under any terms, by the runtime exception in the chapter "License" of the
+manual.

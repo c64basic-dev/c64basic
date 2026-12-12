@@ -1,0 +1,19 @@
+Examples
+========
+
+Programs written for this project, to show what a compiled C64 BASIC
+program can be used for beyond what a Commodore 64 could do. They are part
+of a binary distribution (make distrib).
+
+sort.bas
+    Sorts lines of text, as the Unix tool sort does, with -n, -r and -u:
+    a tool in a pipe that gets its arguments in AR% and AR$(), reads its
+    input to the end, and writes to the next tool:
+
+        c64basicc sort.bas
+        ls | ./sort -r
+        ./sort -nu scores.txt > sorted.txt
+
+    It is checked against GNU sort with LC_ALL=C, which orders by code
+    point as it does. -n differs where VAL differs from sort: VAL skips
+    spaces in a number, as on a C64.
