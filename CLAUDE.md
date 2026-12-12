@@ -125,6 +125,9 @@ what every generated C program begins with.
   (`COMPILER`, `IF_DEBUG`, `OUT`, `HOST` and the rest) and how the
   Makefile is made. Update it when a target or variable comes, goes or
   changes.
+- `doc/distrib.txt` - the README of a binary distribution (`make distrib`),
+  not a chapter of the manual; it speaks of the distribution's own `bin/`,
+  `doc/` and `bas/`.
 - `doc/license.txt` - the license (GPLv3 or later), the runtime exception
   for the programs the compiler makes, which hold the runtime, and the material
   from elsewhere (unscii-8, `bas/ahl`, `bas/rugg-feldman`). The last
@@ -150,8 +153,11 @@ what every generated C program begins with.
   how to read lines, and output to a file or pipe.
 - `doc/arguments.txt` - how a program gets the
   arguments of its command line in AR% and AR$(), and the options of the
-  runtime that every program takes (`--keep-case`, `--stopwatch`,
-  `--help`). Update it when `rt_init()` gets an option.
+  runtime that every program takes (`--keep-case`, `--stopwatch`), which
+  `rt_init()` takes out wherever they are before `--`, passing all else,
+  `--` included, to the program. Update it when `rt_init()` gets an
+  option; keep them few and long, as each one is a word the program can
+  never get before `--`.
 - `doc/tools.txt` - the tools for users besides the compiler: `c64renum`.
 - `doc/system.txt` - our own SYSTEM and ENV$: a command for the shell of
   the system, its exit status in ST, and the variables of the environment.
@@ -195,6 +201,12 @@ warns about an underline of the wrong length.
 - `make again` - clean and build.
 - `make clean` - remove `out/`.
 - `make manual` - the manual in `out/manual/`.
+- `make distrib` - a binary distribution in `out/distrib/`: release build of
+  `c64basicc` and `c64renum` in `bin/`, the manual in `doc/`, BASIC programs
+  in `bas/`, `README.txt` from `doc/distrib.txt` and `COPYING.txt`; `VERSION`
+  is in the Makefile. Beside it the sources of `HEAD` by `git archive`, as
+  `c64basic-<version>-src.tar.gz` and `.zip`; `.gitattributes` marks what is
+  left out (`export-ignore`: `d64/`, `util/`).
 - More targets and the variables: `doc/compiling.txt`.
 
 `COMPILER` selects the toolchain: `clang` (default outside Windows), `clang++`,
@@ -464,9 +476,9 @@ The modules:
   labels, which returns the index of the program it loads (`rt_load()`
   empties the stack), and what else is a program's own has its number in
   its name (`b_dataN`, `b_cN_1`, `b_fnN_F`); main() runs them in turn. A
-  program without LOAD is generated as before. A compiled program takes options of the runtime first, such
-  as `--stopwatch`, up to `--` or the first argument that is not an option;
-  the rest is for the BASIC program. Other programs are run through
+  program without LOAD is generated as before. A compiled program takes the options of the runtime,
+  `--stopwatch` and `--keep-case`, out of its command line before `--`;
+  the rest, `--` included, is for the BASIC program. Other programs are run through
   `process_run()` in `common`,
   which quotes the arguments for the shell of the host. It uses `analysis`, `ast`, `common` and `runtime`, and
   its test driver and programs also `parser`. The prelude is the runtime and
@@ -796,7 +808,8 @@ The modules:
 
 - Programs describe their options in a table of `cmdline_opt` with a
   `cmdline_spec` (`common/cmdline.h`) and take them with `cmdline_take()`,
-  so `--help` and the usage come from the same place. Every program has
+  so `--help` and the usage come from the same place. Every program of the
+  project has
   `--help`. A wrong command line gives an error with the usage
   (`cmdline_bad()`), or names the bad option and points to `--help`.
 - Options of one letter are written with one `-` (`-o`, `-g`, `-S`), others

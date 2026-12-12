@@ -26,17 +26,19 @@ as it holds TO. --args alone is --args=AR. With --no-args, the program does
 not get its arguments, and AR% and AR$() are plain variables.
 
     c64basicc count.bas
-    ./count -- 10 data.txt
+    ./count 10 data.txt
 
     10 IF AR%<2 THEN PRINT "USAGE: ";AR$(0);" LINES FILE":END
     20 N=VAL(AR$(1)):F$=AR$(2)
 
-The options of the runtime, such as --stopwatch (see below), come first
-and are not arguments of the program; "--" ends them, so an argument may
-begin with "-". With c64basicc -run, the arguments follow the name of the
+The two options of the runtime, --keep-case and --stopwatch (see below),
+are taken out wherever they are, so they are not arguments of the
+program; all other arguments are, in their order, also those that begin
+with "-", such as -r or --help. So a program can take options of its own,
+as a tool does. With c64basicc -run, the arguments follow the name of the
 BASIC program in the same way:
 
-    c64basicc -run count.bas -- 10 data.txt
+    c64basicc -run count.bas 10 data.txt
 
 An argument is read as UTF-8 and checked: a byte that is not part of a
 character, an overlong form, a surrogate or a value beyond Unicode becomes
@@ -67,9 +69,18 @@ it reads them anyway. Compile it with --no-args to be sure.
 The options of the runtime
 --------------------------
 
-Every compiled program takes these options, before its arguments. They
-end at "--", or at the first argument that does not begin with "-"; "-"
-alone is an argument. Another option is an error.
+Every compiled program takes these two options, anywhere in its command
+line before "--". They are taken out of the arguments, and the program
+does not see them. Everything else is an argument of the program, "--"
+too: from "--" on, the runtime takes nothing, so a program that is to get
+"--stopwatch" as an argument is given it after "--", and a program that
+takes options of its own, as a tool does, can follow the convention that
+"--" ends them:
+
+    ./count --stopwatch 10 data.txt         AR$(1) is "10"
+    ./count 10 -- --stopwatch               AR$(2) is "--", AR$(3) "--stopwatch"
+
+The options:
 
     --keep-case     Keep a to z as they are typed in a terminal; by
                     default they become A to Z, as a key without SHIFT
@@ -79,6 +90,6 @@ alone is an argument. Another option is an error.
                     took to standard error, after what it printed, such
                     as "Time: 12.345 ms processor, 12.512 ms wall". A
                     program that stops with an error writes no time.
-    --help          Write what the options are, and stop.
 
-    ./count --stopwatch -- 10 data.txt
+There is no --help of the runtime: --help is the program's, as are all
+other options.

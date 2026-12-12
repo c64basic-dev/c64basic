@@ -31,7 +31,8 @@ To build and test with one compiler, these are needed:
   rules are kept to as few such commands as can be, but on Windows, which
   does not have them, they must come from elsewhere, so Cygwin or another
   set of Unix tools may be needed there.
-- zip, only for make zip.
+- zip, tar and git, only for make zip and make distrib
+  (doc/compiling.txt).
 
 Nothing else is needed: the tools that the build uses, bin2c and
 amalgamate, are built first, from src/standalone/.
@@ -55,7 +56,9 @@ This is not part of make matrix. With x86_64-w64-mingw32-gcc installed:
          out/mingw/bin/c64basicc.exe
 
 The tools that run during the build are built with gcc for Linux (HOST),
-and the compiler of BASIC for Windows. A C program written by c64basicc -S
+and the compiler of BASIC for Windows. Build them with 'make COMPILER=gcc'
+first: the make of the tools would get the variables for MinGW too, so it
+cannot build them itself. A C program written by c64basicc -S
 can be compiled for Windows the same way:
 
     x86_64-w64-mingw32-gcc -std=c99 -O2 -o prog.exe prog.c -lm

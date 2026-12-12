@@ -42,8 +42,8 @@ static const cmdline_spec spec = {
     "[OPTION...] NAME [ARGS...]",
     "Compile the BASIC program NAME, found as by LOAD, to a program in the working\n"
     "directory with the name of the BASIC program, without directory and extension.\n"
-    "With -run, the arguments after NAME go to the program, options of its runtime\n"
-    "first, such as --stopwatch, and the exit status is that of the program.\n",
+    "With -run, the arguments after NAME go to the program, as do --stopwatch and\n"
+    "--keep-case for its runtime, and the exit status is that of the program.\n",
     opts, elements(opts)
 };
 

@@ -134,42 +134,33 @@ RT_STATIC istream* rt_in = &std_input;
 RT_STATIC ostream* rt_out = &std_output;
 
 
-// Start the program. Options first in the command line are for the
-// runtime, up to the first argument that is not an option, or "--"; the
-// rest is for the BASIC program. As in cmdline_option(), "-" alone is not an
-// option. The options are those --help writes
+// Start the program. The options of the runtime, --stopwatch and
+// --keep-case, are taken out of the command line wherever they are before
+// the first "--"; all other arguments, "--" too, are for the BASIC program
+// in their order, so it can take options of its own, such as -r or --help
+// (doc/arguments.txt). C lets argv be changed, so they are moved down in
+// it
 RT_STATIC void rt_init(int argc, char* argv[])
 {
     rt.cmd = -1;
     init_runtime(argc, argv);
-    int arg = 1;
-    while (arg < argc && argv[arg][0] == '-' && argv[arg][1]) {
-        const char* option = argv[arg++];
-        if (equals_zz(option, "--")) {
-            break;
-        } else if (equals_zz(option, "--stopwatch")) {
+    bool options = true;
+    int  kept    = 1;
+    for (int arg = 1; arg < argc; ++arg) {
+        char* a = argv[arg];
+        if (options && equals_zz(a, "--")) {
+            options = false;
+        } else if (options && equals_zz(a, "--stopwatch")) {
             rt.stopwatch = true;
-        } else if (equals_zz(option, "--keep-case")) {
+            continue;
+        } else if (options && equals_zz(a, "--keep-case")) {
             runtime.keyboard.keep_case = true;
-        } else if (equals_zz(option, "--help")) {
-            oprint(&std_output,
-                   "Usage: $R [OPTION...] [--] [ARGS...]\n"
-                   "A compiled BASIC program. Options for the runtime come first, and the\n"
-                   "arguments for the program after them, or after \"--\".\n"
-                   "\n"
-                   "Options:\n"
-                   "  --keep-case                 Keep a to z typed in a terminal as they are; by\n"
-                   "                              default they become A to Z, as on the C64\n"
-                   "  --stopwatch                 Write the processor and wall time used at the end\n"
-                   "  --help                      Write this help and stop\n", cmdline_ego());
-            exit(EXIT_SUCCESS);
-        } else {
-            oprint(&std_error, "Bad option: $Z (see $R --help)\n", option, cmdline_ego());
-            exit(EXIT_FAILURE);
+            continue;
         }
+        argv[kept++] = a;
     }
-    rt.argc = argc - arg;
-    rt.argv = argv + arg;
+    rt.argc = kept - 1;
+    rt.argv = argv + 1;
 }
 
 

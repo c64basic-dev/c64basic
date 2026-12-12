@@ -53,7 +53,8 @@ ifeq ($(FAMILY),gnu)
 	CC.FLAGS   := $(if $(IF_DEBUG),-g -DDEBUG,-O2) -std=$(STD) -Wall -Wextra -Iinclude
 	CC.COMPILE  = $(CC.DRIVER) $(CC.FLAGS) $(CC.EXTRA) $(MODULE.FLAGS) -c -o $@ $<
 	CC.LINK     = $(CC.DRIVER) $(CC.FLAGS) -o $@ $^
-	CC.ARCHIVE  = ar cr $@ $^
+	AR.DRIVER  := ar
+	CC.ARCHIVE  = $(AR.DRIVER) cr $@ $^
 	CC.STRICT  := -Werror -Wno-unused-function -Wno-unused-variable -Wno-unused-const-variable
 endif
 
@@ -272,17 +273,20 @@ $(MODULES): %: $$(call library.a,$$*) $$(call programs,$$*)
 # -----------------------------------------------------------------------------
 
 # Small tools that depend on no other module, one program per source. Those
-# that run during the build are taken from HOST. When cross-compiling they are
-# built by HOST; that rule always runs, and leaves it to the HOST build to
+# that run during the build are taken from HOST, always its debug build in
+# out/<HOST>. When this build is another, as when cross-compiling or with an
+# OUT of its own such as the release build of 'make distrib', they are built
+# by a make of their own; that rule always runs, and leaves it to that make to
 # decide what is out of date
 STANDALONE.HOST := $(PROGRAMS.standalone:%=out/$(HOST)/bin/%$(HOST.X))
 BIN2C           := out/$(HOST)/bin/bin2c$(HOST.X)
 CHARGEN         := out/$(HOST)/bin/chargen$(HOST.X)
 AMALGAMATE      := out/$(HOST)/bin/amalgamate$(HOST.X)
+HOST.MAKE       := COMPILER=$(HOST) OUT=out/$(HOST) IF_DEBUG=defined
 
-ifneq ($(HOST),$(COMPILER))
+ifneq (out/$(HOST),$(OUT))
 $(STANDALONE.HOST): FORCE
-	@$(MAKE) -q COMPILER=$(HOST) $@ || $(MAKE) --no-print-directory COMPILER=$(HOST) $@
+	@$(MAKE) -q $(HOST.MAKE) $@ || $(MAKE) --no-print-directory $(HOST.MAKE) $@
 
 .PHONY: FORCE
 endif
@@ -393,7 +397,9 @@ $(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 # beside it (.disk) is copied there first. A file of options for c64basicc
 # (.opts) gives them, such as --disk, with paths from the top of the
 # project; a directory (.embed) or an image (.d64) to embed with --disk is
-# checked for changes.
+# checked for changes. A file of arguments (.args) gives the program its
+# command line. Programs it loads, NAME-*.bas or an example of bas/examples,
+# are checked for changes too.
 # The generated program is C only, so C++ compilers leave this out
 BASTEST.DIR     := $(OUT)/test/bas
 BASTEST.NAMES   := $(notdir $(basename $(wildcard bas/tests/*.out)))
@@ -413,10 +419,11 @@ BASTEST.IN     = $(or $(wildcard bas/tests/$*.in),/dev/null)
 BASTEST.DISK   = $(wildcard bas/tests/$*.disk)
 BASTEST.OPTS   = $(if $(wildcard bas/tests/$*.opts),$(strip $(file <bas/tests/$*.opts)))
 BASTEST.DEPS   = $(wildcard bas/tests/$*.opts bas/tests/$*.embed/* bas/tests/$*.d64 \
-                            bas/tests/$*.roms/*)
-BASTEST.RUN    = (cd $(BASTEST.DIR)/$*.run && ../$*$X) < $(BASTEST.IN)
+                            bas/tests/$*.roms/* bas/tests/$*-*.bas bas/examples/*.bas)
+BASTEST.ARGS   = $(if $(wildcard bas/tests/$*.args),$(strip $(file <bas/tests/$*.args)))
+BASTEST.RUN    = (cd $(BASTEST.DIR)/$*.run && ../$*$X $(BASTEST.ARGS)) < $(BASTEST.IN)
 
-$(BASTEST.DIR)/%.ok: $(BASTEST.DIR)/%$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in)
+$(BASTEST.DIR)/%.ok: $(BASTEST.DIR)/%$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in bas/tests/$$*.args)
 	rm -rf $(BASTEST.DIR)/$*.run
 	mkdir $(BASTEST.DIR)/$*.run
 	$(if $(BASTEST.DISK),cp -R $(BASTEST.DISK)/. $(BASTEST.DIR)/$*.run/)
@@ -450,13 +457,13 @@ $(BASTEST.DIR)/%.screen-ok: $(BASTEST.DIR)/%$X bas/tests/%.screen $$(SCREEN.KEYS
 # output and errors: so the tests check the optimizing too. The program
 # with -O0 is NAME.O0, and runs in NAME.O0.run
 BASTEST.O0      := $(BASTEST.OK:%.ok=%.O0.ok)
-BASTEST.RUN.O0   = (cd $(BASTEST.DIR)/$*.O0.run && ../$*.O0$X) < $(BASTEST.IN)
+BASTEST.RUN.O0   = (cd $(BASTEST.DIR)/$*.O0.run && ../$*.O0$X $(BASTEST.ARGS)) < $(BASTEST.IN)
 
 $(BASTEST.DIR)/%.O0.c: bas/tests/%.bas $(OUT)/bin/c64basicc$X $$(BASTEST.DEPS)
 	$(MKDIR)
 	$(OUT)/bin/c64basicc$X $(BASTEST.OPTS) -O0 -S -o $@ $<
 
-$(BASTEST.DIR)/%.O0.ok: $(BASTEST.DIR)/%.O0$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in)
+$(BASTEST.DIR)/%.O0.ok: $(BASTEST.DIR)/%.O0$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in bas/tests/$$*.args)
 	rm -rf $(BASTEST.DIR)/$*.O0.run
 	mkdir $(BASTEST.DIR)/$*.O0.run
 	$(if $(BASTEST.DISK),cp -R $(BASTEST.DISK)/. $(BASTEST.DIR)/$*.O0.run/)
@@ -532,10 +539,48 @@ $(MANUAL.DIR)/index.html: $(MANUAL.FILES) $(TXT2HTML)
 
 
 # -----------------------------------------------------------------------------
+#	The distribution
+# -----------------------------------------------------------------------------
+
+# A binary distribution, made by 'make distrib' (doc/compiling.txt): the
+# programs for users as a release build, the manual and BASIC programs to try,
+# in out/distrib/<name>/, packed as .tar.gz, or as .zip for Windows. The
+# system is that of the programs, so cross-compiling for Windows gives a
+# .zip. Deferred, so 'uname' only runs for 'make distrib'. Beside it the
+# sources of the last commit, as .tar.gz and as .zip, by git archive; what is
+# not to be in them is marked export-ignore in .gitattributes
+VERSION          := 1.0
+DISTRIB.SYSTEM    = $(if $X,windows,$(shell uname -s | tr A-Z a-z))-$(shell uname -m)
+DISTRIB.NAME      = c64basic-$(VERSION)-$(DISTRIB.SYSTEM)
+DISTRIB.DIR       = out/distrib/$(DISTRIB.NAME)
+DISTRIB.SRC      := c64basic-$(VERSION)-src
+DISTRIB.OUT      := out/release/$(COMPILER)
+DISTRIB.PROGRAMS := $(addprefix $(DISTRIB.OUT)/bin/,$(addsuffix $X,c64basicc c64renum))
+DISTRIB.BAS      := bas/examples bas/ahl bas/rugg-feldman
+DISTRIB.BENCH    := $(wildcard bas/bench/*.bas)
+
+# Needs a POSIX shell, cp, git, tar and, for Windows, zip (doc/development.txt)
+distrib:
+	$(MAKE) IF_DEBUG= OUT=$(DISTRIB.OUT) $(DISTRIB.PROGRAMS)
+	$(MAKE) manual
+	rm -rf $(DISTRIB.DIR) $(DISTRIB.DIR).tar.gz $(DISTRIB.DIR).zip
+	mkdir -p $(DISTRIB.DIR)/bin $(DISTRIB.DIR)/doc $(DISTRIB.DIR)/bas/bench
+	cp $(DISTRIB.PROGRAMS) $(DISTRIB.DIR)/bin
+	cp $(MANUAL.DIR)/*.html $(DISTRIB.DIR)/doc
+	cp -R $(DISTRIB.BAS) $(DISTRIB.DIR)/bas
+	cp $(DISTRIB.BENCH) $(DISTRIB.DIR)/bas/bench
+	cp doc/distrib.txt $(DISTRIB.DIR)/README.txt
+	cp COPYING $(DISTRIB.DIR)/COPYING.txt
+	cd out/distrib && $(if $X,zip -q -r $(DISTRIB.NAME).zip,tar -czf $(DISTRIB.NAME).tar.gz) $(DISTRIB.NAME)
+	git archive --prefix=$(DISTRIB.SRC)/ -o out/distrib/$(DISTRIB.SRC).tar.gz HEAD
+	git archive --prefix=$(DISTRIB.SRC)/ -o out/distrib/$(DISTRIB.SRC).zip HEAD
+
+
+# -----------------------------------------------------------------------------
 #	Primary targets
 # -----------------------------------------------------------------------------
 
-.PHONY: all again clean C++ test bastests renumtests matrix manual zip nothing $(TESTS)
+.PHONY: all again clean C++ test bastests renumtests matrix manual zip distrib nothing $(TESTS)
 
 all: $(MODULES) manual
 

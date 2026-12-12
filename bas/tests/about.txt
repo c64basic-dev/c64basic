@@ -15,7 +15,8 @@ with a file of what the terminal is to show (.screen) runs in a
 pseudo-terminal of 25 by 40 under ptyrun instead, which types the keys of
 its .keys file, if any; this is left out on Windows. A file of options for
 c64basicc (.opts) gives them, such as --disk, with paths from the top of
-the project; a directory (.embed) or a .d64 image to embed is beside the
+the project, and a file of arguments (.args) gives the program its command
+line; a directory (.embed) or a .d64 image to embed is beside the
 test, named after it. A test may have more than one program, such as
 load-chain.bas and load-chain-2.bas.
 

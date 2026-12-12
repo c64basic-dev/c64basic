@@ -52,6 +52,7 @@ out/manual/, read from out/manual/index.html.
     doc/compiling.txt       building with make: targets and variables
     doc/development.txt     what building and testing need, and how the
                             project is developed
+    doc/distrib.txt         the README of a binary distribution
     doc/license.txt         the license, the runtime exception and
                             material from elsewhere
 

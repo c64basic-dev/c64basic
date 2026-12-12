@@ -49,6 +49,8 @@ Targets
     make clean      remove out/
     make manual     the manual, out/manual/index.html
     make zip        the sources in c64basic.zip, which needs zip
+    make distrib    a binary distribution and the sources, as described
+                    below
     make C++        the same build with the C++ variant of COMPILER, so
                     clang becomes clang++, gcc gcc++ and msc msc++
     make nothing    does nothing, but still reads the Makefile, so it shows
@@ -109,8 +111,9 @@ out/ for 'make clean' to remove it.
 
 HOST is the compiler whose programs run during the build, such as bin2c,
 which turns files into C. It is COMPILER, except when cross-compiling for
-Windows, where it is clang. The programs of HOST are built in out/<HOST>/
-first, when needed.
+Windows, where it is clang. The programs of HOST are always taken from its
+debug build in out/<HOST>/, which is built first, when needed, also for a
+build with an OUT of its own.
 
 CC.DRIVER and AR.DRIVER are the commands of the C compiler and of the
 archiver, OS the system that is built for (Windows_NT for Windows), and
@@ -124,6 +127,39 @@ with MinGW (doc/development.txt):
 
 XWIN is where the C library and SDK of Microsoft for msc and msc++ are,
 ~/xwin by default.
+
+
+A binary distribution
+---------------------
+
+'make distrib' makes a distribution of the programs for users, to unpack
+and use without building anything:
+
+    bin/        c64basicc and c64renum, as a release build
+    doc/        the manual, as HTML
+    bas/        BASIC programs to try: bas/examples, bas/ahl,
+                bas/rugg-feldman and the programs of bas/bench
+    README.txt  what it is and how to start, from doc/distrib.txt
+    COPYING.txt the license
+
+The programs are an optimized build of COMPILER in out/release/<compiler>/,
+apart from the debug build in out/<compiler>/. The distribution is made in
+out/distrib/ as a directory and packed in an archive of the same name,
+c64basic-<version>-<system>-<machine>, such as
+c64basic-1.0-linux-x86_64.tar.gz. VERSION, set at the top of the
+distribution section of the Makefile, gives the version. Programs for
+Windows, with msc or with MinGW, are packed in a .zip instead:
+
+    make distrib COMPILER=msc
+
+The machine in the name comes from uname on the machine that runs make, so
+it is only right when the programs are for that kind of machine.
+
+Beside it, the sources are packed twice, as c64basic-<version>-src.tar.gz
+and as c64basic-<version>-src.zip, which is handier on Windows. They are
+made by git archive from the last commit, so changes that are not
+committed are not in them. Files marked export-ignore in .gitattributes,
+such as d64/ and util/, are left out.
 
 
 How the Makefile is made

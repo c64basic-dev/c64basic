@@ -1,2 +1,10 @@
 # ROM images: no diff, no merge and no line-ending conversion
 *.rom binary
+
+# Input of a test with CR LF on purpose, which must stay as it is
+/bas/tests/pipe-sort.in -text
+
+# Not in the sources of a distribution (make distrib): disk images collected
+# for development, and personal scripts
+/d64 export-ignore
+/util export-ignore
