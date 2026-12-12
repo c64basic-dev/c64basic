@@ -7,7 +7,7 @@ a BASIC program should be aware of.
 
 The first step of the 1541 is made, on a disk that is a native directory.
 What is left out by choice, or still to come, such as .d64 images and LOAD
-while the program runs, is in etc/unsupported.txt. The decisions behind it all are marked
+while the program runs, is in doc/unsupported.txt. The decisions behind it all are marked
 "Settled" below; how it is made is in CLAUDE.md.
 
 
@@ -156,7 +156,7 @@ program was compiled, and works as it would:
 
 Settled: an embedded .d64 image is read by the compiler, which builds its
 files into the program, not its sectors, as nothing a program can do sees
-them (etc/unsupported.txt). It works as a 1541 with that disk does:
+them (doc/unsupported.txt). It works as a 1541 with that disk does:
 
 - An image is 174848 bytes, 35 tracks, or 196608, 40 tracks, each perhaps
   with the errors of its sectors after it; anything else, and an image
@@ -211,7 +211,7 @@ Names
 -----
 
 Settled: a disk in a native directory finds names by the same rules as
-LOAD, described in etc/filenames.txt: CBM names and native paths, case,
+LOAD, described in doc/filenames.txt: CBM names and native paths, case,
 extensions and the order they are tried in.
 
 
@@ -224,7 +224,7 @@ read-only; files that belong with the program can be embedded instead.
 
 Settled: LOAD of a BASIC program is different, as the compiler finds the
 programs that are loaded while it compiles, and builds them in (see
-etc/filenames.txt). There is no working directory of the program then, so
+doc/filenames.txt). There is no working directory of the program then, so
 LOAD looks in the directory of the .bas file that does the LOAD. SAVE, which
 writes while the program runs, uses the working directory as any other
 file does.
@@ -255,7 +255,7 @@ Settled: files in a .d64 image are bytes. In a native directory, both text
 in UTF-8 and binary files must work.
 
 Settled: in a native directory, the kind of name decides whether a file is
-bytes or text, as etc/filenames.txt tells CBM names from native paths:
+bytes or text, as doc/filenames.txt tells CBM names from native paths:
 
     Name                    File                    Contents
     CBM name, ",S"          SCORES.SEQ              bytes
@@ -308,7 +308,7 @@ for data, and 15 for the command channel. The name is
 "[@][drive:]name[,type[,mode]]", with the types P, S, U and L, and the
 modes R (read), W (write), A (append) and M (read a file that was not
 closed properly), which can be taken as R. L, relative files, is not
-supported (etc/unsupported.txt). The drive is always 0. A 1541
+supported (doc/unsupported.txt). The drive is always 0. A 1541
 can only have about three data files open at once; that limit is lifted.
 
 Settled: errors on the disk are silent, as on the C64. Opening a file that
@@ -332,7 +332,7 @@ Settled: rules for that care, on a disk in a native directory:
 
 Settled: only the first step of the 1541 is done, which is what most
 programs use. The rest is left out by choice, and listed in
-etc/environment.txt: REL files, the buffers and block commands, the
+doc/environment.txt: REL files, the buffers and block commands, the
 commands on the drive's memory, and N.
 
 The first step, on a native directory first, and on a .d64 image later:
@@ -502,7 +502,7 @@ the name a program opens it by:
   bytes.
 
 LOAD "$" is not done: the compiler builds in the programs that are loaded
-(etc/filenames.txt), and on a C64 it replaces the program in memory. A
+(doc/filenames.txt), and on a C64 it replaces the program in memory. A
 program reads the directory as a file, as above.
 
 
@@ -552,7 +552,7 @@ file is touched that was not found. So after S0:SCORES, or R0:NEW=SCORES,
 a name "SCORES" finds scores.seq, as there really were two files. On
 Windows and usually macOS, the two are the same file.
 
-Settled: by the rules of etc/filenames.txt, a name with a lower case letter
+Settled: by the rules of doc/filenames.txt, a name with a lower case letter
 is a native path. So OPEN 2,8,2,"scores" is a text file without an
 extension, not a SEQ file of bytes, and a C64 program written in the mode
 with lower case letters, and loaded from a .prg, may have names such as

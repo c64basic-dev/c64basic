@@ -13,7 +13,7 @@
 ; The glyphs are those of unscii-8 by Viznut (https://github.com/viznut/unscii),
 ; which is in the Public Domain (CC0), for the Unicode character of each
 ; code in src/runtime/petscii.c. They are not those of the C64, whose ROMs
-; this BASIC does not come with (etc/environment.txt).
+; this BASIC does not come with (doc/environment.txt).
 
 
 upper 00 @ U+0040

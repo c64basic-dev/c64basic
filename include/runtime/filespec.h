@@ -13,7 +13,7 @@
 
 
 // File names as given to LOAD and the like, as described for the user in
-// etc/filenames.txt: a CBM name, such as "0:DEL2,P", or a native path, such
+// doc/filenames.txt: a CBM name, such as "0:DEL2,P", or a native path, such
 // as "games/del2.bas"
 
 

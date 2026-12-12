@@ -1,0 +1,152 @@
+Compiling
+=========
+
+How to build the compiler, the tools and the manual with make, and what
+the Makefile can do. What the build needs on the machine is in
+doc/development.txt.
+
+
+The short version
+-----------------
+
+    make            build everything, as a debug build, with clang
+    make test       build and run all the tests
+
+The compiler is then out/clang/bin/c64basicc, and c64renum is beside it.
+Nothing else is needed to use them but a C compiler for c64basicc
+(doc/project.txt, Usage).
+
+
+Where things go
+---------------
+
+Everything that is built goes in out/, and nothing is written anywhere
+else. Each compiler has a directory of its own, out/<compiler>/:
+
+    out/<compiler>/bin/     the programs: c64basicc, c64renum, the tools of
+                            the build and the test drivers
+    out/<compiler>/lib/     a library for each module
+    out/<compiler>/<module>/
+                            the object files of each module
+    out/<compiler>/src/     sources generated during the build
+    out/<compiler>/test/    files written by the tests
+    out/manual/             the manual
+
+So builds with different compilers can be kept side by side, and 'make
+clean' removes them all.
+
+
+Targets
+-------
+
+    make            the same as 'make all'
+    make all        every module, every program and the manual
+    make test       build, then run every test: the test driver of each
+                    module, the BASIC tests and the c64renum tests
+    make matrix     'make test' for every compiler that makes programs
+                    that can run here, then 'make all' for the others
+    make again      'make clean', then 'make all'
+    make clean      remove out/
+    make manual     the manual, out/manual/index.html
+    make zip        the sources in c64basic.zip, which needs zip
+    make C++        the same build with the C++ variant of COMPILER, so
+                    clang becomes clang++, gcc gcc++ and msc msc++
+    make nothing    does nothing, but still reads the Makefile, so it shows
+                    any error in it
+
+Parts of the build and of the tests can be made on their own:
+
+    make <module>   the library and the programs of one module: testing,
+                    runtime, common, ast, parser, analysis, compiler,
+                    standalone or tools
+    make test_<module>
+                    build and run the test driver of one module, such as
+                    'make test_parser'
+    make bastests   the BASIC tests of bas/tests/ (bas/tests/about.txt)
+    make renumtests the tests of c64renum in bas/renum/
+
+Any file that the build makes can also be given as the target, such as:
+
+    make out/clang/bin/c64basicc
+    make out/clang/test/bas/flow-for.ok
+
+The last one compiles, runs and checks the single BASIC test
+bas/tests/flow-for.bas.
+
+The make of a single test driver runs all its tests and prints nothing if
+they pass. Run it by hand to choose: the names of tests run only those, in
+the order given, and -v prints the name of each test as it runs, from where
+it is on the command line:
+
+    out/clang/bin/test_parser -v
+    out/clang/bin/test_parser -v lex
+
+Several jobs at a time work as usual, such as 'make -j8 test'.
+
+
+Variables
+---------
+
+They are given on the command line, as in 'make COMPILER=gcc test'.
+
+COMPILER selects the C compiler: clang (the default outside Windows),
+clang++, gcc, gcc++, tcc, msc (the default on Windows) or msc++. The same
+sources are compiled as C and, by the ones ending in ++, as C++. Outside
+Windows, msc and msc++ cross-compile for Windows with clang-cl against the
+C library and SDK of Microsoft (doc/development.txt); the programs are
+built but cannot run here.
+
+IF_DEBUG is set by default, which gives a debug build: debug information,
+no optimizing, and DEBUG defined, which makes the parser check every line
+it builds. Set it to nothing for an optimized build, with an OUT of its
+own, as make does not rebuild what is already there when only the flags
+change:
+
+    make IF_DEBUG= OUT=out/release
+
+OUT is where the build goes, out/<compiler> by default. It must be under
+out/ for 'make clean' to remove it.
+
+HOST is the compiler whose programs run during the build, such as bin2c,
+which turns files into C. It is COMPILER, except when cross-compiling for
+Windows, where it is clang. The programs of HOST are built in out/<HOST>/
+first, when needed.
+
+CC.DRIVER and AR.DRIVER are the commands of the C compiler and of the
+archiver, OS the system that is built for (Windows_NT for Windows), and
+HOST.X the extension of the programs of HOST. They are needed only to
+build with a compiler the Makefile does not know by name, as for Windows
+with MinGW (doc/development.txt):
+
+    make COMPILER=gcc OUT=out/mingw CC.DRIVER=x86_64-w64-mingw32-gcc \
+         AR.DRIVER=x86_64-w64-mingw32-ar OS=Windows_NT HOST=gcc HOST.X= \
+         out/mingw/bin/c64basicc.exe
+
+XWIN is where the C library and SDK of Microsoft for msc and msc++ are,
+~/xwin by default.
+
+
+How the Makefile is made
+------------------------
+
+The Makefile is the only description of the build. It turns off the rules
+and variables that make has built in, so it never falls back on a rule of
+its own, such as running 'cc'.
+
+Every module is a directory, src/<module>/, with its public headers in
+include/<module>/ and include/<module>.h. The sources of a module, except
+its tests (*.test.c) and its programs (those with a main()), become a
+library. The top of the Makefile lists, for each module, the modules it
+uses, and the programs it has; the rest follows from that, such as what
+each program is linked with and which headers each object depends on. A
+module may only use what it lists, so a wrong dependency is an error, not
+something that happens to work.
+
+Some sources are generated during the build, in out/<compiler>/src/:
+
+- the character set of the runtime, from src/runtime/chargen.txt, by the
+  tools chargen and bin2c
+- the whole runtime as one C file, by the tool amalgamate, which c64basicc
+  puts in every C program it writes, embedded in it by bin2c
+
+These tools, from src/standalone/, are built first, by HOST.

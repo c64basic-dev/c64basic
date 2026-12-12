@@ -1,4 +1,4 @@
-Tests of c64renum, which renumbers a program (etc/tools.txt).
+Tests of c64renum, which renumbers a program (doc/tools.txt).
 
 Each test, checked by 'make renumtests', part of 'make test', is a
 program with what c64renum is to write for it (.out), and

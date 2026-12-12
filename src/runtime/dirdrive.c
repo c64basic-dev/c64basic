@@ -20,7 +20,7 @@
 #include "dirfs.h"
 
 
-// A disk that is a native directory, as described in etc/disk.txt: the
+// A disk that is a native directory, as described in doc/disk.txt: the
 // names of CBM files are looked up as for LOAD, with their type as their
 // extension, and native paths are used as written; files of CBM names, and
 // of the types P and U, are bytes, and other native paths are text in UTF-8.
@@ -141,7 +141,7 @@ static const char* dir_ext(char type, bool lower)
 }
 
 
-// Whether 'name', a CBM name, cannot be a file on every system, as etc/disk.txt
+// Whether 'name', a CBM name, cannot be a file on every system, as doc/disk.txt
 // tells: a character Windows does not allow, or a control character, a name
 // Windows keeps for a device, or a space or point at the end
 static bool dir_bad_name(char_range name)
@@ -712,7 +712,7 @@ static bool dir_is_ascii(char_range name)
 
 
 // The name a program opens 'file' by, the file 'path' of 'disk' with the
-// type 'type' in '*type', as etc/disk.txt tells. A file with the extension
+// type 'type' in '*type', as doc/disk.txt tells. A file with the extension
 // of a type, as a CBM name gets when written, has its CBM name, its name
 // without the extension and in upper case, if that finds this very file;
 // any other file has its native name, with "./" before it if it would be

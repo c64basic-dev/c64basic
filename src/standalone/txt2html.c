@@ -26,7 +26,7 @@
 //         is indented or has lines that are, is set as it is written, in
 //         a fixed font.
 //
-// A name of one of the files, such as limits.txt or etc/limits.txt, becomes
+// A name of one of the files, such as limits.txt or doc/limits.txt, becomes
 // a link to its chapter, and so does an address that starts with http:// or
 // https://. An underline of another length than its line is reported, but
 // the page is still made.
@@ -362,7 +362,7 @@ static void put_text(FILE* fp, const char* text, size_t length)
             p += address;
             continue;
         }
-        // A name of a file, possibly with a directory, as etc/limits.txt
+        // A name of a file, possibly with a directory, as doc/limits.txt
         if (p == text || !is_name_char(p[-1])) {
             const char* q = p;
             const char* name = p;

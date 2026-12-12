@@ -36,7 +36,7 @@
 //   53280, 53281   the border and the background colour
 //   55296-56295    the colour memory, a colour for each character
 //
-// See etc/screen.txt
+// See doc/screen.txt
 
 
 // The size of the keyboard buffer, as the C64 sets it at 649
@@ -86,7 +86,7 @@ typedef struct {
 
 
 // The size of the ROMs of BASIC and the KERNAL, and BRK, the opcode they
-// are filled with (etc/environment.txt)
+// are filled with (doc/environment.txt)
 #define MEMORY_ROM_SIZE     8192
 #define MEMORY_BRK          0x00
 

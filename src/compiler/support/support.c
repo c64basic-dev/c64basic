@@ -173,7 +173,7 @@ RT_STATIC void rt_init(int argc, char* argv[])
 }
 
 
-// The ROMs of --roms, instead of ours (etc/environment.txt)
+// The ROMs of --roms, instead of ours (doc/environment.txt)
 RT_STATIC void rt_roms(const unsigned char* basic, const unsigned char* kernal,
                        const unsigned char* chargen)
 {
@@ -252,7 +252,7 @@ RT_STATIC integer rt_integer(floating num, line_number line)
 
 // The most FOR and GOSUB on the stack at once in debug mode: far more than
 // the C64 allows, about 24 GOSUB, but a program that goes on past it is
-// almost certainly calling GOSUB without RETURN, see etc/limits.txt
+// almost certainly calling GOSUB without RETURN, see doc/limits.txt
 #define RT_DEBUG_STACK 1000
 
 
@@ -958,7 +958,7 @@ static long rt_load_into(int device, char_range name, bool own, unsigned at, boo
 // into the memory, as LOAD "NAME",8,1 does: at the address in its first
 // two bytes, or at 2049 for secondary address 0, as the C64 puts a
 // program. The program then goes on from its start with its variables, as
-// on the C64, which the code after this call does (etc/memory.txt)
+// on the C64, which the code after this call does (doc/memory.txt)
 RT_STATIC void rt_load_memory(bstring name, floating device, floating secondary,
                               line_number line)
 {
@@ -1256,7 +1256,7 @@ RT_STATIC floating rt_st(void)
 
 
 // SYSTEM 'command': run it in the shell of the system, with the terminal as
-// it was found, and set ST to its exit status (etc/system.txt)
+// it was found, and set ST to its exit status (doc/system.txt)
 RT_STATIC void rt_system(bstring command, line_number line)
 {
     (void)line;
@@ -1360,7 +1360,7 @@ static const char* rt_hex(char buffer[6], unsigned value, unsigned digits)
 
 
 //-----------------------------------------------------------------------------
-//  The KERNAL: the calls of machine code that are caught (etc/memory.txt)
+//  The KERNAL: the calls of machine code that are caught (doc/memory.txt)
 //-----------------------------------------------------------------------------
 
 // The table of jumps of the KERNAL, $FF81 to $FFF3, three bytes each, by
@@ -1879,7 +1879,7 @@ static cpu_trap_result rt_basic_trap(unsigned address)
 
 // A call of machine code at 'address' into the KERNAL or BASIC that is
 // caught: the table of jumps of the KERNAL and some well known routines,
-// done here whatever the ROM holds (etc/memory.txt)
+// done here whatever the ROM holds (doc/memory.txt)
 static cpu_trap_result rt_kernal_trap(unsigned address)
 {
     cpu_state* cpu = &runtime.cpu;
@@ -2021,7 +2021,7 @@ static cpu_trap_result rt_kernal_trap(unsigned address)
 // Run the machine code at 'at' for 'what', SYS or USR, in 'line', with the
 // registers as they are and the calls into the ROM caught. BRK stops the
 // program, as STOP does, and says where; an instruction that MOS did not
-// document is an error (etc/memory.txt)
+// document is an error (doc/memory.txt)
 static cpu_stop rt_machine(unsigned at, const char* what, line_number line)
 {
     cpu_state* cpu = &runtime.cpu;

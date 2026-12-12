@@ -61,7 +61,7 @@ static bool try_open(io_file* file, char_range dir, char_range name,
 }
 
 
-// Open a program, looking for it as described in etc/filenames.txt
+// Open a program, looking for it as described in doc/filenames.txt
 bool fspec_open(io_file* file, const file_spec* spec, char_range dir)
 {
     if (spec->kind == fspec_native) {

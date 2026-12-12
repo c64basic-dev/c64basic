@@ -1,0 +1,120 @@
+License
+=======
+
+C64 BASIC, the compiler of Commodore 64 BASIC and the tools that come with
+it, is free software.
+
+    Copyright (C) 2026 Martin M. Pedersen
+
+    This program is free software: you can redistribute it and/or modify it
+    under the terms of the GNU General Public License as published by the
+    Free Software Foundation, either version 3 of the License, or (at your
+    option) any later version.
+
+    This program is distributed in the hope that it will be useful, but
+    WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+    Public License for more details.
+
+    You should have received a copy of the GNU General Public License along
+    with this program. If not, see <https://www.gnu.org/licenses/>.
+
+The full text of the license is in the file COPYING at the top of the
+project. The runtime has an additional permission, the runtime exception,
+so that the programs the compiler makes may be distributed under any terms
+(see below).
+
+
+What it means
+-------------
+
+In short, and the license itself is what counts:
+
+- You may use the compiler and the tools for any purpose.
+- You may read, change and build the sources.
+- You may give copies to others, changed or not, for free or not, but
+  then under the same license, with the sources or an offer of them, and
+  with the copyright notices and this license kept.
+- There is no warranty.
+- The programs that you make with the compiler are not bound by any of
+  this (the runtime exception, below).
+
+"Or any later version" means that you may also follow the terms of a later
+version of the GNU General Public License, if the Free Software Foundation
+publishes one.
+
+
+Programs made by the compiler
+-----------------------------
+
+A BASIC program that you write is yours; compiling it does not change
+that. The C program that c64basicc writes, and so the executable that is
+made from it, holds the runtime of this project (doc/project.txt,
+Architecture): src/runtime/ and src/compiler/support/, and the code that
+c64basicc generates. Without more, that would put such a program under
+this license too. The runtime exception below lifts that, in the same way
+as the GCC Runtime Library Exception does for programs compiled by GCC:
+the programs you make with C64 BASIC are yours to distribute as you like.
+
+
+The runtime exception
+---------------------
+
+Runtime exception of C64 BASIC, version 1.0
+
+This is an additional permission under section 7 of the GNU General
+Public License, version 3 ("GPLv3"). It applies to the runtime of C64
+BASIC: the files in src/runtime/ and src/compiler/support/, and the code
+that c64basicc generates from a BASIC program, which together make the C
+program that c64basicc writes.
+
+1. Definitions.
+
+   "Target Program" means a C program written by c64basicc, any version of
+   it, changed or not, from one or more BASIC programs, and anything made
+   from that C program by a C compiler, such as an object file or an
+   executable.
+
+   "Independent Code" means the BASIC programs that a Target Program is
+   made from, and any other code that is not itself the runtime.
+
+2. Permission.
+
+   You have permission to propagate a Target Program, in source or object
+   form, under terms of your choice, even though it holds all or part of
+   the runtime, provided that the runtime in it is used only as part of the
+   Target Program. The terms of your choice apply to the combination; the
+   runtime itself stays under the GPLv3 or later wherever it is
+   distributed on its own.
+
+3. No other effect.
+
+   This exception does not change the license of C64 BASIC in any other
+   way. In particular, the compiler, the tools and the runtime as a
+   separate work remain under the GPLv3 or later, and the exception does
+   not let anyone make a work based on the runtime other than a Target
+   Program, and distribute that under other terms.
+
+4. Changed versions.
+
+   If you change the runtime, you may extend this exception to your
+   version, but you are not obliged to do so. If you do not wish to, delete
+   this exception from your version.
+
+Every C program that c64basicc writes begins with a short notice of this
+exception, from src/runtime/features.h, the first file of the runtime.
+
+
+Material from elsewhere
+-----------------------
+
+Some of the project comes from others, under terms of its own:
+
+- The character set, src/runtime/chargen.txt, has the glyphs of unscii-8
+  by Viznut, which is in the public domain (CC0):
+  https://github.com/viznut/unscii
+- The programs of bas/ahl/ are from "BASIC Computer Games" (1978), edited
+  by David H. Ahl, who has placed what he wrote or edited in the public
+  domain (bas/ahl/about.txt).
+- The programs of bas/rugg-feldman/ are the Rugg/Feldman benchmarks from
+  Kilobaud, 1977 (bas/rugg-feldman/about.txt).

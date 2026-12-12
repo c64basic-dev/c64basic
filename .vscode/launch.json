@@ -51,7 +51,7 @@
             "type": "lldb",
             "request": "launch",
             "program": "${workspaceFolder}/out/clang/bin/bin2c",
-            "args": ["dummy=etc/clang-cl.txt"],
+            "args": [],
             "cwd": "${workspaceFolder}",
             "preLaunchTask": "build"
         },

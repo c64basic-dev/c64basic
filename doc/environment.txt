@@ -7,8 +7,7 @@ original BASIC programs to native code; of the C64 itself there is what a
 practical program needs, such as the screen in text mode and the disks to
 read and write data on, and it need not behave exactly as an emulator such
 as VICE does. What the BASIC language does differently from the C64 is in
-etc/limits.txt, and what the compiler cannot do yet in
-etc/unsupported.txt.
+doc/limits.txt, and what the compiler cannot do in doc/unsupported.txt.
 
 
 At a glance
@@ -16,14 +15,14 @@ At a glance
 
     Part of the C64         Here
     ---------------         ----
-    Screen, text mode       Yes: lines or the full screen (etc/screen.txt)
-    Control codes           Yes, as far as a terminal can (etc/petscii.txt)
-    Keyboard                Yes: INPUT and GET (etc/keyboard.txt)
+    Screen, text mode       Yes: lines or the full screen (doc/screen.txt)
+    Control codes           Yes, as far as a terminal can (doc/petscii.txt)
+    Keyboard                Yes: INPUT and GET (doc/keyboard.txt)
     Reading the screen      No, by choice
     Memory, PEEK and POKE   Partly: RAM, ROMs, the screen, ST and some of
-                            the KERNAL (etc/memory.txt)
+                            the KERNAL (doc/memory.txt)
     Clock, TI and TI$       Yes, in real time
-    Disk drives 8-15        Yes: directories and .d64 images (etc/disk.txt)
+    Disk drives 8-15        Yes: directories and .d64 images (doc/disk.txt)
     Printer, device 4       Only as standard output
     Tape, device 1          No, by choice
     RS-232, device 2        No, by choice
@@ -32,7 +31,7 @@ At a glance
     Interrupts, timers      No, by choice
     ROMs of BASIC, KERNAL   No original contents, by choice
     Machine code, SYS, USR  Yes, with the KERNAL and some of BASIC caught
-                            (etc/memory.txt)
+                            (doc/memory.txt)
     Speed of the C64        No, by choice: programs run as fast as they can
 
 
@@ -81,7 +80,7 @@ so:
 - No joysticks and no paddles.
 
 The rest of the memory: the addresses of the KERNAL and BASIC that do
-something on the C64 are plain RAM here, except those that etc/memory.txt
+something on the C64 are plain RAM here, except those that doc/memory.txt
 lists, such as the screen, the cursor and the keyboard buffer. So 648, the
 page of the screen memory, does not move the screen.
 
@@ -89,9 +88,7 @@ Reading from the screen: OPEN 1,3 and INPUT#1 or GET#1, which on the C64
 read what is on the screen where the cursor is, are not there.
 
 The ROMs: the C64 has 20 KB of ROM, BASIC (8 KB), the KERNAL (8 KB) and
-the character set (4 KB). Who owns the rights to the original contents is
-not clear: others that use them, such as the Commander X16, say they have
-a licence from Cloanto. So this BASIC does not come with them:
+the character set (4 KB). This BASIC does not need their contents:
 - BASIC and the KERNAL are all BRK. A compiled BASIC program never runs
   them; it does not need them.
 - The character set is one of our own, a simple font of 8 by 8 dots. The
@@ -99,23 +96,18 @@ a licence from Cloanto. So this BASIC does not come with them:
   by a program that reads the ROM with PEEK, as when it copies the
   character set to make one of its own.
 - The address space and the processor port that chooses between RAM, ROM
-  and I/O are as on the C64 whatever the ROMs hold (etc/memory.txt).
+  and I/O are as on the C64 whatever the ROMs hold (doc/memory.txt).
 - The most used calls of machine code to the KERNAL, through its
   table of jumps at $FF81-$FFF3 and some well known routines inside it,
   are caught and done by the runtime, whatever the ROMs hold. Machine code
   that runs into a BRK stops the program, as STOP does in BASIC, with
   "BRK at $nnnn".
 - The compiler's option --roms=DIRECTORY takes the ROMs from basic.rom
-  (8 KB), kernal.rom (8 KB) and chargen.rom (4 KB) in DIRECTORY instead,
-  such as images of the user's own C64. They are then part of
-  the compiled program, so whoever shares it shares them too. The calls
+  (8 KB), kernal.rom (8 KB) and chargen.rom (4 KB) in DIRECTORY instead.
+  They are then part of the compiled program. The calls
   that are caught are still caught, and the rest of the KERNAL runs as it
   is, which works only as far as it does not need the chips that are not
   there.
-
-If you have reliable information about the rights to the original ROMs of
-the C64, we would like to know. If it can be confirmed that they may be
-used, they may come with this BASIC again.
 
 Speed: a program runs as fast as it can, which is meant to be about a
 million times as fast as on the C64, and is never slowed down to the speed

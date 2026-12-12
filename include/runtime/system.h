@@ -9,7 +9,7 @@
 #include "util.h"
 
 
-// The system around a program, for SYSTEM and ENV$ (etc/system.txt): the
+// The system around a program, for SYSTEM and ENV$ (doc/system.txt): the
 // only place in the runtime that runs a command or reads the environment
 
 

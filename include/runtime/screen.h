@@ -34,7 +34,7 @@
 //   to the terminal as lines, so it stays, as on the C64.
 //
 // The first {CLR} on a terminal turns screen mode on, as a program that
-// clears the screen means to use it as a screen. See etc/screen.txt
+// clears the screen means to use it as a screen. See doc/screen.txt
 
 
 // The size of the screen of the C64

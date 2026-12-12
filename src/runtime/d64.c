@@ -10,7 +10,7 @@
 #include <string.h>
 
 
-// Images of 1541 disks, .d64 files, as described in etc/disk.txt: 35 or 40
+// Images of 1541 disks, .d64 files, as described in doc/disk.txt: 35 or 40
 // tracks of 256-byte sectors, 21 on the outer tracks down to 17 on the inner
 // ones, perhaps with a byte of errors for each sector after them. Track 18
 // holds the BAM, with the name and ID of the disk, at sector 0, and the

@@ -15,7 +15,7 @@
 
 
 // The drive interface: all the C64 layer of the disk knows of a disk, as
-// described in etc/disk.txt. A backend for each kind of disk is behind it;
+// described in doc/disk.txt. A backend for each kind of disk is behind it;
 // for now there is one, a native directory. It moves characters, code points
 // as in strings, not bytes, as only a backend knows whether a file is text
 // or bytes; and its errors are codes of the 1541 already

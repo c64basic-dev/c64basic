@@ -12,10 +12,10 @@
 // The processor of the C64, a 6510, for machine code started with SYS and
 // USR: the instructions of the 6502 that MOS documented, with decimal
 // mode, reading and writing the memory through memory_peek() and
-// memory_poke(). No interrupts come (etc/environment.txt), so the I flag
+// memory_poke(). No interrupts come (doc/environment.txt), so the I flag
 // does nothing, and the time an instruction takes is not counted. An
 // instruction that MOS did not document stops the machine code, as BRK
-// does (etc/memory.txt)
+// does (doc/memory.txt)
 
 
 // The flags of the status register

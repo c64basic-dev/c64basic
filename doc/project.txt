@@ -8,7 +8,7 @@ The goal from the start of this project was to run BASIC programs
 and then some.
 
 This is not an emulator. If you want an authentic experience with
-eg. action games that use the Commodore 64 far beyond BASIC
+e.g. action games that use the Commodore 64 far beyond BASIC
 itself, this project is not for you. Then VICE is a much better
 choice.
 
@@ -19,18 +19,20 @@ useful programs.
 On my machine, an Intel Core Ultra 7 255H, comparisons between
 BASIC and hand-written C code show:
 
-            BASIC                C/C++          
+            BASIC                C/C++
 matrix     0.019 s  23.8M       0.010 s  46.3M
 queens     0.025 s   7.5M       0.019 s   9.8M
 sieve      0.236 s   6.3M       0.146 s  10.3M
 sort       0.237 s   4.2M       0.187 s   5.3M
 strings    0.171 s   1.9M       0.119 s   2.8M
 
+The results vary a little bit in both directions from run to run.
+
 The last one is compared with hand-written C++ because C has no
-comparable string type. The columns with n.nM shows the speed
+comparable string type. The columns with n.nM show the speed
 increase compared with the original Commodore 64. The programs
-produced is not as fast as with hand-written C code, but is in
-the same ball park.
+produced are not quite as fast as hand-written C code, but
+they are close.
 
 
 Useful
@@ -55,10 +57,35 @@ programs to run without modification.
 This emulation includes text mode, CPU, BASIC- and KERNAL-calls,
 so PEEK, POKE, SYS and USR() work. There are no graphics, sound,
 or interrupts. A limited set of BASIC- and KERNAL-calls are
-caught and handled by the run-time. Neither the BASIC-program
-itself, nor the ROMs are present in the emulated C64 memory. You
-can supply ROMs at compile-time, if you miss them, but they are
-not needed, and it does not matter, what they contain.
+caught and handled by the run-time. Neither the BASIC program
+itself, nor the code of BASIC and the KERNAL, is present in the
+emulated C64 memory, and nothing of the original is needed.
+
+
+Usage
+-----
+
+When compiled, the executables of the compiler are placed in
+out/<compiler>/bin/. The compiler is 'c64basicc', and there
+is a tool called 'c64renum'. There are other programs there,
+but they are used for development. Neither 'c64basicc' nor
+'c64renum' requires any files besides themselves, but
+'c64basicc' needs a C compiler, 'cc' unless '--cc' says
+otherwise. Use the '--help' option for more information.
+
+Examples:
+
+    c64basicc <.bas-file>
+                compiles the program to an executable with the
+                name of the BASIC program, without extension
+
+    c64basicc -run <.bas-file> [arguments...]
+                compiles the program, runs it with the arguments,
+                and removes it again; the exit status is that of
+                the program
+
+    c64renum <.bas-file> [first [step]]
+                writes the program renumbered
 
 
 Why?
@@ -82,43 +109,66 @@ because it has been well-understood since the 80's.
 Architecture
 ------------
 
-This compiler is devided into different  parts or phases:
+This compiler is divided into different parts or phases:
 
-  LEXER -> PARSER -> ANALYSER -> CODEGEN -> C-compiler
+  LEXER -> PARSER -> ANALYZER -> CODEGEN -> C compiler
 
 This chain takes .bas-files in one end and produces native
 executables in the other. CODEGEN generates one big .c-file
 with the translated program and a run-time. The run-time is
 also part of this compiler. The .c-file created for the C
-is not intended to be readable by humans.
+compiler is not intended to be readable by humans.
 
 .bas-files are in plural because the compiler supports
-chain-loading, where all the BASIC programs is compiled
+chain-loading, where all the BASIC programs are compiled
 into one.
+
+
+Compiling
+---------
+
+The default compiler, if not Windows, is Clang, but there
+are more options. It can be compiled with Clang, GCC, TCC
+and clang-cl. The last one is there to check that Microsoft's
+CL is used correctly when, and if, it is to be compiled on
+Windows. The build for Windows is also checked with MinGW.
+The compilers, except TCC, are also tested in C++ mode, and
+will compile without warnings. When the resulting 'c64basicc'
+is used, it uses 'cc'.
+
+Use 'make COMPILER=<clang|clang++|gcc|gcc++|tcc|msc|msc++>' to
+compile or 'make matrix' to test them all. doc/compiling.txt
+describes all the ways to use make.
 
 
 Process
 -------
 
 I started by myself, setting up the development
-envonmenent devided into modules. Implemented the runtime,
-lexer, parser, and the some of AST, which is part of the
-analyzer, and some common code. The parser was almost 
+environment divided into modules. I implemented the runtime,
+lexer, parser, some of the AST, which is part of the
+analyzer, and some common code. The parser was almost
 complete but missing some of the functions. I also
-created a simple but sufficient adacate test framework.
+created a simple but sufficient test framework.
 I believed it was essential to keep control of the project
 when AI was introduced. If you browse the project, you
 will find tests, tests, and more tests.
 
 Then I introduced Git and Claude. Claude was very good
-at adapting to, what was already there. As the project
+at adapting to what was already there. As the project
 progressed, changes and additions continued to appear
-in the code I had already done. I continued working with 
+in the code I had already done. I continued working with
 the code, but now with Claude. Gradually, I gained
-trust into the work of Claude and let it do more
+trust in the work of Claude and let it do more
 and more of the code. In the end, my role was more
 like a project manager than a programmer. Almost all
 of the analyzer and all of the code generator was created
-by Claude, but I kept discussing solutions with Claude.
+by Claude, but I kept on discussing solutions with Claude.
 
-I am happy with the result.
+What Claude would come up with without this level of
+control, I do not know. It might produce very good
+results, but I expect it would create a project that
+I would have more difficulty working in myself.
+I do not know.
+
+I am impressed by Claude, and I am happy with the result.

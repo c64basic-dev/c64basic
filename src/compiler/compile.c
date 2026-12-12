@@ -333,12 +333,12 @@ void compile_disk_option(compile_options* options, const char* arg)
 
 
 // Write the C program
-// PERF: the prelude holds the ROM images, about 94 KB of the C program as
-//       hex, though only machine code started by SYS and PEEK of the ROM
-//       areas need them. Everything is static, so the C compiler leaves out
-//       what is not used, and the program is not larger for them, but they
-//       cost time to compile. A prelude without them could be used for a
-//       program without SYS and PEEK, which the compiler can see
+// PERF: the prelude holds the character set, about 31 KB of the C program
+//       as hex, though only a read of its ROM area, by PEEK or by machine
+//       code, needs it. Everything is static, so the C compiler leaves out
+//       what is not used, and the program is not larger for it, but it
+//       costs time to compile. A prelude without it could be used for a
+//       program without PEEK and SYS, which the compiler can see
 void compile_write_c(const char* c_path, const compile_options* options)
 {
     char_range prelude = compiler_prelude();

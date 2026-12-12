@@ -2,8 +2,8 @@ What is not supported
 =====================
 
 What this BASIC does not do, and whether that is a choice or only not done
-yet. etc/limits.txt is about the limits of the Commodore 64 and how they
-are handled; etc/environment.txt about how much of the C64 around a
+yet. doc/limits.txt is about the limits of the Commodore 64 and how they
+are handled; doc/environment.txt about how much of the C64 around a
 program there is; this file is about our own limits.
 
 A program that uses something not supported by the compiler is an error
@@ -20,9 +20,9 @@ planned.
 
 The parts of the C64 around a program that are left out on purpose, such
 as the printer as anything but standard output, relative files, the tape,
-RS-232 and the speed of the C64, are in etc/environment.txt.
+RS-232 and the speed of the C64, are in doc/environment.txt.
 
-Compiling (see etc/filenames.txt):
+Compiling (see doc/filenames.txt):
 - LOAD of a program needs a constant name, as the compiler builds the
   programs that are loaded into one executable: LOAD N$ cannot be
   compiled.
@@ -33,8 +33,8 @@ The editor: there is no editor of the C64's kind, where a program is
 typed, run, stopped and changed, and no interpreter. A program is written
 in any text editor and compiled. So there are no immediate commands, such
 as RUN, LIST, STOP and CONT at the keyboard, or @$ of the DOS wedge; a
-program can read the directory of a disk as a file, "$" (etc/disk.txt).
-Instead of RENUMBER, there is a tool, c64renum (etc/tools.txt).
+program can read the directory of a disk as a file, "$" (doc/disk.txt).
+Instead of RENUMBER, there is a tool, c64renum (doc/tools.txt).
 
 On Windows:
 - GET takes only keys in ASCII, and the cursor and function keys have not

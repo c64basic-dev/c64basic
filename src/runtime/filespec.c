@@ -147,7 +147,7 @@ static void fspec_native_suffixes(file_spec* spec)
 }
 
 
-// Split a file name into its parts, as described in etc/filenames.txt. Only
+// Split a file name into its parts, as described in doc/filenames.txt. Only
 // the name before the first ',' decides whether it is a native path, so
 // suffixes may be in lower case
 static fspec_result fspec_parse_any(file_spec* spec, char_range text, bool disk)

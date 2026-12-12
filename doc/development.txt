@@ -2,7 +2,7 @@ Development
 ===========
 
 How this BASIC is built and tested, and what that takes. What the compiler
-and the programs it makes do is in the other files of etc/.
+and the programs it makes do is in the other files of doc/.
 
 
 The machine
@@ -10,24 +10,15 @@ The machine
 
 It is developed on Linux, where every test runs. Windows is a target: the
 compiler and the programs it makes are to be built and run there, but
-Windows is not tested on its own (etc/unsupported.txt). On Linux, the
+Windows is not tested on its own (doc/unsupported.txt). On Linux, the
 build for Windows is checked to compile, with clang-cl and with MinGW.
 
 
 Building and testing
 --------------------
 
-    make            build everything, as a debug build
-    make test       build and run all the tests
-    make matrix     make test for every compiler that makes programs that can
-                    run here, and build with the others
-    make again      clean and build
-    make clean      remove out/, where everything built goes
-
-COMPILER selects the C compiler: clang (the default outside Windows),
-clang++, gcc, gcc++, tcc, msc (the default on Windows) or msc++. The same
-sources are compiled as C and as C++. Each compiler builds in a directory
-of its own, out/<compiler>/.
+How to build and test with make, the targets and the variables of the
+Makefile, is in doc/compiling.txt.
 
 To build and test with one compiler, these are needed:
 
@@ -36,10 +27,11 @@ To build and test with one compiler, these are needed:
 - A C compiler: clang, or another with COMPILER. The compiler of BASIC,
   c64basicc, needs one when it runs too, cc unless --cc says another.
 - The commands that the rules run: mkdir -p and rm when building, and
-  touch and cmp for the tests of bas/tests and bas/renum. The rules are kept to as few
-  such commands as can be, but on Windows, which does not have them, they
-  must come from elsewhere, so Cygwin or another set of Unix tools may be
-  needed there.
+  cp, touch, cmp and grep for the tests of bas/tests and bas/renum. The
+  rules are kept to as few such commands as can be, but on Windows, which
+  does not have them, they must come from elsewhere, so Cygwin or another
+  set of Unix tools may be needed there.
+- zip, only for make zip.
 
 Nothing else is needed: the tools that the build uses, bin2c and
 amalgamate, are built first, from src/standalone/.
@@ -77,18 +69,10 @@ what they print with their .out (see bas/tests/about.txt). It needs:
 
 - Python 3.
 - VICE: x64sc, petcat and c1541.
-- The ROMs of the C64, and of the 1541 for tests with a disk. They are
-  given with --roms and --dos1541, or put where VICE looks for them, in
-  ~/.local/share/vice/C64 and ~/.local/share/vice/DRIVES, by the names it
-  asks for, such as kernal-901227-03.bin. VICE in Debian comes without
-  them.
+- What VICE needs to run as a C64, and as a 1541 for tests with a disk,
+  which VICE in Debian does not come with. The beginning of vice.py says
+  how to give it.
 - xvfb-run, if there is no display.
-
-
-Other targets
--------------
-
-    make zip        the sources in c64basic.zip; needs zip
 
 
 The editor

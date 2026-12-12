@@ -3,7 +3,7 @@ Devices and logical files
 
 How OPEN, CLOSE, PRINT#, INPUT#, GET# and CMD work with the devices there
 are, and what a BASIC program should be aware of. Disk drives have a file of
-their own, etc/disk.txt.
+their own, doc/disk.txt.
 
 The open points are listed at the end.
 
@@ -15,9 +15,9 @@ On the C64 every device has a number. These can be opened:
 
     0       the keyboard    standard input, as for INPUT and GET
     3       the screen      standard output, as for PRINT
-    4       the printer     standard output too (etc/environment.txt)
+    4       the printer     standard output too (doc/environment.txt)
     8-15    disk drives     directories, given with --disk, or embedded in
-                            the program (etc/disk.txt);
+                            the program (doc/disk.txt);
                             by default 8 is the working directory
 
 The others are an error when opened, saying why:
@@ -89,7 +89,7 @@ INPUT# and GET#
 ---------------
 
 INPUT# and GET# read from the keyboard, if the file is device 0, or from a
-disk (etc/disk.txt). From the keyboard:
+disk (doc/disk.txt). From the keyboard:
 
 - INPUT# reads values as INPUT does, but writes no prompt, asks for the
   rest of its values without "??", and ignores extra values without a
@@ -123,14 +123,14 @@ be read:
 
     Error in line 20: Not input file: INPUT# reads from a file of the printer
 
-See etc/keyboard.txt for how values are read and what is a key.
+See doc/keyboard.txt for how values are read and what is a key.
 
 
 Open points
 -----------
 
 The printer as anything but standard output, the tape, RS-232 and reading
-from the screen are left out by choice (etc/environment.txt).
+from the screen are left out by choice (doc/environment.txt).
 
 - On the C64 a file number of 128 or more makes PRINT# end lines with CR
   LF for some printers; here a line ends the same way for every file.

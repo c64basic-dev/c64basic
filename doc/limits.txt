@@ -3,8 +3,8 @@ Limits of the Commodore 64
 
 What the Commodore 64 limits, how this BASIC handles each limit, and what
 that means for a program. What this BASIC itself leaves out is in
-etc/unsupported.txt. It covers what the compiler handles today; more
-will be added as more of BASIC is supported.
+doc/unsupported.txt. It covers what the compiler handles today; more
+can be added.
 
 
 The principle
@@ -59,9 +59,10 @@ Means: Numbers are printed with 9 digits, as on the C64, which hides most
        keeps it as an integer, and leaves out checks for overflow and
        division by zero that can never fail. It also finds bounds of
        numbers that are not whole, as X in a loop of X=X+0.5 until X<10,
-       and leaves out checks of overflow where a value is far from one. That is faster, and gives
-       exactly the same results, as whole numbers up to 2^53 are exact as
-       doubles, so a program cannot tell the difference.
+       and leaves out checks of overflow where a value is far from one.
+       That is faster, and gives exactly the same results, as whole
+       numbers up to 2^53 are exact as doubles, so a program cannot tell
+       the difference.
 
 
 Integer variables (A%, A%())
@@ -109,7 +110,7 @@ Means: A string longer than that is out of memory, and so is one that does
        is below 2^53, where every whole number is exact as a floating point
        number. So the compiler knows that a variable such as I in FOR I=1
        TO LEN(A$) only holds whole numbers within bounds, and keeps it as
-       an integer, which is faster. The memory a computer can address is no
+       an integer, which is faster. The memory a computer can address has no
        such limit: on the newest processors it can be up to 2^56 bytes.
 
        Comparison is by code point, as the C64 compares PETSCII codes.
@@ -184,14 +185,17 @@ C64:  A few hundred bytes of stack: GOSUB nested more than about 24 deep, or
 Here: As deep as the memory of the computer allows. Compiled with -g, for
       debugging, at most 1000 FOR and GOSUB at once:
 
-          Error in line 10: Out of memory: more than 1000 FOR and GOSUB at once, which is the most -g allows
+          Error in line 10: Out of memory: more than 1000 FOR and GOSUB at
+                                         once, which is the most -g allows
 
       The compiler warns about a GOSUB that its subroutine can get back to
       without RETURN, by calling itself, directly or through other
       subroutines, or by jumping back out, as to a menu or to start a new
       game:
 
-          prog.bas:20: warning: The subroutine in line 100 can get back to this GOSUB without RETURN, so the stack of GOSUB grows
+          prog.bas:20: warning: The subroutine in line 100 can get back to
+                    this GOSUB without RETURN, so the stack of GOSUB grows
+
 Means: A program that calls GOSUB in a loop without RETURN grows its stack
        until the memory runs out, much later than on the C64. Such a program
        is almost always wrong, even if it has not run out on the C64 yet.
@@ -240,7 +244,8 @@ C64:  At most 10 files can be open at once.
 Here: All 256 file numbers can be open at once.
 Means: A program that opens more than 10 files works here. File numbers,
        devices and secondary addresses are still bytes, 0 to 255. See
-       etc/devices.txt.
+       doc/devices.txt.
+
 
 Names of files on disk
 ----------------------
@@ -249,7 +254,8 @@ C64:  A name on a 1541 is at most 16 characters, and a 1541 can have about
       three files open at once.
 Here: A name may be of any length, and any number of files may be open.
 Means: A program that uses longer names, or more files at once, works here.
-       See etc/disk.txt.
+       See doc/disk.txt.
+
 
 INPUT and GET
 -------------
@@ -262,7 +268,8 @@ Means: Values of any length can be typed. A program can read a file or a
        pipe as well as a terminal: at the end, INPUT gets an empty line,
        GET no key, and ST gets 64, as at the end of a file. How INPUT and
        GET work, and what else differs from the C64, is in
-       etc/keyboard.txt.
+       doc/keyboard.txt.
+
 
 Errors
 ------

@@ -16,7 +16,7 @@
 #include "util.h"
 
 
-// The C64 layer of disk drives, devices 8 to 15, as described in etc/disk.txt:
+// The C64 layer of disk drives, devices 8 to 15, as described in doc/disk.txt:
 // what a BASIC program sees of a 1541. A device has 16 channels, its
 // secondary addresses: 0 and 1 for LOAD and SAVE, 2 to 14 for data, and 15
 // for commands and the error channel. Errors on the disk are silent, as on
@@ -58,7 +58,7 @@ RT_EXTERN void disk_open(int device, int sa, char_range name);
 // Whether SAVE and VERIFY of 'name' are of a program as the C64 saves it,
 // of bytes: for a CBM name, or a native path of type P, by ",P" or the
 // extension .prg; otherwise they are of the program as text, as LIST shows
-// it. See etc/disk.txt
+// it. See doc/disk.txt
 RT_EXTERN bool disk_is_prg(char_range name);
 
 

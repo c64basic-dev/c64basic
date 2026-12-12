@@ -3,7 +3,7 @@ The memory
 
 What PEEK and POKE reach: the memory of the C64, with its RAM, its ROMs and
 its I/O, as later machine code will see it too. The screen memory and the
-colours are in etc/screen.txt.
+colours are in doc/screen.txt.
 
 The open points are listed at the end.
 
@@ -49,7 +49,7 @@ So the usual way to copy the character set from ROM to RAM works:
 Address 0 says which bits of address 1 are outputs; a bit that is an
 input is read as 1, so it chooses as if set.
 
-The ROMs do not hold what they hold on the C64 (etc/environment.txt): BASIC
+The ROMs do not hold what they hold on the C64 (doc/environment.txt): BASIC
 and the KERNAL are all BRK, 0, so PEEK gives 0 there, and the character
 set is our own font, made from src/runtime/chargen.txt.
 
@@ -69,10 +69,10 @@ Addresses that do something
                     set) or goes on with the one above, in screen mode
     631-640         the keyboard buffer: keys in PETSCII
     646             the colour of text, which the colour codes set
-    1024-2023       the screen memory (etc/screen.txt)
-    53272           the character set (etc/screen.txt)
-    53280, 53281    the border and background colours (etc/screen.txt)
-    55296-56295     the colour memory (etc/screen.txt)
+    1024-2023       the screen memory (doc/screen.txt)
+    53272           the character set (doc/screen.txt)
+    53280, 53281    the border and background colours (doc/screen.txt)
+    55296-56295     the colour memory (doc/screen.txt)
 
 On the C64 the KERNAL keeps these in RAM as it runs. Here the runtime
 keeps them there instead, so a program sees and changes them as on the
@@ -133,7 +133,7 @@ puts an A in the top left corner (LDA #1, STA $0400, RTS).
 
       BRK at $C001 in line 20
 
-  BASIC and the KERNAL are all BRK (etc/environment.txt), so machine code
+  BASIC and the KERNAL are all BRK (doc/environment.txt), so machine code
   that calls them stops there too, unless the call is one that is caught.
 - An instruction that MOS did not document, such as LAX, is an error, at
   its address:
@@ -141,7 +141,7 @@ puts an A in the top left corner (LDA #1, STA $0400, RTS).
       Error in line 20: Illegal instruction: the machine code of SYS has $A7 at $C000, which MOS did not document
 
 - Calls to the KERNAL are caught and done by the runtime (below).
-- There are no interrupts (etc/environment.txt): SEI and CLI only set and
+- There are no interrupts (doc/environment.txt): SEI and CLI only set and
   clear the I flag, and machine code that waits for an interrupt, a timer
   or the raster line waits for ever, until the program is stopped with
   Ctrl-C. The time an instruction takes is not counted.
@@ -227,7 +227,7 @@ address after its last byte, as does 174/175, and the carry is clear; with
 error 4 in A and the carry set if the file is not there, 5 if the device
 is not, and 8 if the name is missing. With A not 0 it verifies instead: it
 compares the file with the memory, and ST is 80, not 64, if they differ.
-Loading from BASIC is in etc/filenames.txt.
+Loading from BASIC is in doc/filenames.txt.
 
 SAVE ($FFD8) writes the memory from the address in the two bytes of the
 zero page at A, to the address in X and Y, not that one, as a PRG file of

@@ -18,7 +18,7 @@
 // {WAIT} waits a little longer, {LBRACE} and {RBRACE} are the braces.
 //
 // What the program writes is taken as a terminal such as xterm takes it, for
-// the escape sequences the runtime of c64basic sends, and written to
+// the escape sequences that a compiled program sends, and written to
 // standard output when the program has ended:
 //
 //   === screen      the alternate screen as it was when the program left it,

@@ -22,7 +22,7 @@
 // DIM of the same array are on paths that exclude each other. Without
 // 'warn', nothing is written.
 // NOTE: 'warn' was made for an editor, which would run this after each
-// change; the editor is left out by choice (etc/unsupported.txt)
+// change; the editor is left out by choice (doc/unsupported.txt)
 void resolve_variables(ast_prog* prog, bool warn);
 
 

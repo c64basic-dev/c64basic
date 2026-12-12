@@ -1,0 +1,75 @@
+C64 BASIC
+=========
+
+A compiler of Commodore 64 BASIC to native programs for modern machines,
+through C. Original, correct BASIC programs run unchanged, more than a
+million times as fast as on a Commodore 64, with 64-bit numbers, Unicode strings
+without small limits, and access to files, the command line and the shell.
+It is not an emulator: there are no graphics, sound or interrupts.
+
+Start with doc/project.txt: what the project is and is not, how fast the
+programs are, how to use the compiler, and why it was made.
+
+
+Quick start
+-----------
+
+    make                            build, with clang, as a debug build
+    make test                       build and run all the tests
+    out/clang/bin/c64basicc prog.bas
+                                    compile prog.bas to the program prog
+    out/clang/bin/c64basicc -run prog.bas
+                                    compile, run and remove it again
+
+c64basicc needs a C compiler when it runs, cc by default. '--help' tells
+more about every program.
+
+
+Documentation
+-------------
+
+All of it is plain text in doc/; 'make manual' makes it into HTML pages in
+out/manual/, read from out/manual/index.html.
+
+    doc/project.txt         the project: goal, usage, architecture and why
+    doc/limits.txt          the limits of the C64 and how each is handled
+    doc/environment.txt     how much of the C64 around a program there is
+    doc/unsupported.txt     what this BASIC does not do, by choice or not yet
+    doc/optimizing.txt      what the compiler optimizes, and what it leaves
+                            to the C compiler
+    doc/arguments.txt       the command line of a program, in AR% and AR$()
+    doc/system.txt          SYSTEM and ENV$: commands and the environment
+    doc/pipes.txt           programs as tools in a shell pipe
+    doc/screen.txt          PRINT, the control codes and the screen
+    doc/keyboard.txt        INPUT and GET from a terminal, file or pipe
+    doc/devices.txt         OPEN, CLOSE, PRINT#, INPUT#, GET# and CMD
+    doc/disk.txt            disk drives, files, .d64 images and the 1541
+                            commands
+    doc/filenames.txt       how LOAD understands and finds file names
+    doc/petscii.txt         control codes in strings, such as {CLR}
+    doc/memory.txt          what PEEK and POKE reach
+    doc/tools.txt           tools besides the compiler: c64renum
+    doc/compiling.txt       building with make: targets and variables
+    doc/development.txt     what building and testing need, and how the
+                            project is developed
+    doc/license.txt         the license, the runtime exception and
+                            material from elsewhere
+
+
+The project
+-----------
+
+    src/, include/          the sources, one directory per module
+    bas/                    BASIC programs for testing and measuring
+    doc/                    the documentation
+    Makefile                the build
+    CLAUDE.md               the conventions of the project, for working
+                            on it
+
+
+License
+-------
+
+GNU General Public License, version 3 or later, with a runtime exception
+like that of GCC: the programs that the compiler makes may be distributed
+under any terms. See doc/license.txt and COPYING.

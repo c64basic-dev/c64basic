@@ -63,7 +63,7 @@ and they are part of the name.
 
 For files on disk, a native path may end in ",type", ",mode" or
 ",type,mode" too, each a single letter, as a CBM name may, so
-"out.txt,w" writes out.txt; see etc/disk.txt.
+"out.txt,w" writes out.txt; see doc/disk.txt.
 
 
 Finding a CBM name
@@ -98,7 +98,7 @@ cases find the same file.
 are wildcards and the directory; here they are just characters in the name,
 and will usually give "file not found". On a disk, OPEN to read and the
 scratch command take wildcards in CBM names, and a program can read the
-directory as a file, "$" (etc/disk.txt).
+directory as a file, "$" (doc/disk.txt).
 
 
 Finding a native path
@@ -173,7 +173,7 @@ Loading into the memory
 LOAD with a secondary address that is not the constant 0, as in
 LOAD "SPRITES",8,1, loads a file into the memory, as games do with machine
 code and data. This happens while the program runs: the file is read from
-the disk of the device (etc/disk.txt), from the working directory or as
+the disk of the device (doc/disk.txt), from the working directory or as
 --disk says, so the name may be any string, as N$. As on the C64:
 
 - The first two bytes of the file are the address it goes to, low byte
@@ -196,7 +196,7 @@ is bytes in the memory, not a program that runs. LOAD with the constant 0
 or no secondary address is the LOAD of a program above.
 
 Machine code can load files too, through LOAD of the KERNAL
-(etc/memory.txt).
+(doc/memory.txt).
 
 
 Not settled yet
@@ -206,5 +206,5 @@ Not settled yet
 - An option for the compiler to change directory first, like make -C.
 - Data files on disk are looked up in the working directory while the
   program runs, not in the directory of the program as for LOAD, which
-  the compiler does while it compiles; see etc/disk.txt.
+  the compiler does while it compiles; see doc/disk.txt.
 - Disk images (.d64), read-only at first.

@@ -3,7 +3,7 @@ The screen
 
 How PRINT shows what it writes, and what the control codes of the C64,
 such as {CLR}, the colours and the cursor keys, do here. How they are
-written in strings is in etc/petscii.txt.
+written in strings is in doc/petscii.txt.
 
 The open points are listed at the end.
 
@@ -123,7 +123,7 @@ as less do, in the middle of the terminal, with the border around it:
 
 INPUT types its line on the screen, as the screen editor of the C64 does:
 the cursor shows where, keys are written over what is there, in capitals
-unless --keep-case (etc/keyboard.txt), DEL deletes left, the cursor keys
+unless --keep-case (doc/keyboard.txt), DEL deletes left, the cursor keys
 left and right move, and RETURN takes the logical line from where INPUT
 began. Ctrl-D before anything is typed ends the input.
 
@@ -142,7 +142,7 @@ error, and stays in line mode.
 The screen memory
 -----------------
 
-As on the C64, the screen is in the memory (etc/memory.txt), where POKE
+As on the C64, the screen is in the memory (doc/memory.txt), where POKE
 and PEEK reach it:
 
     1024-2023      the screen memory: a screen code for each character,
@@ -188,7 +188,7 @@ To a file or a pipe
 
 When standard output is not a terminal, the control codes are left out, so
 a file or the next program in a pipe only gets the text. {RETURN} still
-ends the line. See etc/pipes.txt.
+ends the line. See doc/pipes.txt.
 
 The column the program is at, which POS gives and TAB( and the comma use,
 follows the codes as in line mode on a terminal: {LEFT} and {DEL} move it

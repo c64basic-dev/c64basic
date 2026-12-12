@@ -59,7 +59,7 @@ terminal shows the line itself, as it is typed.
 
 INPUT always writes its prompt, also when reading from a file. To read
 without a prompt, a C64 program opens the keyboard as a file and uses
-INPUT#; see etc/devices.txt.
+INPUT#; see doc/devices.txt.
 
 
 Capitals
@@ -81,7 +81,7 @@ text to be read, not keys typed.
 In line mode, INPUT reads its line as the terminal edits it, so the
 terminal shows the letters as typed, while the program gets capitals. In
 screen mode, INPUT types its line on the screen itself, in capitals
-(etc/screen.txt).
+(doc/screen.txt).
 
 
 GET
@@ -145,7 +145,7 @@ So a program can move something about with the cursor keys:
 
 INPUT does not get these codes. In line mode the terminal edits the line
 with them, as it does for other programs; in screen mode, left and right
-move the cursor in the line (etc/screen.txt).
+move the cursor in the line (doc/screen.txt).
 
 
 The end of the input
@@ -184,4 +184,4 @@ Open points
 - On Windows, the cursor and function keys are turned into the codes as
   the console sends them, but this has not been tried.
 - On Windows, GET from a terminal only takes ASCII keys, which is left out
-  by choice (etc/unsupported.txt).
+  by choice (doc/unsupported.txt).

@@ -27,7 +27,7 @@ C64, in VICE:
     VICE: NOT CHECKED   Not checked yet, so the output is only known to be
                         the same as before
     VICE: DIFFERS       A C64 gives another output, as this BASIC does
-                        otherwise by choice, see etc/limits.txt
+                        otherwise by choice, see doc/limits.txt
 
 What a program writes to standard error is never checked against a C64,
 as the messages of errors are not those of the C64.

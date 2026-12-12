@@ -12,7 +12,7 @@
 
 
 // A disk that is an embedded image of a 1541 disk, in the memory, as
-// described in etc/disk.txt. It works as a 1541 with that disk does: a name
+// described in doc/disk.txt. It works as a 1541 with that disk does: a name
 // is compared as its PETSCII, at most 16 characters, so a lower-case letter
 // is the upper-case one, as on a C64 in either character set; a file
 // has its type beside its name, not as an extension; every file is bytes;

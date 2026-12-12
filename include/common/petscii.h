@@ -15,7 +15,7 @@
 
 // The PETSCII character set of the Commodore 64, and conversion of programs
 // saved on a Commodore 64 to text, with control codes in strings written as
-// {CLR} and so on, as described for the user in etc/petscii.txt
+// {CLR} and so on, as described for the user in doc/petscii.txt
 
 
 

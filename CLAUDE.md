@@ -16,7 +16,7 @@ the reference.
   of control characters and `POKE` to specific addresses. Less common things,
   such as machine code started with `SYS` and calls through the KERNAL jump
   table (`$FFD2` and so on), may be supported for fun. The original ROMs do
-  not come with the project (`etc/environment.txt`): BASIC and the KERNAL
+  not come with the project (`doc/environment.txt`): BASIC and the KERNAL
   are all BRK, and the character set is our own font.
 - Errors: a program stops where it would stop on a Commodore 64 (division by
   zero, overflow, illegal quantity and so on); infinity and NaN never reach the
@@ -62,8 +62,8 @@ the reference.
   `lib/`, objects in one directory per module, generated sources in
   `src/<module>/`, and files written by tests in `test/`. Never edit or
   commit anything in it.
-- `etc/` - Martin's notes and reference material, and documentation for users
-  of the project (see Documentation).
+- `doc/` - the documentation for users of the project, and nothing else
+  (see Documentation).
 - `bas/` - BASIC programs for testing and measuring, one subdirectory per
   source or purpose, each with an `about.txt` saying what the programs are and
   where they come from: `ahl/` (BASIC Computer Games), `rugg-feldman/`
@@ -77,11 +77,10 @@ the reference.
   is that of a C64; see `bas/tests/about.txt`. A new test gets them too,
   with NOT CHECKED until Martin has run it in VICE. `bas/tests/vice.py`
   checks tests in VICE automatically (x64sc, petcat, c1541; Linux only),
-  and `--mark` sets SAME. VICE of Debian has no ROMs, and the project has
-  none: images of the original ROMs of the C64 and the 1541 go in
-  `~/.local/share/vice/C64` and `DRIVES` by the names VICE asks for
-  (`kernal-901227-03.bin` and so on), as Martin has them, or are given with
-  `--roms DIR` and `--dos1541 FILE`. A test that is DIFFERS
+  and `--mark` sets SAME. VICE of Debian comes without what it needs to
+  run as a C64 and a 1541, and the project has none of it; the beginning of
+  `vice.py` says how VICE gets it (`--roms DIR`, `--dos1541 FILE`). A test
+  that is DIFFERS
   says why in the REM line before.
 - `claude/` - Claude's own work: drafts, alternative implementations and
   experiments. Not part of the build, though parts of it may come under version
@@ -101,70 +100,90 @@ the reference.
 ## Documentation
 
 How the language and programs behave for the user is documented in plain text
-files in `etc/`, not in this file, which is about working on the project.
-Some of it may later move into a README.
+files in `doc/`, not in this file, which is about working on the project.
+`README` at the top is the entry point: a short introduction that sends the
+reader to `doc/project.txt`, and a line on each file of `doc/`; keep it in
+step when a file comes or goes. `COPYING` is the text of the GNU General
+Public License, version 3; the project is GPLv3 or later, and the runtime
+(`src/runtime/`, `src/compiler/support/` and generated code) has the
+runtime exception of `doc/license.txt`, like GCC's, so the programs
+`c64basicc` makes may be distributed under any terms. The notice at the
+top of `src/runtime/features.h` must stay first in the runtime, as it is
+what every generated C program begins with.
 
-- `etc/project.txt` - Martin's introduction to the project: its goal, what
+- `doc/project.txt` - Martin's introduction to the project: its goal, what
   it is and is not, and why it was made. The first chapter of the manual.
   Fix spelling and plain grammar errors in Martin's texts when found, but
   keep his wording and style.
-- `etc/development.txt` - how the project is built and tested, and the
+- `doc/development.txt` - how the project is built and tested, and the
   tools that takes: make, the compilers, the commands the rules run, xwin,
   MinGW, VICE for `bas/tests/vice.py`, and the editor. Update it when the
-  build comes to need something new. The last chapter of the manual.
-- `etc/filenames.txt` - how `LOAD` understands and finds file names: CBM names
+  build comes to need something new. How to build with make is in
+  `doc/compiling.txt`, not here.
+- `doc/compiling.txt` - how to use make and the Makefile: the targets,
+  building parts and single files, running single tests, the variables
+  (`COMPILER`, `IF_DEBUG`, `OUT`, `HOST` and the rest) and how the
+  Makefile is made. Update it when a target or variable comes, goes or
+  changes.
+- `doc/license.txt` - the license (GPLv3 or later), the runtime exception
+  for the programs the compiler makes, which hold the runtime, and the material
+  from elsewhere (unscii-8, `bas/ahl`, `bas/rugg-feldman`). The last
+  chapter of the manual.
+- `doc/filenames.txt` - how `LOAD` understands and finds file names: CBM names
   and native paths, suffixes, extensions and the search order, and LOAD
   into the memory (`LOAD "NAME",8,1`).
-- `etc/petscii.txt` - how control codes are written in strings (`{CLR}` and
+- `doc/petscii.txt` - how control codes are written in strings (`{CLR}` and
   so on) and what they become.
-- `etc/devices.txt` - the devices (keyboard, screen, printer) and how OPEN,
+- `doc/devices.txt` - the devices (keyboard, screen, printer) and how OPEN,
   CLOSE, PRINT#, INPUT#, GET# and CMD use them; disk files are not there yet.
-- `etc/disk.txt` - how disk drives work, devices 8 to 15 given with
+- `doc/disk.txt` - how disk drives work, devices 8 to 15 given with
   --disk: the kinds of disk, file types and contents, the 1541 commands,
   ST and the native file system.
-- `etc/keyboard.txt` - how INPUT and GET read standard input, which may be a
+- `doc/keyboard.txt` - how INPUT and GET read standard input, which may be a
   terminal, a file or a pipe, and what a programmer should know about it.
-- `etc/screen.txt` - how PRINT shows output on standard output, and what
+- `doc/screen.txt` - how PRINT shows output on standard output, and what
   the control codes do on a terminal and in a file or pipe; screen mode
   and the screen memory.
-- `etc/memory.txt` - what PEEK and POKE reach: RAM, ROM and I/O, and the
+- `doc/memory.txt` - what PEEK and POKE reach: RAM, ROM and I/O, and the
   processor port that chooses between them.
-- `etc/pipes.txt` - programs as tools in a shell pipe: the end of the input,
+- `doc/pipes.txt` - programs as tools in a shell pipe: the end of the input,
   how to read lines, and output to a file or pipe.
-- `etc/arguments.txt` - how a program gets the
-  arguments of its command line in AR% and AR$().
-- `etc/tools.txt` - the tools for users besides the compiler: `c64renum`.
-- `etc/system.txt` - our own SYSTEM and ENV$: a command for the shell of
+- `doc/arguments.txt` - how a program gets the
+  arguments of its command line in AR% and AR$(), and the options of the
+  runtime that every program takes (`--keep-case`, `--stopwatch`,
+  `--help`). Update it when `rt_init()` gets an option.
+- `doc/tools.txt` - the tools for users besides the compiler: `c64renum`.
+- `doc/system.txt` - our own SYSTEM and ENV$: a command for the shell of
   the system, its exit status in ST, and the variables of the environment.
-- `etc/unsupported.txt` - what this BASIC does not do, by choice or not yet:
-  our own limits, where `etc/limits.txt` is about those of the C64. Update
+- `doc/unsupported.txt` - what this BASIC does not do, by choice or not yet:
+  our own limits, where `doc/limits.txt` is about those of the C64. Update
   it whenever something is left out, or comes in.
-- `etc/environment.txt` - how much of the C64 around a program there is
+- `doc/environment.txt` - how much of the C64 around a program there is
   (screen, keyboard, memory, devices), and what is left out of it by
   choice, such as the printer as a file, REL files, the tape and RS-232;
   the goal is to compile original BASIC, and the C64 itself is there as
   far as practical programs need, not exactly as in VICE. Update it when
   a part of the C64 comes in or is left out.
-- `etc/limits.txt` - the limits of the C64, how each is handled (most are
+- `doc/limits.txt` - the limits of the C64, how each is handled (most are
   lifted, as no working program depends on them) and what that means for a
   program. Update it whenever a limit is handled or changed.
-- `etc/optimizing.txt` - what the compiler optimizes and what it leaves to
+- `doc/optimizing.txt` - what the compiler optimizes and what it leaves to
   the C compiler, and that optimizing never changes what a program does,
   errors included. Update it when an optimization changes what it says.
 
-When a change affects documented behaviour, update the file in `etc/` with it.
+When a change affects documented behaviour, update the file in `doc/` with it.
 When a new area of behaviour is settled, give it a file of its own there.
-Everything in `etc/` is public; temporary notes go in the root of the
+Everything in `doc/` is public; temporary notes go in the root of the
 project instead.
 
-`make manual` makes the files in `etc/` into a manual of HTML pages in
+`make manual` makes the files in `doc/` into a manual of HTML pages in
 `out/manual/`, with `txt2html` (`standalone`): a page of contents and a page
 for each file, in the order the Makefile lists them (a new file must be added
 there). It only needs the conventions the files already follow: the title
 underlined with `=`, sections underlined with `-`, paragraphs at the left
 margin, which flow, and everything else, such as indented examples, set as
 written. Labelled items such as `C64:`, `Here:` and `Means:` in
-`etc/limits.txt` become a list, and a name such as `limits.txt` a link. It
+`doc/limits.txt` become a list, and a name such as `limits.txt` a link. It
 warns about an underline of the wrong length.
 
 ## Build and test
@@ -175,6 +194,8 @@ warns about an underline of the wrong length.
   `all` for the rest.
 - `make again` - clean and build.
 - `make clean` - remove `out/`.
+- `make manual` - the manual in `out/manual/`.
+- More targets and the variables: `doc/compiling.txt`.
 
 `COMPILER` selects the toolchain: `clang` (default outside Windows), `clang++`,
 `gcc`, `gcc++`, `tcc`, `msc` (default on Windows) or `msc++`. Outside Windows
@@ -199,7 +220,7 @@ Makefile's rules use GNU Make's own functions and the compilers where they
 can, never `cat`, `seq`, `sed` and the like. They do run `mkdir -p` and
 `rm`, the tests `touch` and `cmp`, and `make matrix` a POSIX shell, so on
 Windows Cygwin or another set of Unix tools may be needed; this is
-accepted (etc/development.txt). Do not add more. Automatic tests that need
+accepted (doc/development.txt). Do not add more. Automatic tests that need
 more Unix tools may be left out on Windows, as the tests of the screen
 are; ad-hoc tests and helper files may be Linux-only.
 
@@ -421,7 +442,7 @@ The modules:
   `%`, or `rt_floor_div()` where a value may be negative. Everything within 2^53 is exact in
   both, so no result changes. A
   division, the power and functions such as RND are never whole, as the
-  optimizer must never change a result (etc/limits.txt). Larger units of blocks, which
+  optimizer must never change a result (doc/limits.txt). Larger units of blocks, which
   the compiler may move into functions of their own, are to be called
   chunks.
 - `compiler` holds the compiler. `generate_c()` (`codegen.c`) writes a
@@ -431,8 +452,8 @@ The modules:
   program (options `-o`, `-g` for debugging with `#line` into the BASIC
   program, `-S` to stop after the C program, `-save-temps` to keep it,
   `--cc` for the C compiler, default `cc`), and with `-run` also runs it,
-  passing on the arguments after the name. A program run once, by `c64basic` or by `-run` without `-o`,
-  is made in a directory of its own in the temporary directory
+  passing on the arguments after the name. A program run once, by `-run` without `-o`, is
+  made in a directory of its own in the temporary directory
   (`compile_temp_names()`, `io_make_temp_dir()`), and removed with it after
   the run, also after Ctrl-C, which `process_run()` lets stop only the
   program; it runs in the working directory. `compile_load()` also loads
@@ -467,7 +488,7 @@ The modules:
   of `b_listing`, and the program as the C64 saves it, made while compiling
   by `petscii_crunch()` in common, the inverse of `petscii_decrunch()`, or
   the line it cannot be made for; `disk_open_program()` opens it as PRG or
-  as text, as the name says (etc/disk.txt).
+  as text, as the name says (doc/disk.txt).
   Control codes in strings are listed in braces, such as {CLR}, where the
   C64 shows reverse characters. INPUT is a loop with `rt_input()` as its
   condition, which writes the prompt and reads a line; `rt_input_number()`
@@ -558,7 +579,7 @@ The modules:
   the keyboard or a channel of a disk, through the same runtime as INPUT
   and GET. From a terminal, a to z become capitals, unless --keep-case
   (`keyboard.c`). Disks are in three layers in the runtime (see
-  etc/disk.txt for how they behave):
+  doc/disk.txt for how they behave):
   the C64 layer (`disk.c`), what a program sees of a 1541 and of the
   serial I/O of the KERNAL: channels, names, the command and error
   channel, ST with a character read ahead, and closing all files at the
@@ -686,7 +707,7 @@ The modules:
   `parser`, `ast` and `common`: `c64renum` renumbers a program, rewriting
   the line numbers that the lexer takes as such (`t_line_number`, after
   GOTO, GOSUB, THEN, RUN and LIST) in the text of each line, so the rest
-  is kept as it is (etc/tools.txt). Its tests are in `bas/renum/`
+  is kept as it is (doc/tools.txt). Its tests are in `bas/renum/`
   (`make renumtests`).
 - The `runtime` library must stay usable on its own, without any other module.
   Only its test driver uses `testing`; `runtime` does not use `common`.
@@ -705,7 +726,7 @@ The modules:
   the code generation and uses `analysis` and `parser`. Programs that only
   serve to try out a module, such as `parseln` and `parseprg`, stay in that
   module.
-- There is no editor and no interpreter, by choice (etc/unsupported.txt):
+- There is no editor and no interpreter, by choice (doc/unsupported.txt):
   a C64-like environment for typing, running and debugging programs was
   planned, and some of the design still shows it, such as
   `common.interactive` and `msg_source()`, but it is not to come. A tool

@@ -6,7 +6,7 @@ cut or tail are: read standard input to its end, write standard output,
 and go on in a pipe.
 
 This is about what the program sees. How INPUT and GET work is in
-etc/keyboard.txt, and logical files on the keyboard in etc/devices.txt.
+doc/keyboard.txt, and logical files on the keyboard in doc/devices.txt.
 
 The open points are listed at the end.
 
@@ -98,7 +98,7 @@ or a pipe:
   screen, such as {CLR}, colours and cursor movement, are left out, so a
   file or the next tool only gets the text. PRINT CHR$(147) to a pipe
   writes nothing. CHR$(13) ends a line, as on the screen. See
-  etc/screen.txt.
+  doc/screen.txt.
 
 A program is its own process, and nothing is shared with others in the
 pipe: in "./a | ./b", a's PRINT is b's keyboard.
@@ -112,7 +112,7 @@ it found it, as other tools do:
 
 - The first GET from a terminal turns off its line editing and echo;
   INPUT turns them on while it reads, and they are turned on again when
-  the program ends, also when it is stopped with Ctrl-C (etc/keyboard.txt).
+  the program ends, also when it is stopped with Ctrl-C (doc/keyboard.txt).
 - The program writes on the terminal where the cursor is, and what it has
   written stays when it ends. It does not switch to a screen of its own,
   as full-screen programs such as less do, even after {CLR}.
@@ -123,7 +123,7 @@ Arguments
 
 A tool usually takes arguments, such as a number of lines or the name of a
 file. A program gets them in AR% and AR$(), see
-etc/arguments.txt.
+doc/arguments.txt.
 
 
 Open points

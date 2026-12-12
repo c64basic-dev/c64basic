@@ -328,7 +328,7 @@ static int keyboard_key(void)
 
 // The console gives 0 or 0xE0 before the scan code of a cursor or function
 // key.
-// NOTE: not tried; Windows is not tested on its own (etc/unsupported.txt)
+// NOTE: not tried; Windows is not tested on its own (doc/unsupported.txt)
 static int keyboard_key(void)
 {
     int scan = keyboard_next(-1);

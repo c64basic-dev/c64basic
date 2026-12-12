@@ -14,7 +14,7 @@
 
 
 // A disk that is a .d64 image while the program runs, as described in
-// etc/disk.txt: the image is read into the memory when the disk is made, and
+// doc/disk.txt: the image is read into the memory when the disk is made, and
 // written again, whole, whenever it is changed. It works on the sectors, as
 // d64.c reads them, and changes only what it must: a file is written in free
 // blocks, from the track next to the directory outwards, and the BAM and the

@@ -11,8 +11,8 @@
 #include <compiler/codegen.h>
 
 
-// The steps of compiling a BASIC program, as c64basicc and c64basic take
-// them. Errors end the program
+// The steps of compiling a BASIC program, as c64basicc takes them. Errors
+// end the program
 
 
 // The extension of programs on the host, and the default C compiler
@@ -52,7 +52,7 @@ typedef struct {
 
 // Take the argument of --disk, DEVICE:PATH{,MODE}, into 'options'. A device
 // is 8 to 15, a path a directory, and the modes "embed", "ro" and "rw", as
-// etc/disk.txt tells; a .d64 image is not supported yet
+// doc/disk.txt tells; a .d64 image is not supported yet
 void compile_disk_option(compile_options* options, const char* arg);
 
 
@@ -68,11 +68,11 @@ void compile_args_option(compile_options* options, const char* arg);
 // Load the BASIC program NAME, found as by LOAD, as ast.current, and run all
 // analysis with warnings, also for GOSUB that can grow the stack. So too for
 // the programs it loads with LOAD, and they load, each once, which make up
-// its program complex, see etc/filenames.txt. A LOAD must have a constant
+// its program complex, see doc/filenames.txt. A LOAD must have a constant
 // name, which is looked up in the directory of the program that has it.
 // Without 'optimize', the analyses for optimizing are left out: the code
 // generator then knows nothing of integers or of the stack, so it keeps
-// every check, every frame and the dispatch, see etc/optimizing.txt
+// every check, every frame and the dispatch, see doc/optimizing.txt
 void compile_load(const char* name, bool optimize);
 
 
@@ -87,7 +87,7 @@ void compile_default_name(char_buffer* out, const char* suffix);
 
 
 // Where to make a program that is run once and then removed, as by
-// c64basic and c64basicc -run: 'exe_path' is set to the name of ast.current
+// c64basicc -run without -o: 'exe_path' is set to the name of ast.current
 // in a new directory of its own in the temporary directory, set in 'dir', so
 // runs at the same time, or a working directory that cannot be written, do
 // not matter. With 'save_temps' it is NAME.tmp in the working directory, to

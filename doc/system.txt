@@ -4,7 +4,7 @@ The system
 How a compiled program runs a command of the system it runs on, and reads
 the variables of its environment, as system() and getenv() do in C. The
 C64 has neither, so these are our own: a command, SYSTEM, and a function,
-ENV$. With the arguments (etc/arguments.txt), they make a program a tool
+ENV$. With the arguments (doc/arguments.txt), they make a program a tool
 among the others of the system.
 
 
