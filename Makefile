@@ -18,7 +18,7 @@ COMPILER ?= $(if $(IF_WINDOWS),msc,clang)
 OUT      := out/$(COMPILER)
 ZIP  	 := c64basic.zip
 ZIP.OLD  := $(wildcard $(ZIP))
-ZIPPED   := README COPYING doc src include .vscode CLAUDE.md Makefile compile_flags.txt
+ZIPPED   := README COPYING doc src include bas .vscode CLAUDE.md Makefile compile_flags.txt
 CLEAN    := $(wildcard out)
 
  
