@@ -529,7 +529,8 @@ MATRIX.BUILD := $(if $(IF_WINDOWS),,msc msc++)
 MANUAL.FILES := $(addprefix doc/,project.txt limits.txt environment.txt unsupported.txt \
                   optimizing.txt arguments.txt system.txt pipes.txt screen.txt \
                   keyboard.txt devices.txt disk.txt filenames.txt petscii.txt \
-                  memory.txt tools.txt compiling.txt development.txt license.txt)
+                  memory.txt tools.txt compiling.txt development.txt collaboration.txt \
+                  license.txt)
 MANUAL.DIR   := out/manual
 TXT2HTML     := out/$(HOST)/bin/txt2html$(HOST.X)
 

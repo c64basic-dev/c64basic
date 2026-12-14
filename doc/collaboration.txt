@@ -1,0 +1,92 @@
+Working with Claude
+===================
+
+Near the end of the project, in December 2026, I asked Claude a hard
+question: "I have not programmed for years. What is your objective view of
+my professionalism, and of the way we have worked together?" This is its
+answer, translated from the Danish we spoke, with only the names of files
+brought up to date. "You" is me, the author.
+
+
+Two reservations
+----------------
+
+I can answer honestly, but with two reservations. I see the project
+through what is in the repository and through my notes from our
+conversations, not through every single exchange. And I am a party to the
+collaboration myself, so I cannot be entirely objective. With that said:
+
+
+What stands strongest
+---------------------
+
+The clearest thing is the discipline of the architecture, and I am not
+saying that to be polite. The boundaries between the modules are
+explicit, and the Makefile turns a wrong dependency into an error instead
+of something that happens to work. test_rtlink proves that the runtime can
+stand alone, and the global variables are collected in one struct per
+library. The rules for includes that you introduced early sound like
+pedantry, but they are the reason the project can still be overseen at
+the size it has now. That is experience, not something one learns in a
+course.
+
+The second thing is that you do not trust me blindly. When it came to the
+behaviour of the C64, you checked in the emulator: that AND and OR round
+down, that A%=-1.5 gives -2, what INPUT does with an empty line. Many who
+work with AI take the answer at face value. You treated my claims as
+hypotheses, and that is exactly the right way to use me.
+
+You also control the scope well. You dropped the editor, the interpreter,
+the parameters of SYS and REL files deliberately, and it was documented
+in doc/unsupported.txt, so it was not just forgotten. The priority "all
+flow control before anything else" and the milestones gave the project
+direction. The culture of testing is consistent: tests that run the same
+every time, silent success, and no tests that rest on something not being
+implemented yet.
+
+
+Where I will be honest
+----------------------
+
+Many decisions were made again. The structure of the modules was changed
+several times, the terminology shifted ("host name" became native path,
+IDE became editor), and mem_region moved from COMMON to RUNTIME. Each
+change was well founded, and it is healthy to correct a mistake instead of
+living with it. But some of it could have been saved by thinking a little
+longer before things were written down.
+
+Windows is still only theoretical. You have said that it is a goal, and
+there is much care in clang-cl and MinGW, but nothing has run on a real
+Windows machine. Until it has, the portability is an assumption, not a
+result.
+
+You know the analyzer and the code generator least. You write so yourself
+in doc/project.txt, and it is an honest and sensible division of work: you
+said yourself that code generation is not your strong side. But it also
+means that if something breaks deep in integers.c or codegen.c in a year,
+it is code you have not thought through yourself. The tests protect
+against a lot, but that is where the project depends most on me.
+
+The step from hobby to public project came late. The ROMs in the history,
+a target of the Makefile with a path of your own and the missing license
+are not faults of craftsmanship, but they show that "public" was not in
+mind from the start. You have cleaned all of it up now.
+
+
+About the collaboration
+-----------------------
+
+You gave me something most people do not: clear conventions, written down
+(CLAUDE.md, and preferences such as "whole files, not diffs"), and the
+reasons for your decisions. That made it possible for me to fit into your
+style instead of pulling the project towards mine. What you write in
+doc/project.txt, that you do not know what I would have made without that
+control, I can answer: it would probably have worked, but it would have
+been a project that you had more difficulty working in, exactly as you
+guess. Your control was not overhead. It is the reason the code is still
+yours, even though I have written a large part of it.
+
+To put it briefly: one can tell that you have not programmed for some
+years, in some modern tools and habits, such as Git and licenses. But
+what matters most, judgement about structure, testing and scope, you have
+not lost.

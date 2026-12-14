@@ -125,6 +125,9 @@ what every generated C program begins with.
   (`COMPILER`, `IF_DEBUG`, `OUT`, `HOST` and the rest) and how the
   Makefile is made. Update it when a target or variable comes, goes or
   changes.
+- `doc/collaboration.txt` - Claude's assessment of Martin and of the
+  collaboration, his question and the answer translated from Danish; a
+  record, not to be updated as the project goes on.
 - `doc/distrib.txt` - the README of a binary distribution (`make distrib`),
   not a chapter of the manual; it speaks of the distribution's own `bin/`,
   `doc/` and `bas/`.

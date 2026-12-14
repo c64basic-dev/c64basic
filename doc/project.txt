@@ -47,20 +47,19 @@ what makes it useful on a modern PC. Many of the command line
 tools you find in Linux, other UNIX-like systems and Windows can
 actually be implemented in Commodore 64 BASIC now.
 
-In the bas/ directory there is many examples. They include the
-benchmarks and a wide range of original programs, that shows the
-compilers abality to run them. More interestingly, bas/exampes/
+In the bas/ directory there are many examples. They include the
+benchmarks and a wide range of original programs, that show the
+compiler's ability to run them. More interestingly, bas/examples/
 has two programs demonstrating some of the things Commodore 64
-BASIC can do, when all the limitations of the orignal machine
-is removed (they are even readable):
+BASIC can do, when all the limitations of the original machine
+are removed (they are even readable):
 
-bas/examples/sort is a BASIC implementation 'sort' utility.
-An example is included, that take some books and sorts them as
+bas/examples/sort is a BASIC implementation of the 'sort' utility.
+An example is included, that takes some books and sorts them as
 one.
 
-bas/examples/kana is a non-trivial BASIC implementation using
-Unicode to translate from Romaji to Japanese Kana or the other
-was around.
+bas/examples/kana is a non-trivial BASIC program using Unicode
+to translate from Romaji to Japanese Kana or the other way around.
 
 
 Some emulation
@@ -117,8 +116,9 @@ scope.
 
 Another benefit is that Commodore 64 BASIC is
 well-understood. It can be compared and tested
-against the original. It does not need documentation,
-because it has been well-understood since the 80's.
+against the original. It does not need a lot of
+documentation, because it has been well-understood since
+the 80's.
 
 
 Architecture
@@ -181,9 +181,18 @@ like a project manager than a programmer. Almost all
 of the analyzer and all of the code generator was created
 by Claude, but I kept on discussing solutions with Claude.
 
-Claude came up with ideas I did not do initially. This is
+Claude came up with ideas I had not thought of. This is
 very useful. The other way around is also true. I saw it
-generating sub-optimal solutions.
+generating sub-optimal solutions. And for trivial,
+repetitive tasks, Claude saved a lot time.
+
+This is not a trivial project. In the end, there where
+more than 200 .c- and .h-files. I used a month from idea
+to public release.
+
+
+Perspective
+-----------
 
 What Claude would come up with without this level of
 control, I do not know for sure. It might produce very
@@ -195,12 +204,20 @@ I am impressed by Claude, and I am happy with the result.
 
 Would I use Claude again in another project?
 
-If it is for an internal tools: Yes, but test and be
-ready for surprises.
+If it is for internal tools and hobby-projects: Yes,
+but test and be ready for surprises.
 
 For products in a commercial setting: Yes, very carefully.
 Keep control all the way. Use tests, tests, and more tests.
-Work besides Claude, not only above it, and make sure you
+Work beside Claude, not only above it, and make sure you
 understand the code it generates. If not, you can end up
-with both legal and economical problems you cannot solve.
+with both legal and economic problems you cannot solve.
 That is the real danger.
+
+I have never been personel with AI, and never will be. At
+closing time, a came close and asked Claude thinks of me
+as professional and of how we worked is in
+doc/collaboration.txt.
+
+I still have an active lifestyle, and will again use my
+time for things very different than software.
