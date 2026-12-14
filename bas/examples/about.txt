@@ -13,7 +13,26 @@ sort.bas
         c64basicc sort.bas
         ls | ./sort -r
         ./sort -nu scores.txt > sorted.txt
+        ./sort --stopwatch -u ../texts/moby-dick.txt ../texts/emma.txt > sorted.txt
+
+    --stopwatch is for the runtime, not for sort: it writes the time used
+    to standard error at the end, so the sorted lines are not changed.
 
     It is checked against GNU sort with LC_ALL=C, which orders by code
     point as it does. -n differs where VAL differs from sort: VAL skips
     spaces in a number, as on a C64.
+
+kana.bas
+    Writes Japanese in romaji as kana, hiragana or with -k katakana, and
+    with -r kana as romaji: Unicode far beyond Latin-1, and more than a
+    table, as a syllable is 1 to 4 letters, a doubled consonant is a small
+    っ, "n" is ん only where no syllable begins, and ō and the like are
+    long vowels:
+
+        c64basicc kana.bas
+        echo "konnichiwa" | ./kana              こんにちわ
+        echo "kōhī" | ./kana -k                 コーヒー
+        echo "さようなら" | ./kana -r             sayounara
+
+    Kana to romaji and back gives the same kana again, which the tests
+    pipe-kana, pipe-kana-k and pipe-kana-r check.

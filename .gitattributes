@@ -1,8 +1,8 @@
 # ROM images: no diff, no merge and no line-ending conversion
 *.rom binary
 
-# Input of a test with CR LF on purpose, which must stay as it is
-/bas/tests/pipe-sort.in -text
+# Texts kept exactly as they are, line endings included (bas/texts/about.txt)
+/bas/texts/*.txt -text
 
 # Not in the sources of a distribution (make distrib): disk images collected
 # for development, and personal scripts

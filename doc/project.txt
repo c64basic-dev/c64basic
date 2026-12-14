@@ -47,6 +47,21 @@ what makes it useful on a modern PC. Many of the command line
 tools you find in Linux, other UNIX-like systems and Windows can
 actually be implemented in Commodore 64 BASIC now.
 
+In the bas/ directory there is many examples. They include the
+benchmarks and a wide range of original programs, that shows the
+compilers abality to run them. More interestingly, bas/exampes/
+has two programs demonstrating some of the things Commodore 64
+BASIC can do, when all the limitations of the orignal machine
+is removed (they are even readable):
+
+bas/examples/sort is a BASIC implementation 'sort' utility.
+An example is included, that take some books and sorts them as
+one.
+
+bas/examples/kana is a non-trivial BASIC implementation using
+Unicode to translate from Romaji to Japanese Kana or the other
+was around.
+
 
 Some emulation
 --------------
@@ -109,7 +124,8 @@ because it has been well-understood since the 80's.
 Architecture
 ------------
 
-This compiler is divided into different parts or phases:
+The architecture is traditional. The compiler is divided
+into different parts or phases:
 
   LEXER -> PARSER -> ANALYZER -> CODEGEN -> C compiler
 
@@ -165,10 +181,26 @@ like a project manager than a programmer. Almost all
 of the analyzer and all of the code generator was created
 by Claude, but I kept on discussing solutions with Claude.
 
+Claude came up with ideas I did not do initially. This is
+very useful. The other way around is also true. I saw it
+generating sub-optimal solutions.
+
 What Claude would come up with without this level of
-control, I do not know. It might produce very good
-results, but I expect it would create a project that
+control, I do not know for sure. It might produce very
+good results, but I expect it would create a project that
 I would have more difficulty working in myself.
 I do not know.
 
 I am impressed by Claude, and I am happy with the result.
+
+Would I use Claude again in another project?
+
+If it is for an internal tools: Yes, but test and be
+ready for surprises.
+
+For products in a commercial setting: Yes, very carefully.
+Keep control all the way. Use tests, tests, and more tests.
+Work besides Claude, not only above it, and make sure you
+understand the code it generates. If not, you can end up
+with both legal and economical problems you cannot solve.
+That is the real danger.

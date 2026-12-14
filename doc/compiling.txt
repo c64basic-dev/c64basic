@@ -138,7 +138,8 @@ and use without building anything:
     bin/        c64basicc and c64renum, as a release build
     doc/        the manual, as HTML
     bas/        BASIC programs to try: bas/examples, bas/ahl,
-                bas/rugg-feldman and the programs of bas/bench
+                bas/rugg-feldman and the programs of bas/bench, and the
+                texts of bas/texts
     README.txt  what it is and how to start, from doc/distrib.txt
     COPYING.txt the license
 

@@ -116,8 +116,8 @@ Some of the project comes from others, under terms of its own:
 - The programs of bas/ahl/ are from "BASIC Computer Games" (1978), edited
   by David H. Ahl, who has placed what he wrote or edited in the public
   domain (bas/ahl/about.txt).
-- The input of the test bas/tests/pipe-sort is "Moby Dick" by Herman
-  Melville and "Emma" by Jane Austen, from Project Gutenberg, which are in
-  the public domain.
+- The texts of bas/texts/, "Moby Dick" by Herman Melville and "Emma" by
+  Jane Austen, are from Project Gutenberg and in the public domain
+  (bas/texts/about.txt).
 - The programs of bas/rugg-feldman/ are the Rugg/Feldman benchmarks from
   Kilobaud, 1977 (bas/rugg-feldman/about.txt).

@@ -1,0 +1,17 @@
+Texts
+=====
+
+Large texts in the public domain, for testing programs on real input, such
+as the example bas/examples/sort.bas in the test bas/tests/pipe-sort. They
+are kept as they are, and are not to be changed.
+
+moby-dick.txt
+    "Moby Dick" (1851) by Herman Melville, with CR LF line endings.
+
+emma.txt
+    "Emma" (1815) by Jane Austen, with LF line endings.
+
+Both are from Project Gutenberg, by way of the selection in the corpus of
+NLTK (https://github.com/nltk/nltk_data, packages/corpora/gutenberg.zip),
+which has left out the header of Project Gutenberg. The authors died in
+1891 and 1817, so the texts are in the public domain everywhere.

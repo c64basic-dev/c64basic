@@ -398,8 +398,9 @@ $(OUT)/compiler/prelude_image$O: $(COMPILER.PRELUDE.C) $(COMPILER.PRELUDE.H)
 # (.opts) gives them, such as --disk, with paths from the top of the
 # project; a directory (.embed) or an image (.d64) to embed with --disk is
 # checked for changes. A file of arguments (.args) gives the program its
-# command line. Programs it loads, NAME-*.bas or an example of bas/examples,
-# are checked for changes too.
+# command line, where {TOP} is the top of the project, as the program runs
+# in a directory of its own. Programs it loads, NAME-*.bas or an example of
+# bas/examples, and the texts of bas/texts, are checked for changes too.
 # The generated program is C only, so C++ compilers leave this out
 BASTEST.DIR     := $(OUT)/test/bas
 BASTEST.NAMES   := $(notdir $(basename $(wildcard bas/tests/*.out)))
@@ -420,10 +421,11 @@ BASTEST.DISK   = $(wildcard bas/tests/$*.disk)
 BASTEST.OPTS   = $(if $(wildcard bas/tests/$*.opts),$(strip $(file <bas/tests/$*.opts)))
 BASTEST.DEPS   = $(wildcard bas/tests/$*.opts bas/tests/$*.embed/* bas/tests/$*.d64 \
                             bas/tests/$*.roms/* bas/tests/$*-*.bas bas/examples/*.bas)
-BASTEST.ARGS   = $(if $(wildcard bas/tests/$*.args),$(strip $(file <bas/tests/$*.args)))
+BASTEST.TEXTS  = $(wildcard bas/texts/*.txt)
+BASTEST.ARGS   = $(if $(wildcard bas/tests/$*.args),$(subst {TOP},$(CURDIR),$(strip $(file <bas/tests/$*.args))))
 BASTEST.RUN    = (cd $(BASTEST.DIR)/$*.run && ../$*$X $(BASTEST.ARGS)) < $(BASTEST.IN)
 
-$(BASTEST.DIR)/%.ok: $(BASTEST.DIR)/%$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in bas/tests/$$*.args)
+$(BASTEST.DIR)/%.ok: $(BASTEST.DIR)/%$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in bas/tests/$$*.args) $(BASTEST.TEXTS)
 	rm -rf $(BASTEST.DIR)/$*.run
 	mkdir $(BASTEST.DIR)/$*.run
 	$(if $(BASTEST.DISK),cp -R $(BASTEST.DISK)/. $(BASTEST.DIR)/$*.run/)
@@ -463,7 +465,7 @@ $(BASTEST.DIR)/%.O0.c: bas/tests/%.bas $(OUT)/bin/c64basicc$X $$(BASTEST.DEPS)
 	$(MKDIR)
 	$(OUT)/bin/c64basicc$X $(BASTEST.OPTS) -O0 -S -o $@ $<
 
-$(BASTEST.DIR)/%.O0.ok: $(BASTEST.DIR)/%.O0$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in bas/tests/$$*.args)
+$(BASTEST.DIR)/%.O0.ok: $(BASTEST.DIR)/%.O0$X bas/tests/%.out $$(BASTEST.ERR) $$(wildcard bas/tests/$$*.in bas/tests/$$*.args) $(BASTEST.TEXTS)
 	rm -rf $(BASTEST.DIR)/$*.O0.run
 	mkdir $(BASTEST.DIR)/$*.O0.run
 	$(if $(BASTEST.DISK),cp -R $(BASTEST.DISK)/. $(BASTEST.DIR)/$*.O0.run/)
@@ -556,7 +558,7 @@ DISTRIB.DIR       = out/distrib/$(DISTRIB.NAME)
 DISTRIB.SRC      := c64basic-$(VERSION)-src
 DISTRIB.OUT      := out/release/$(COMPILER)
 DISTRIB.PROGRAMS := $(addprefix $(DISTRIB.OUT)/bin/,$(addsuffix $X,c64basicc c64renum))
-DISTRIB.BAS      := bas/examples bas/ahl bas/rugg-feldman
+DISTRIB.BAS      := bas/examples bas/texts bas/ahl bas/rugg-feldman
 DISTRIB.BENCH    := $(wildcard bas/bench/*.bas)
 
 # Needs a POSIX shell, cp, git, tar and, for Windows, zip (doc/development.txt)
